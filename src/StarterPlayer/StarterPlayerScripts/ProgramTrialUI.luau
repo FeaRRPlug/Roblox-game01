@@ -4,7 +4,8 @@ local UserInputService=game:GetService("UserInputService")
 local Shared=ReplicatedStorage:WaitForChild("Shared")
 local Rules=require(Shared:WaitForChild("ProgramTrialRules"))
 local RocketProgress=require(Shared:WaitForChild("RocketProgress"))
-local Ui=require(script.Parent:WaitForChild("FlightPanel"))
+local Ui=require(script.Parent:WaitForChild("Ui"))
+local UITheme=require(script.Parent:WaitForChild("UITheme"))
 local UiSession=require(script.Parent:WaitForChild("UiSession"))
 local I18n=require(script.Parent:WaitForChild("I18n"))
 local remote=ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("ProgramTrial")
@@ -18,25 +19,27 @@ local status=Ui.label(box,20,151,398,33,"",{size=17,color=Ui.amber,center=true})
 
 local engine=Ui.frame(box,20,112,398,35,Ui.dark)
 Ui.corner(engine,6)
-local targetZone=Ui.frame(engine,0,0,0,0,Color3.fromRGB(54,116,76))
+local targetZone=Ui.frame(engine,0,0,0,0,UITheme.Colors.Mint)
+targetZone.BackgroundTransparency=.6
 targetZone.Position=UDim2.fromScale(Rules.Engine.low,0)
 targetZone.Size=UDim2.fromScale(Rules.Engine.high-Rules.Engine.low,1)
-local needle=Ui.frame(engine,0,0,5,39,Color3.fromRGB(255,235,190))
+local needle=Ui.frame(engine,0,0,5,39,Ui.ink)
 needle.AnchorPoint=Vector2.new(.5,.5)
 local progress=Ui.bar(box,20,192,398,9)
-local pump=Ui.button(box,20,223,398,60,"",{size=20,heading=true,background=Ui.amber})
+local pump=Ui.button(box,20,223,398,60,"",{size=20,skin="orange"})
 
 local slots=Ui.frame(box,20,109,398,43)
 slots.BackgroundTransparency=1
 local cells={}
 for index=1,Rules.BridgeSlots do
-	local cell=Ui.plate(slots,(index-1)*44,0,40,41,"steel")
+	local cell=Ui.plate(slots,(index-1)*44,0,40,41)
+	Ui.outline(cell)
 	local text=Ui.label(cell,0,0,40,41,"",{size=19,heading=true,center=true})
 	cells[index]=text
 end
 local left=Ui.button(box,20,223,79,60,"←",{size=27,heading=true})
 local right=Ui.button(box,339,223,79,60,"→",{size=27,heading=true})
-local lock=Ui.button(box,109,223,220,60,"",{size=18,heading=true,background=Ui.amber})
+local lock=Ui.button(box,109,223,220,60,"",{size=18,skin="orange"})
 
 local order=Ui.frame(box,20,104,398,44)
 order.BackgroundTransparency=1
@@ -104,7 +107,7 @@ local function refresh()
 			local current=i==state.position
 			local target=i==state.target
 			label.Text=if current and target then "✓" elseif current then "●" elseif target then "◎" else "·"
-			label.TextColor3=if target then Color3.fromRGB(144,240,172) elseif current then Ui.amber else Ui.muted
+			label.TextColor3=if target then UITheme.Colors.Mint elseif current then Ui.amber else Ui.muted
 		end
 		lock.Text=I18n.t("trial.lock")
 		status.Text=I18n.t(state.notice or (if state.position==state.target then "trial.aligned" else "trial.align"))
@@ -113,10 +116,14 @@ local function refresh()
 		for i,label in sequence do
 			local digit=state.code and state.code[i]
 			label.Text=if digit then tostring(digit) elseif i<=state.entered then "✓" else "·"
-			label.TextColor3=if digit then colors[digit] elseif i<=state.entered then Color3.fromRGB(144,240,172) else Ui.muted
+			label.TextColor3=if digit then colors[digit] elseif i<=state.entered then UITheme.Colors.Mint else Ui.muted
 		end
-		for _,button in panels do button.Active=not showing end
+		for _,button in panels do
+			button.Active=not showing
+			button.Interactable=button.Active
+		end
 		reveal.Active=not showing and state.entered==0
+		reveal.Interactable=reveal.Active
 		reveal.Text=I18n.t("trial.reveal")
 		status.Text=I18n.t(state.notice or (if showing then "trial.remember" else "trial.enter"))
 	end

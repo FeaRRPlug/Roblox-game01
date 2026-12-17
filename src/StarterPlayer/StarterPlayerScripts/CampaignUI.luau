@@ -7,7 +7,8 @@ local player=Players.LocalPlayer
 local Route=require(Storage:WaitForChild("Shared"):WaitForChild("CampaignData"))
 local remote=Storage:WaitForChild("Remotes"):WaitForChild("CampaignAction")
 local travel=Storage.Remotes:WaitForChild("MarsTravel")
-local Ui=require(script.Parent:WaitForChild("FlightPanel"))
+local Ui=require(script.Parent:WaitForChild("Ui"))
+local FlightPanel=require(script.Parent:WaitForChild("FlightPanel"))
 local Session=require(script.Parent:WaitForChild("UiSession"))
 local I18n=require(script.Parent:WaitForChild("I18n"))
 local CampaignUI={}
@@ -28,8 +29,8 @@ local badge=Ui.label(box,23,14,370,23,"",{size=15})
 local heading=Ui.label(box,22,44,406,35,"",{size=26,heading=true})
 local status=Ui.label(box,22,87,406,24,"",{size=16,color=Ui.muted})
 local bar=Ui.bar(box,22,119,406,8)
-local panel=Ui.frame(box,22,146,406,122,Color3.fromRGB(30,23,19))
-Ui.corner(panel,8)
+local panel=Ui.plate(box,22,146,406,122)
+Ui.outline(panel)
 local instruction=label(panel,10,8,386,47,17)
 local clue=label(panel,8,56,390,56,26)
 local location=label(box,18,274,414,33,15,Ui.amber)
@@ -77,9 +78,9 @@ marker.AlwaysOnTop=true
 marker.ResetOnSpawn=false
 marker.Enabled=false
 marker.Parent=player:WaitForChild("PlayerGui")
-local board=Ui.frame(marker,0,0,168,28,Color3.fromRGB(39,30,23))
+local board=Ui.plate(marker,0,0,168,28)
 board.BackgroundTransparency=.12
-Ui.corner(board,8)
+Ui.outline(board)
 local markerText=label(board,3,1,162,25,14)
 local arrow=label(marker,0,26,168,23,17)
 arrow.Text="▼"
@@ -137,12 +138,13 @@ local function refresh()
 	local solving=done and job.puzzle~=nil and near and not job.busy
 	for i,button in answers do
 		button.Visible=solving
-		if solving then Ui.symbol(button,job.puzzle.buttons[i],job.puzzle.lit==i,tr("кг","kg")) end
+		if solving then FlightPanel.symbol(button,job.puzzle.buttons[i],job.puzzle.lit==i,tr("кг","kg")) end
 	end
 	confirm.Visible=not solving
 	hint.Visible=not solving
 	local go=near and job.round>3 and not job.busy
 	confirm.Active=not job.busy
+	confirm.Interactable=confirm.Active
 	if job.busy then
 		instruction.Text=tr("Экипаж на старте","Launch underway")
 		clue.Text=tr("Ожидай возврата","Stand by")
@@ -214,19 +216,17 @@ radio.AnchorPoint=Vector2.new(.5,.5)
 radio.Position=UDim2.fromScale(.5,.5)
 radio.BackgroundTransparency=1
 Ui.scaleWithViewport(radio,575,408)
-local mint=Color3.fromRGB(255,182,91)
-local channel=label(radio,0,0,554,25,15,mint)
+local channel=label(radio,0,0,554,25,15,Ui.amber)
 local reveal=label(radio,0,34,554,65,28)
 local trace={}
 for j=1,75 do
-	local bar=Ui.frame(radio,14+j*7,160,4,1,mint)
+	local bar=Ui.frame(radio,14+j*7,160,4,1,Ui.amber)
 	bar.AnchorPoint=Vector2.new(.5,.5)
 	trace[j]=bar
 end
 local message=label(radio,14,216,526,76,19)
 local finish=Ui.button(radio,122,310,310,47,"",{skin="orange",heading=true,size=18})
 local caption=label(cinema,0,0,498,52,24)
-caption.Font=Enum.Font.GothamBold
 caption.AnchorPoint=Vector2.new(.5,1)
 caption.Position=UDim2.new(.5,0,1,-42)
 caption.TextStrokeTransparency=.22

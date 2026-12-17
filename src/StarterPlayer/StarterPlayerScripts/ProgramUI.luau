@@ -1,6 +1,7 @@
 local Shared=game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local RocketProgress=require(Shared:WaitForChild("RocketProgress"))
-local Ui=require(script.Parent:WaitForChild("LegacyUi"))
+local Ui=require(script.Parent:WaitForChild("Ui"))
+local UITheme=require(script.Parent:WaitForChild("UITheme"))
 local UiSession=require(script.Parent:WaitForChild("UiSession"))
 local I18n=require(script.Parent:WaitForChild("I18n"))
 local Workshop=require(script.Parent:WaitForChild("RebirthUI"))
@@ -16,7 +17,8 @@ local totalBar=Ui.bar(box,20,75,420,6)
 local rows={}
 for index,milestone in RocketProgress.Milestones do
 	local row=Ui.plate(box,18,94+(index-1)*77,424,70)
-	local badge=Ui.plate(row,8,11,45,46)
+	local badge=Ui.frame(row,8,11,45,46,UITheme.Colors.Header)
+	Ui.corner(badge,8)
 	Ui.label(badge,0,0,45,46,("%02d"):format(index),{center=true,heading=true,size=19,color=Ui.amber})
 	local heading=Ui.label(row,63,5,222,25,"",{heading=true,size=19})
 	local status=Ui.label(row,281,6,131,23,"",{right=true,size=13,color=Ui.amber})
@@ -26,7 +28,7 @@ for index,milestone in RocketProgress.Milestones do
 end
 
 local trialAvailable=false
-local blueprint=Ui.button(box,18,338,205,49,"",{heading=true,size=16,background=Ui.amber})
+local blueprint=Ui.button(box,18,338,205,49,"",{size=16,skin="orange"})
 blueprint.Activated:Connect(function()
 		UiSession.show(nil)
 	if trialAvailable then trialRemote:FireServer("open")
@@ -71,7 +73,7 @@ local function refresh()
 		row.title.Text=I18n.t("program.event."..milestone.id)
 		row.detail.Text=I18n.t(if trial then "trial.programHint" else "program.detail."..milestone.id)
 		row.status.Text=I18n.t(if complete then "program.finished" elseif trial then "trial.pending" elseif active then "program.running" else "program.waiting")
-		row.status.TextColor3=if complete then Color3.fromRGB(156,221,176) elseif trial or active then Ui.amber else Ui.muted
+		row.status.TextColor3=if complete then UITheme.Colors.Mint elseif trial or active then Ui.amber else Ui.muted
 	end
 end
 

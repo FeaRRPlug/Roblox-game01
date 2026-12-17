@@ -3,7 +3,8 @@ local RunService=game:GetService("RunService")
 local TweenService=game:GetService("TweenService")
 local Shared=ReplicatedStorage:WaitForChild("Shared")
 local FlightData=require(Shared:WaitForChild("FlightData"))
-local Ui=require(script.Parent:WaitForChild("LegacyUi"))
+local Ui=require(script.Parent:WaitForChild("Ui"))
+local UITheme=require(script.Parent:WaitForChild("UITheme"))
 local UiSession=require(script.Parent:WaitForChild("UiSession"))
 local I18n=require(script.Parent:WaitForChild("I18n"))
 local Rig=require(script.Parent:WaitForChild("FlightRig"))
@@ -44,7 +45,7 @@ shade.Size=UDim2.fromScale(1,1)
 shade.BackgroundTransparency=1
 shade.ZIndex=10
 
-local caption=Ui.plate(gui,0,0,306,65)
+local caption=UITheme.CreateWindow(gui,"FlightCaption",UDim2.fromOffset(306,65))
 caption.AnchorPoint=Vector2.new(.5,0)
 caption.Position=UDim2.new(.5,0,0,47)
 Ui.scaleWithViewport(caption,365,400)

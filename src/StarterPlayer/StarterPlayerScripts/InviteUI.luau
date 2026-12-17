@@ -1,6 +1,6 @@
 local Players=game:GetService("Players")
 local SocialService=game:GetService("SocialService")
-local Ui=require(script.Parent:WaitForChild("LegacyUi"))
+local Ui=require(script.Parent:WaitForChild("Ui"))
 local I18n=require(script.Parent:WaitForChild("I18n"))
 local UiSession=require(script.Parent:WaitForChild("UiSession"))
 
@@ -14,7 +14,7 @@ local players=Ui.label(box,16,128,240,21,"",{color=Ui.amber})
 local status=Ui.label(box,16,158,240,33,"",{size=13,color=Ui.muted})
 status.Size=UDim2.new(1,-32,0,33)
 status.TextWrapped=true
-local invite=Ui.button(box,16,214,220,38,"",{background=Ui.amber,color=Ui.amberInk})
+local invite=Ui.button(box,16,214,220,38,"",{skin="orange"})
 invite.Size=UDim2.new(1,-32,0,38)
 local statusKey
 local pending=false
@@ -26,6 +26,7 @@ local function refresh()
 	invite.Text=I18n.t("island.send")
 	status.Text=if statusKey then I18n.t(statusKey) else ""
 	invite.Active=not pending and #Players:GetPlayers()<4
+	invite.Interactable=invite.Active
 	invite.Selectable=invite.Active
 end
 invite.Activated:Connect(function()

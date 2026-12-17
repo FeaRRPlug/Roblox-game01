@@ -1,7 +1,7 @@
 local Shared=game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local ScrapData=require(Shared:WaitForChild("ScrapData"))
 local ScrapModel=require(Shared:WaitForChild("ScrapModel"))
-local Ui=require(script.Parent:WaitForChild("LegacyUi"))
+local Ui=require(script.Parent:WaitForChild("Ui"))
 local UiSession=require(script.Parent:WaitForChild("UiSession"))
 local I18n=require(script.Parent:WaitForChild("I18n"))
 
@@ -38,7 +38,7 @@ local counts={}
 local capacity=10
 local trophyOnly=false
 local awarded,ready=false,false
-local claim=Ui.button(panel,18,0,350,43,"",{size=15,heading=true,background=Ui.amber})
+local claim=Ui.button(panel,18,0,350,43,"",{size=15,skin="orange"})
 claim.Activated:Connect(function()
 	if claim.Active then yardRemote:FireServer("archive","claim") end
 end)
@@ -103,12 +103,15 @@ local function refresh()
 	heading.Text=I18n.t("scrap.collection")
 	claim.Text=I18n.t(if awarded then "archive.claimed" elseif found==#ScrapData.Order then "archive.claim" else "archive.prize")
 	claim.Active=ready and not awarded and found==#ScrapData.Order
+	claim.Interactable=claim.Active
 	progress.Text=if trophyOnly then I18n.t("scrap.trophyCounter",trophyCount,#ScrapData.Trophies)
 		else I18n.t("scrap.progress",found,#ScrapData.Order)
 	all.Text=I18n.t("scrap.all")
 	trophies.Text=I18n.t("scrap.trophies")
 	all.BackgroundColor3=if trophyOnly then Ui.inset else Ui.amber
 	trophies.BackgroundColor3=if trophyOnly then Ui.amber else Ui.inset
+	all.TextColor3=if trophyOnly then Ui.ink else Ui.amberInk
+	trophies.TextColor3=if trophyOnly then Ui.amberInk else Ui.ink
 	local data=ScrapData.Types[selected]
 	local count=counts[selected] or 0
 	local visibleId=if count>0 then selected else nil
@@ -127,7 +130,7 @@ local function refresh()
 end
 
 for index,id in ScrapData.Order do
-	local row=Ui.button(listing,0,0,100,49,"",{skin="steel"})
+	local row=Ui.button(listing,0,0,100,49,"")
 	row.Size=UDim2.new(1,-10,0,49)
 	row.LayoutOrder=index
 	local mark=Ui.frame(row,7,9,3,33)

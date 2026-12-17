@@ -59,6 +59,13 @@ function Ui.plate(parent,x,y,w,h)
 	Ui.corner(plate, 8)
 	return plate
 end
+
+function Ui.bar(parent,x,y,w,h)
+	local track, fill = UITheme.CreateProgressBar(parent, "Progress", UDim2.fromOffset(w,h))
+	track.Position = UDim2.fromOffset(x,y)
+	return fill
+end
+
 function Ui.label(parent, x,y,w,h, content, options)
 	local opts = options or {}
 	local heading = opts.heading == true

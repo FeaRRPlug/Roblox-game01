@@ -3,7 +3,8 @@ local Lighting = game:GetService("Lighting")
 local ReplicatedFirst = game:GetService("ReplicatedFirst")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local SoundService = game:GetService("SoundService")
-local Ui = require(script.Parent:WaitForChild("LegacyUi"))
+local Ui = require(script.Parent:WaitForChild("Ui"))
+local UITheme = require(script.Parent:WaitForChild("UITheme"))
 local I18n = require(script.Parent:WaitForChild("I18n"))
 local UiSession = require(script.Parent:WaitForChild("UiSession"))
 
@@ -16,7 +17,7 @@ bg.BackgroundTransparency = .55
 bg.BorderSizePixel = 0
 bg.Parent = screen
 
-local box = Ui.plate(bg,0,0,410,313)
+local box = UITheme.CreateWindow(bg,"Loading",UDim2.fromOffset(410,313))
 box.AnchorPoint = Vector2.new(.5,.5)
 box.Position = UDim2.fromScale(.5,.5)
 Ui.scaleWithViewport(box,410,313)
@@ -28,7 +29,7 @@ local status = Ui.label(box,27,135,356,23,"")
 local progress = Ui.bar(box,27,161,356,6)
 local choose = Ui.label(box,27,185,356,20,"",{color=Ui.muted})
 Ui.languagePicker(box,27,211,356)
-local continue = Ui.button(box,27,261,356,36,"",{background=Ui.inset})
+local continue = Ui.button(box,27,261,356,36,"",{skin="orange"})
 ReplicatedFirst:RemoveDefaultLoadingScreen()
 
 local ready, incomplete = false,false
@@ -40,9 +41,8 @@ local function render()
 	status.Text = if stage=="load.content" then I18n.t(stage,done,total) else I18n.t(stage)
 	choose.Text = I18n.t("load.language")
 	continue.Text = I18n.t("continue")
-	continue.BackgroundColor3 = if ready then Ui.amber else Ui.inset
-	continue.TextColor3 = if ready then Ui.amberInk else Ui.muted
 	continue.Active = ready
+	continue.Interactable = ready
 	continue.Selectable = ready
 	progress.Size = UDim2.fromScale(if ready then 1 elseif total > 0 then done/total else 0, 1)
 end

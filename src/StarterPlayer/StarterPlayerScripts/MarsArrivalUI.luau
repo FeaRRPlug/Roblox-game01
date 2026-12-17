@@ -5,7 +5,8 @@ local ReplicatedStorage=game:GetService("ReplicatedStorage")
 local RunService=game:GetService("RunService")
 local Proximity=game:GetService("ProximityPromptService")
 
-local Ui=require(script.Parent:WaitForChild("LegacyUi"))
+local Ui=require(script.Parent:WaitForChild("Ui"))
+local UITheme=require(script.Parent:WaitForChild("UITheme"))
 local UiSession=require(script.Parent:WaitForChild("UiSession"))
 local I18n=require(script.Parent:WaitForChild("I18n"))
 local Flight=require(script.Parent:WaitForChild("FlightUI"))
@@ -61,12 +62,12 @@ tint.Parent=Lighting
 local shade=Ui.frame(gui,0,0,1,1,Color3.fromRGB(12,9,12))
 shade.Size=UDim2.fromScale(1,1)
 shade.ZIndex=4
-local card=Ui.plate(gui,0,0,353,74)
+local card=UITheme.CreateWindow(gui,"ArrivalCaption",UDim2.fromOffset(353,74))
 card.AnchorPoint=Vector2.new(.5,0)
 card.Position=UDim2.new(.5,0,0,38)
 card.ZIndex=5
 Ui.scaleWithViewport(card,380,290)
-local title=Ui.label(card,11,2,331,37,"",{center=true,heading=true,size=24})
+local title=Ui.label(card,11,5,331,34,"",{center=true,heading=true,size=24})
 local subtitle=Ui.label(card,11,38,331,28,"",{center=true,size=16,color=Ui.amber})
 local atmosphere=Lighting:FindFirstChildOfClass("Atmosphere")
 local earthAir=atmosphere and {color=atmosphere.Color,decay=atmosphere.Decay,density=atmosphere.Density,haze=atmosphere.Haze}
