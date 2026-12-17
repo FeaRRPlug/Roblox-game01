@@ -51,6 +51,9 @@ caption.Position=UDim2.new(.5,0,0,10)
 Ui.scaleWithViewport(caption,365,400)
 local phaseLabel=Ui.label(caption,12,5,282,30,"",{center=true,heading=true,size=22})
 local line=Ui.label(caption,12,34,282,20,"",{center=true,size=14,color=Ui.amber})
+local skip=Ui.button(gui,0,0,150,44,"",{size=16})
+skip.AnchorPoint=Vector2.new(.5,1)
+skip.Position=UDim2.new(.5,0,1,-14)
 
 local state
 local mode
@@ -63,7 +66,9 @@ local shipTemplate,orientation,templateTier
 local effect
 local cameraSave
 local phaseStarted=0
-local pending
+local skipped=false
+local orbitShown=false
+local revealCharacter
 
 local function station()
 	if not launchStation then
@@ -139,6 +144,7 @@ local function captureRocket()
 end
 
 local function refresh()
+	skip.Text=I18n.t("flight.skip")
 	phaseLabel.Text=I18n.t(if mode=="orbit" then "flight.orbit" elseif mode=="countdown" then "flight.cabin"
 		elseif mode=="flying" then "flight.ascent" else "flight.boarding")
 	if mode=="countdown" then
@@ -164,6 +170,7 @@ local function changeMode(nextMode)
 		Rig.clearSnapshot(crewSnapshot)
 		crewSnapshot=nil
 	end
+	if mode~="orbit" and not revealCharacter then revealCharacter=Rig.hideLocalCharacter() end
 
 	if mode=="boarding" then
 		local site=station()
@@ -184,6 +191,7 @@ local function changeMode(nextMode)
 	elseif mode=="flying" then
 		captureCamera()
 	elseif mode=="orbit" then
+		if revealCharacter then revealCharacter(); revealCharacter=nil end
 		releaseCamera()
 		back.Visible=true
 		sky.Visible=true
@@ -204,10 +212,14 @@ end
 local function evaluate()
 	if not state or not UiSession.started or UiSession.modal=="marsFlight" or state.biome~="earth" then return end
 	local phase=state.rocketPhase
-	if phase=="launched" and state.onFlightCrew and mode~="orbit" then
-		Flight.openOrbit()
+	if phase=="launched" and state.onFlightCrew and not orbitShown then
+		orbitShown=true
+		if skipped then Flight.close() else Flight.openOrbit() end
 	elseif state.onFlightCrew and (phase=="boarding" or phase=="countdown" or phase=="flying") then
-		changeMode(phase)
+		orbitShown=false
+		if not skipped then changeMode(phase) end
+	elseif not state.onFlightCrew and mode and mode~="orbit" then
+		Flight.close()
 	end
 end
 
@@ -220,13 +232,29 @@ function Flight.setState(nextState)
 	if mode then refresh() end
 end
 
-function Flight.close()
-	mode=nil
+local function stopShot()
 	clearShot()
+	if crewSnapshot then
+		Rig.clearSnapshot(crewSnapshot)
+		crewSnapshot=nil
+	end
+	if revealCharacter then revealCharacter(); revealCharacter=nil end
 	releaseCamera()
 	gui.Enabled=false
+end
+
+function Flight.close()
+	mode=nil
+	skipped=false
+	stopShot()
 	if UiSession.modal=="flight" then UiSession.show(nil) end
 end
+
+skip.Activated:Connect(function()
+	if mode=="orbit" then Flight.close(); return end
+	skipped=true
+	stopShot()
+end)
 
 I18n.Changed:Connect(function()
 	if mode then refresh() end
@@ -236,7 +264,7 @@ UiSession.Changed:Connect(function()
 end)
 
 RunService.RenderStepped:Connect(function()
-	if not mode then return end
+	if not mode or skipped then return end
 	local elapsed=os.clock()-phaseStarted
 	if mode=="boarding" or mode=="countdown" then
 		local phaseTime=if state.flightPhaseAt then math.max(0,workspace:GetServerTimeNow()-state.flightPhaseAt) else elapsed

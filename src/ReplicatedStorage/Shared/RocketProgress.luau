@@ -13,6 +13,10 @@ RocketProgress.Sections = {
 }
 
 RocketProgress.ProjectPrices = {240,720}
+RocketProgress.ExpeditionThresholds = {
+	Engine=.001,Core=.18,Booster1=.34,Booster2=.46,Booster3=.55,Booster4=.61,
+	Upper=.69,Payload=.82,Fairing=.94,Decor=1,
+}
 RocketProgress.TotalBlocks = RocketProgress.ProjectPrices[1]
 RocketProgress.Milestones = {
 	{id="engine", section=1, reward=150, expeditionReward=330, duration=3.0},

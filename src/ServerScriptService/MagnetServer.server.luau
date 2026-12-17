@@ -49,6 +49,14 @@ local closingProfiles={}
 
 local world = workspace:WaitForChild("ScrapWorld")
 local mars=workspace:WaitForChild("Mars Outpost")
+local function configurePrompt(instance)
+	if instance:IsA("ProximityPrompt") then
+		instance.HoldDuration=0
+		instance.Exclusivity=Enum.ProximityPromptExclusivity.OneGlobally
+	end
+end
+workspace.DescendantAdded:Connect(configurePrompt)
+for _, instance in workspace:GetDescendants() do configurePrompt(instance) end
 local marsSpawn=mars:WaitForChild("Habitat Spawn")
 local marsPreview=RunService:IsStudio() and script.Parent:WaitForChild("MarsPreviewStart").Value
 local Animation=require(script.Parent:WaitForChild("OutpostMotion"))
@@ -113,7 +121,8 @@ end
 
 local function isNearby(player, point, prompt)
 	local root = livingRoot(player)
-	return root and (root.Position - point.Position).Magnitude <= prompt.MaxActivationDistance + 1
+	local position = if point:IsA("Attachment") then point.WorldPosition else point.Position
+	return root and (root.Position - position).Magnitude <= prompt.MaxActivationDistance + 1
 end
 
 local ProgramTrials=require(script.Parent:WaitForChild("ProgramTrials"))
@@ -1166,12 +1175,20 @@ campaign=Campaign.new({
 	near=isNearby,root=livingRoot,send=sendState,remote=campaignRemote,travel=travel,
 })
 
-local function bindContractDesk(id, region, fallback)
+local function bindContractDesk(id, region, fallback, entrance)
 	local prompt=region:FindFirstChild("Contract Desk Prompt",true)
-	local point=if prompt and prompt:IsA("ProximityPrompt") then prompt.Parent else region:FindFirstChild("Contract Desk",true)
-	if not point or not point:IsA("BasePart") then
-		point=fallback
+	if prompt and not prompt:IsA("ProximityPrompt") then
 		prompt=nil
+	end
+	local point=region:FindFirstChild("Contract Desk",true) or (prompt and prompt.Parent)
+	if not point or point==fallback or point:IsDescendantOf(fallback)
+		or not (point:IsA("BasePart") or point:IsA("Attachment")) then
+		point=Instance.new("Attachment")
+		point.Name="Contract Desk"
+		point.Parent=fallback
+		local toward=(entrance.Position-fallback.Position)*Vector3.new(1,0,1)
+		local offset=if toward.Magnitude>1 then toward.Unit else Vector3.zAxis
+		point.WorldPosition=fallback.Position+offset*24+Vector3.yAxis
 	end
 	if not prompt then
 		prompt=Instance.new("ProximityPrompt")
@@ -1179,14 +1196,15 @@ local function bindContractDesk(id, region, fallback)
 		prompt.KeyboardKeyCode=Enum.KeyCode.F
 		prompt.ActionText="Contracts"
 		prompt.MaxActivationDistance=10
-		prompt.Parent=point
 	end
 	prompt:SetAttribute("ContractWorld",id)
+	configurePrompt(prompt)
+	prompt.Parent=point
 	contractStations[id]={point=point,prompt=prompt}
 end
-bindContractDesk("mars",mars,marsDeposit)
+bindContractDesk("mars",mars,marsDeposit,marsSpawn)
 for id,site in outer.sites do
-	bindContractDesk(id,site.root,site.root:WaitForChild("Outer Press"))
+	bindContractDesk(id,site.root,site.root:WaitForChild("Outer Press"),site.exit)
 end
 
 local function finite(value,default)

@@ -1,5 +1,6 @@
 local Shared=game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local RocketProgress=require(Shared:WaitForChild("RocketProgress"))
+local Route=require(Shared:WaitForChild("CampaignData"))
 local Ui=require(script.Parent:WaitForChild("Ui"))
 local UITheme=require(script.Parent:WaitForChild("UITheme"))
 local UiSession=require(script.Parent:WaitForChild("UiSession"))
@@ -86,10 +87,30 @@ local function refresh()
 	local active=state.rocketStage or 1
 	local completed=state.rocketStagesCompleted or 0
 	local costs=state.rocketCosts or RocketProgress.quote(1,1,0)
+	local activePaid=state.rocketStagePaid or 0
+	local job=state.campaign
+	local planet=Route.worlds[state.biome]
+	local expedition=planet and job and job.price
+	if expedition then
+		local previous=0
+		completed=0
+		costs={}
+		for i,section in RocketProgress.Sections do
+			local threshold=RocketProgress.ExpeditionThresholds[section.name]
+			local boundary=math.floor(job.price*threshold)
+			if boundary/job.price<threshold then boundary+=1 end
+			costs[i]=boundary-previous
+			if job.built>=boundary then completed=i end
+			previous=boundary
+		end
+		active=math.min(completed+1,#costs)
+		activePaid=job.built
+		for i=1,completed do activePaid-=costs[i] end
+	end
 	local index=picked or active
 	local full=costs[index]
-	local paid=if index<=completed then full elseif index==active then state.rocketStagePaid or 0 else 0
-	title.Text=I18n.t("rocket",state.rocketTier or 1)
+	local paid=if index<=completed then full elseif index==active then activePaid else 0
+	title.Text=if expedition then (if I18n.code()=="ru" then planet.ship else planet.english) else I18n.t("rocket",state.rocketTier or 1)
 	headingNose.Text=I18n.t("section.Fairing")
 	headingBody.Text=I18n.t("section.Upper")
 	headingEngine.Text=I18n.t("section.Engine")
@@ -107,11 +128,12 @@ local function refresh()
 	moduleName.Text=sectionName(index)
 	amount.Text=if full>0 then paid.." / "..full else "—"
 	bar.Size=UDim2.fromScale(if full>0 then paid/full else (if index<=completed then 1 else 0),1)
-	program.Text=I18n.t("program.rocketCounter",completed,#RocketProgress.Sections,state.programCompleted or 0,#RocketProgress.Milestones)
+	program.Text=I18n.t("program.rocketCounter",completed,#RocketProgress.Sections,
+		if expedition then job.round-1 else state.programCompleted or 0,#RocketProgress.Milestones)
 	local phase=state.rocketPhase
-	launch.Visible=((phase=="ready" or phase=="launched") and state.programActive==0
+	launch.Visible=expedition~=nil or ((phase=="ready" or phase=="launched") and state.programActive==0
 		and state.programCompleted==#RocketProgress.Milestones)
-	launch.Text=I18n.t("rocket.start")
+	launch.Text=I18n.t(if expedition then "route.short" else "rocket.start")
 	titleStatus.Visible=not launch.Visible
 	titleStatus.Text=I18n.t(if (state.programTrial or 0)>0 then "trial.programHint" elseif phase=="ready" then "program.powerRunning" elseif state.quickRocketTest then "rocket.test" else "rocket.select")
 end
@@ -159,7 +181,7 @@ function RocketUI.toggle()
 end
 
 function RocketUI.setState(nextState)
-	if not state or nextState.rocketTier~=state.rocketTier then picked=nil end
+	if not state or nextState.rocketTier~=state.rocketTier or nextState.biome~=state.biome then picked=nil end
 	state=nextState
 	refresh()
 end

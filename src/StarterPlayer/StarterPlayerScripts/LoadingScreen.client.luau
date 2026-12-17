@@ -3,6 +3,7 @@ local Lighting = game:GetService("Lighting")
 local ReplicatedFirst = game:GetService("ReplicatedFirst")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local SoundService = game:GetService("SoundService")
+local TextService = game:GetService("TextService")
 local Ui = require(script.Parent:WaitForChild("Ui"))
 local UITheme = require(script.Parent:WaitForChild("UITheme"))
 local I18n = require(script.Parent:WaitForChild("I18n"))
@@ -66,6 +67,13 @@ local preloadProperties = {
 	Shirt={"ShirtTemplate"}, Pants={"PantsTemplate"}, ShirtGraphic={"Graphic"},
 	Sky={"SkyboxBk","SkyboxDn","SkyboxFt","SkyboxLf","SkyboxRt","SkyboxUp","SunTextureId","MoonTextureId"},
 }
+
+local fonts = {UITheme.Heading, UITheme.Body, Enum.Font.Gotham, Enum.Font.GothamBold, Enum.Font.GothamMedium}
+local families = {}
+for _, font in fonts do
+	local family = Font.fromEnum(font).Family
+	if not table.find(families,family) then table.insert(families,family) end
+end
 
 local function collectTargets(roots)
 	local targets, seen = {}, {}
@@ -139,18 +147,33 @@ task.spawn(function()
 		end
 	end
 	local targets = collectTargets(roots)
-	total = #targets
+	total = #families+#targets
 	stage = "load.content"
 	render()
 
 	if total>0 then
 		local finished = false
 		task.spawn(function()
-			preloadBatches(targets,function(loaded,failed)
+			local function report(loaded,failed)
 				done = loaded
 				incomplete = incomplete or failed
 				render()
-			end,function() return not ready end)
+			end
+			local function loading() return not ready end
+			preloadBatches(families,report,loading)
+			-- Measure both alphabets to load the actual weight of each font family.
+			local sample = Instance.new("GetTextBoundsParams")
+			sample.Text = "Магнит Magnet 0123456789"
+			for _, font in fonts do
+				if ready then break end
+				sample.Font = Font.fromEnum(font)
+				local ok = pcall(TextService.GetTextBoundsAsync,TextService,sample)
+				if not ready and not ok then incomplete = true end
+			end
+			sample:Destroy()
+			preloadBatches(targets,function(loaded,failed)
+				report(#families+loaded,failed)
+			end,loading)
 			finished = true
 		end)
 		local expiry = os.clock()+17

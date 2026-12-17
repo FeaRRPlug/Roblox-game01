@@ -3,8 +3,6 @@ local ProximityPromptService = game:GetService("ProximityPromptService")
 local UserInputService = game:GetService("UserInputService")
 local Ui = require(script.Parent:WaitForChild("Ui"))
 local UITheme = require(script.Parent:WaitForChild("UITheme"))
-local GuiService = game:GetService("GuiService")
-local TweenService = game:GetService("TweenService")
 local I18n = require(script.Parent:WaitForChild("I18n"))
 local UiSession = require(script.Parent:WaitForChild("UiSession"))
 local FontPixels = require(script.Parent:WaitForChild("FontPixels"))
@@ -85,9 +83,7 @@ function WorldUi.start()
 		local current = shown[prompt]
 		if not current then return end
 		cancelInput(current)
-		current.started:Disconnect()
 		current.ended:Disconnect()
-		current.holdEnded:Disconnect()
 		current.gui:Destroy()
 		shown[prompt] = nil
 	end
@@ -115,7 +111,6 @@ function WorldUi.start()
 		Ui.label(badge,3,2,30,31,key,{center=true,heading=true,color=Ui.amberInk,size=18})
 		local name = Ui.label(button,54,5,195,20,"",{size=14,color=Ui.muted})
 		local action = Ui.label(button,54,26,195,25,"",{size=17})
-		local fill = Ui.bar(button,54,54,195,4)
 		local info = {
 			gui=billboard, prompt=prompt, name=name, action=action,
 			launch=isLaunch,
@@ -131,20 +126,6 @@ function WorldUi.start()
 		info.ended = UserInputService.InputEnded:Connect(function(input)
 			if info.input==input then cancelInput(info) end
 		end)
-		local tween
-		info.started = prompt.PromptButtonHoldBegan:Connect(function()
-			if tween then tween:Cancel() end
-			if GuiService.ReducedMotionEnabled or not UiSession.effects then return end
-			fill.Size = UDim2.fromScale(0,1)
-			tween = TweenService:Create(fill,TweenInfo.new(prompt.HoldDuration,Enum.EasingStyle.Linear),{Size=UDim2.fromScale(1,1)})
-			tween:Play()
-		end)
-		-- The prompt owns the hold events. Destroying it or hiding it also destroys the UI.
-		info.holdEnded = prompt.PromptButtonHoldEnded:Connect(function()
-			if tween then tween:Cancel() end
-			if fill.Parent then fill.Size = UDim2.fromScale(0,1) end
-		end)
-		billboard.Destroying:Once(function() if tween then tween:Cancel() end end)
 		shown[prompt] = info
 		updatePrompt(info)
 	end)

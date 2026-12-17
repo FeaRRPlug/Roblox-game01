@@ -228,9 +228,13 @@ local message=label(radio,14,216,526,76,19)
 local finish=Ui.button(radio,122,310,310,47,"",{skin="orange",heading=true,size=18})
 local caption=label(cinema,0,0,498,52,24)
 caption.AnchorPoint=Vector2.new(.5,1)
-caption.Position=UDim2.new(.5,0,1,-42)
+caption.Position=UDim2.new(.5,0,1,-64)
 caption.TextStrokeTransparency=.22
 Ui.scaleWithViewport(caption,516,325)
+local skip=Ui.button(cinema,0,0,150,44,"",{size=16})
+skip.AnchorPoint=Vector2.new(.5,1)
+skip.Position=UDim2.new(.5,0,1,-14)
+skip.Visible=false
 local shot,signal
 local function releaseBoarding(prior)
 	if prior.board then Rig.clearBoard(prior.board);prior.board=nil end
@@ -245,12 +249,13 @@ local function releaseCabin(prior)
 	if prior.cabin then prior.cabin:Destroy();prior.cabin=nil end
 	if prior.crew then Rig.clearSnapshot(prior.crew);prior.crew=nil end
 end
-local function restore()
+local function restore(keepModal)
 	if shot then
 		local prior=shot
 		shot=nil
 		releaseBoarding(prior)
 		releaseCabin(prior)
+		if prior.revealCharacter then prior.revealCharacter() end
 		if prior.clone then prior.clone:Destroy() end
 		for p,a in prior.hidden do if p.Parent then p.LocalTransparencyModifier=a end end
 		local cam=prior.camera
@@ -262,7 +267,7 @@ local function restore()
 	end
 	signal=nil
 	cinema.Enabled=false
-	if Session.modal=="campaignFlight" or Session.modal=="signal" then Session.show(nil) end
+	if not keepModal and (Session.modal=="campaignFlight" or Session.modal=="signal") then Session.show(nil) end
 end
 local function ascend(world,at,pos,ids)
 	restore()
@@ -271,7 +276,7 @@ local function ascend(world,at,pos,ids)
 	local region=if world=="mars" then workspace:FindFirstChild("Mars Outpost") else workspace:FindFirstChild("Other Destinations")
 	if region and world~="mars" then region=region:FindFirstChild(world) end
 	local vessel=region and region:FindFirstChild(if world=="mars" then "Mars expedition rocket" else "Orbiter",true)
-	shot={camera=cam,mode=cam.FieldOfViewMode,frame=cam.CFrame,kind=cam.CameraType,focus=cam.Focus,fov=cam.FieldOfView,at=at,origin=pos,hidden={}}
+	shot={camera=cam,mode=cam.FieldOfViewMode,frame=cam.CFrame,kind=cam.CameraType,focus=cam.Focus,fov=cam.FieldOfView,at=at,origin=pos,hidden={},world=world}
 	shot.crew=Rig.snapshot(ids)
 	local set=Storage:WaitForChild("Boarding Set"):WaitForChild(world):Clone()
 	shot.set=set
@@ -292,6 +297,7 @@ local function ascend(world,at,pos,ids)
 	shot.shut=door.Shut.CFrame
 
 	shot.board=Rig.board(set,shot.crew)
+	shot.revealCharacter=Rig.hideLocalCharacter()
 	shot.vessel=vessel
 	if vessel and vessel.PrimaryPart then
 		local clone=vessel:Clone()
@@ -333,6 +339,8 @@ local function ascend(world,at,pos,ids)
 	cinema.Enabled=true
 	black.Visible=false
 	caption.Visible=true
+	skip.Text=I18n.t("flight.skip")
+	skip.Visible=true
 end
 local function receiveSignal(at)
 	restore()
@@ -341,13 +349,15 @@ local function receiveSignal(at)
 	cinema.Enabled=true
 	black.Visible=true
 	caption.Visible=false
+	skip.Visible=false
 	channel.Text=tr("ЭФИР    /    ТИТАН     •     КАНАЛ  07","AETHER    /    TITAN     •     CHANNEL  07")
 	reveal.Text=tr("Поиск несущей…","Searching for carrier…")
 	message.Text=""
 	finish.Text=tr("Вернуться на базу Титана","Return to Titan base")
 	finish.Visible=false
 end
-finish.Activated:Connect(restore)
+finish.Activated:Connect(function() restore() end)
+skip.Activated:Connect(function() restore(true) end)
 remote.OnClientEvent:Connect(function(action,world,at,pos,ids)
 	if action=="close" then restore()
 	elseif action=="open" and id==world and not shot and not signal then Session.show("expedition")
@@ -392,6 +402,9 @@ Run.RenderStepped:Connect(function()
 		local y=math.max(0,t-1.6)^2*7.7
 		local center=shot.origin+Vector3.new(0,16+y,0)
 		local eye=center+Vector3.new(-48+2*t,5-t*5,37-2*t)
+		if shot.world=="ceres" then
+			eye=center+Vector3.new(-36+2*t,34+3*t,34-2*t)
+		end
 		shot.camera.FieldOfView=54
 		shot.camera.CFrame=Rig.safeView(eye,center+Vector3.new(0,2,0),{shot.vessel,shot.clone})
 		shot.camera.Focus=CFrame.new(center)

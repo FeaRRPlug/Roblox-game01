@@ -21,6 +21,14 @@ local steps = {
 	{id="drones", path={"Yard Activities","Capsules","Drone Terminal"}},
 	{id="launch", path={"Stations","LaunchStation","LaunchPoint"}},
 }
+local fieldSteps = {
+	mars={id="mars"},
+	venus={id="venus",path={"Other Destinations","venus","Cargo Drop"},done="world.venus.opened"},
+	ceres={id="ceres",path={"Other Destinations","ceres","Tow Coupling"},done="world.ceres.delivered"},
+	europa={id="europa",path={"Other Destinations","europa","Frozen Gather 1"},done="world.europa.thawed"},
+	titan={id="titan",done="world.titan.unloaded"},
+}
+local fieldSeen = {}
 
 local Tutorial = {}
 local visibilityChanged = Instance.new("BindableEvent")
@@ -105,7 +113,7 @@ local function launchReady()
 end
 
 local function findMarker(path)
-	local part = workspace:FindFirstChild("ScrapWorld")
+	local part = workspace
 	for _, name in path do
 		part = part and part:FindFirstChild(name)
 	end
@@ -113,9 +121,25 @@ local function findMarker(path)
 	return nil
 end
 
+local function currentStep()
+	local biome = lastState and lastState.biome
+	if biome == "earth" then return index and steps[index] end
+	if not fieldSeen[biome] then return fieldSteps[biome] end
+	return nil
+end
+
+local function stepMarker(step)
+	if not step.path then return nil end
+	if lastState.biome == "earth" then return findMarker({"ScrapWorld",table.unpack(step.path)}) end
+	if lastState.towing and step.id == "ceres" then return findMarker({"Other Destinations","ceres","Tow Terminal"}) end
+	if lastState.holdingIce and step.id == "europa" then return findMarker({"Other Destinations","europa","Thaw Terminal"}) end
+	return findMarker(step.path)
+end
+
 local function refresh()
-	local step = index and steps[index]
-	local visible = step ~= nil and UiSession.started and UiSession.modal == nil and (not lastState or lastState.biome=="earth")
+	local step = currentStep()
+	local earth = lastState and lastState.biome == "earth"
+	local visible = step ~= nil and lastState.rebirthReady and UiSession.started and UiSession.modal == nil
 	local target = if visible then step.target else nil
 	if step and step.id == "research" and UiSession.modal == "upgrades" then
 		researchOpened = true
@@ -128,29 +152,39 @@ local function refresh()
 		showCard(visible)
 		visibilityChanged:Fire()
 	end
-	local part = if visible and step.path and (step.id ~= "launch" or launchReady()) then findMarker(step.path) else nil
+	local part = if visible then stepMarker(step) else nil
 	marker.Adornee = part
 	marker.Enabled = part ~= nil
 	if not step then return end
-	tracker.Text = I18n.t("tutorial.step",index,#steps)
+	tracker.Text = if earth then I18n.t("tutorial.step",index,#steps) else I18n.t("flight."..step.id)
 	title.Text = I18n.t("tutorial."..step.id)
 	markerText.Text = title.Text
 	local key = "tutorial."..step.id.."Info"
-	if step.id == "launch" and not launchReady() then
+	if step.id == "ceres" and lastState.towing then
+		key = "tutorial.ceresTowInfo"
+	elseif step.id == "europa" and lastState.holdingIce then
+		key = "tutorial.europaThawInfo"
+	elseif step.id == "launch" and not launchReady() then
 		key = if lastState and lastState.rocketPhase == "launched" then "tutorial.routeInfo" else "tutorial.programInfo"
 	end
-	detail.Text = if step.id == "collect" then I18n.t(key,lastState and lastState.unitsPerBlock or 10) else I18n.t(key)
-	skip.Text = I18n.t("tutorial.skip")
-	nextButton.Text = I18n.t(if index==#steps then "tutorial.close" else "tutorial.next")
-	bar.Size = UDim2.fromScale(index/#steps,1)
+	detail.Text = if step.id == "press" then I18n.t(key,lastState.unitsPerBlock or 10) else I18n.t(key)
+	skip.Visible = earth
+	nextButton.Text = I18n.t(if not earth or index==#steps then "tutorial.close" else "tutorial.next")
+	bar.Visible = earth
+	bar.Size = UDim2.fromScale((index or 0)/#steps,1)
 	if not part then direction.Text = "" end
+end
+
+local function confirm()
+	retryAt = time()+3
+	request:FireServer("tutorial","done")
 end
 
 local function finish()
 	index = nil
 	if not (lastState and lastState.tutorialSeen) then
 		pendingConfirmation = true
-		retryAt = 0
+		confirm()
 	end
 	refresh()
 end
@@ -181,37 +215,58 @@ local function autoStart()
 end
 
 function Tutorial.receive(state)
+	local changedBiome = not lastState or lastState.biome~=state.biome
 	lastState = state
-	if state.biome~="earth" then refresh(); return end
+	if state.biome~="earth" then
+		local step = fieldSteps[state.biome]
+		if step and step.done and state.message == step.done then fieldSeen[state.biome] = true end
+		refresh()
+		return
+	end
 	autoStart()
 	if state.tutorialSeen then pendingConfirmation = false end
 	if pendingConfirmation and state.rebirthReady and time() >= retryAt then
-		retryAt = time()+3
-		request:FireServer("tutorial","done")
+		confirm()
 	end
-	if index==1 and state.load >= (state.unitsPerBlock or 10) then goNext() end
-	if index==2 and blockBaseline and state.blocks > blockBaseline then goNext() end
-	if index==#steps then refresh() end
+	if (index==1 and (state.scrapPickup or state.load >= (state.unitsPerBlock or 10)))
+		or (index==2 and blockBaseline and state.blocks > blockBaseline)
+		or (index==4 and state.message=="yard.accepted")
+		or (index==5 and state.message=="refinery.success") then
+		goNext()
+	elseif changedBiome or index==#steps then
+		refresh()
+	end
 end
 
-nextButton.Activated:Connect(goNext)
+nextButton.Activated:Connect(function()
+	if lastState and lastState.biome~="earth" then
+		fieldSeen[lastState.biome] = true
+		refresh()
+	else
+		goNext()
+	end
+end)
 skip.Activated:Connect(finish)
 I18n.Changed:Connect(refresh)
 UiSession.Changed:Connect(function()
 	autoStart()
-	if index==3 and researchOpened and UiSession.modal~="upgrades" then goNext() end
+	if lastState and lastState.biome=="earth" and (
+		(index==3 and researchOpened and UiSession.modal~="upgrades")
+		or (index==6 and UiSession.modal=="collection")
+		or (index==7 and UiSession.modal=="yardDrones")
+	) then goNext() end
 	refresh()
 end)
 
 local icons={"↑","↗","→","↘","↓","↙","←","↖"}
 local timer = 0
 RunService.RenderStepped:Connect(function(dt)
-	local step = index and steps[index]
+	local step = currentStep()
 	if not shown or not step or not step.path then return end
 	timer += dt
 	if timer < .12 then return end
 	timer = 0
-	local part = if step.id ~= "launch" or launchReady() then findMarker(step.path) else nil
+	local part = stepMarker(step)
 	marker.Adornee = part
 	marker.Enabled = part ~= nil
 	local camera = workspace.CurrentCamera
@@ -219,6 +274,7 @@ RunService.RenderStepped:Connect(function(dt)
 	if not part or not camera or not root then direction.Text = ""; return end
 	local position = if part:IsA("Attachment") then part.WorldPosition else part.Position
 	local delta = position - root.Position
+	if step.id=="launch" and delta.Magnitude<=11 then finish(); return end
 	local v = camera.CFrame:VectorToObjectSpace(delta)
 	local bearing = math.atan2(v.X,-v.Z)
 	local icon = icons[(math.floor(bearing/(math.pi/4)+.5)%8)+1]

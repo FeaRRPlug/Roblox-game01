@@ -69,6 +69,9 @@ card.ZIndex=5
 Ui.scaleWithViewport(card,380,290)
 local title=Ui.label(card,11,5,331,34,"",{center=true,heading=true,size=24})
 local subtitle=Ui.label(card,11,38,331,28,"",{center=true,size=16,color=Ui.amber})
+local skip=Ui.button(gui,0,0,150,44,"",{size=16})
+skip.AnchorPoint=Vector2.new(.5,1)
+skip.Position=UDim2.new(.5,0,1,-14)
 local atmosphere=Lighting:FindFirstChildOfClass("Atmosphere")
 local earthAir=atmosphere and {color=atmosphere.Color,decay=atmosphere.Decay,density=atmosphere.Density,haze=atmosphere.Haze}
 local earthClock=Lighting.ClockTime
@@ -136,6 +139,8 @@ end
 local lander, ramp, rampHome, plumes
 local start
 local savedCamera
+local skipped=false
+local revealCharacter
 local surface=false
 
 local jets={}
@@ -251,6 +256,7 @@ local function sceneFinish()
 	start=nil
 	gui.Enabled=false
 	restoreCamera()
+	if revealCharacter then revealCharacter(); revealCharacter=nil end
 	mount()
 	lander:PivotTo(pad*CFrame.Angles(0,math.pi,0))
 	thrust(0,Vector3.zero,0)
@@ -260,6 +266,13 @@ local function sceneFinish()
 	marsLighting(true)
 	if UiSession.modal=="marsFlight" then UiSession.show(nil) end
 end
+skip.Activated:Connect(function()
+	skipped=true
+	gui.Enabled=false
+	restoreCamera()
+	if revealCharacter then revealCharacter(); revealCharacter=nil end
+	removeLander()
+end)
 local function ease(t,a,b)
 	local x=math.clamp((t-a)/(b-a),0,1)
 	return x*x*(3-2*x)
@@ -267,13 +280,16 @@ end
 
 remote.OnClientEvent:Connect(function(action,at,id)
 	if action=="begin" then
+		UiSession.show("marsFlight")
 		Flight.close()
 		selectMap(id or "mars")
 		start=at
+		skipped=false
+		skip.Text=I18n.t("flight.skip")
+		revealCharacter=Rig.hideLocalCharacter()
 		gui.Enabled=true
 		surface=false
 		mount()
-		UiSession.show("marsFlight")
 	elseif action=="landed" then
 		sceneFinish()
 	elseif action=="return" then
@@ -327,7 +343,7 @@ RunService.RenderStepped:Connect(function()
 	if current=="mars" and (start or surface) and workspace.CurrentCamera then
 		updateGrapple(workspace:GetServerTimeNow(),workspace.CurrentCamera)
 	end
-	if not start then return end
+	if not start or skipped then return end
 	local t=math.clamp(workspace:GetServerTimeNow()-start,0,13)
 	local at=pad.Position
 	title.Text=locationTitle()

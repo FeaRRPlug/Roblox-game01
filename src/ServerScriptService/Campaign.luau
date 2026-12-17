@@ -1,6 +1,7 @@
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local FlightData = require(Shared:WaitForChild("FlightData"))
 local Route = require(Shared:WaitForChild("CampaignData"))
+local RocketProgress = require(Shared:WaitForChild("RocketProgress"))
 local Profile = require(script.Parent:WaitForChild("RebirthProfile"))
 local Campaign = {}
 Campaign.__index = Campaign
@@ -37,9 +38,8 @@ local function makeJob(id,region,press,quick)
 		else complex:WaitForChild("Orbiter")
 	local job={pad=control,prompt=control:WaitForChild("Ignition Prompt"),ship=ship,press=press,
 		paid=0,launched=false,total=if quick then 1 else Route.worlds[id].price,round=1,revision=0,parts={},flying=false}
-	local phases={Engine=.001,Core=.18,Booster1=.34,Booster2=.46,Booster3=.55,Booster4=.61,Upper=.69,Payload=.82,Fairing=.94,Decor=1}
 	for _,section in ship:GetChildren() do
-		local threshold=phases[section.Name]
+		local threshold=RocketProgress.ExpeditionThresholds[section.Name]
 		if not threshold then continue end
 		for _,p in section:GetDescendants() do
 			if p:IsA("BasePart") then

@@ -9,6 +9,32 @@ local Rig = {}
 local stageOffset = Vector3.new(2340, 810, -2270)
 local down = Vector3.new(0, -15, 0)
 
+function Rig.hideLocalCharacter()
+	local player = Players.LocalPlayer
+	local saved = {}
+	local added
+	local function hide(part)
+		if (part:IsA("BasePart") or part:IsA("Decal")) and saved[part]==nil then
+			saved[part] = part.Transparency
+			part.Transparency = 1
+		end
+	end
+	local function watch(character)
+		if added then added:Disconnect() end
+		added = character.DescendantAdded:Connect(hide)
+		for _,part in character:GetDescendants() do hide(part) end
+	end
+	local spawned = player.CharacterAdded:Connect(watch)
+	if player.Character then watch(player.Character) end
+	return function()
+		spawned:Disconnect()
+		if added then added:Disconnect() end
+		for part,alpha in saved do
+			if part.Parent then part.Transparency = alpha end
+		end
+	end
+end
+
 function Rig.snapshot(ids)
 	local manifest = {models = {}, players = {}}
 	if not ids or #ids == 0 then ids = {Players.LocalPlayer.UserId} end

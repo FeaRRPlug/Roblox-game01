@@ -88,13 +88,10 @@ local progressTextSize = Instance.new("UITextSizeConstraint")
 progressTextSize.MinTextSize, progressTextSize.MaxTextSize = 10, 17
 progressTextSize.Parent = progressButton
 UITheme.RegisterElement(progressButton.Name, progressButton)
-progressButton.Activated:Connect(function()
-	local current = Hud.state
-	if current and current.biome ~= "earth" then CampaignUI.toggle()
-	else RocketUI.toggle() end
-end)
+progressButton.Activated:Connect(RocketUI.toggle)
 RocketUI.onLaunch(function(phase)
-	if phase=="ready" or phase=="launched" then remotes.LaunchRequest:FireServer() end
+	if Hud.state.biome~="earth" then CampaignUI.toggle()
+	elseif phase=="ready" or phase=="launched" then remotes.LaunchRequest:FireServer() end
 end)
 local function bar(parent, name, y, padding, height)
 	local track, fill = UITheme.CreateProgressBar(parent, name, UDim2.new(1, -padding * 2, 0, height))
