@@ -2,7 +2,8 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Collection = require(script.Parent:WaitForChild("CollectionUI"))
-local Ui = require(script.Parent:WaitForChild("LegacyUi"))
+local Ui = require(script.Parent:WaitForChild("Ui"))
+local UITheme = require(script.Parent:WaitForChild("UITheme"))
 local UiSession = require(script.Parent:WaitForChild("UiSession"))
 local I18n = require(script.Parent:WaitForChild("I18n"))
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -17,10 +18,10 @@ local area = world:WaitForChild("Yard Activities")
 local gui = Ui.screen("YardStations", 42)
 local contracts = Ui.modal(gui, "yardContracts", 484, 409)
 local dronePanel = Ui.modal(gui, "yardDrones", 484, 477)
-local contractTitle = Ui.label(contracts, 21, 12, 340, 37, "", {heading=true, size=23})
+local contractTitle = Ui.label(contracts, 18, 8, 412, 32, "", {heading=true, size=24})
 local contractInfo = Ui.label(contracts, 21, 50, 440, 26, "", {size=13, color=Ui.muted})
 local contractMessage = Ui.label(contracts, 22, 378, 440, 21, "", {size=13, color=Ui.amber})
-local droneTitle = Ui.label(dronePanel, 21, 12, 328, 37, "", {heading=true, size=23})
+local droneTitle = Ui.label(dronePanel, 18, 8, 412, 32, "", {heading=true, size=24})
 local droneInfo = Ui.label(dronePanel, 22, 51, 440, 27, "", {size=14, color=Ui.muted})
 local droneMessage = Ui.label(dronePanel, 22, 444, 440, 22, "", {size=13, color=Ui.amber})
 
@@ -51,9 +52,10 @@ end
 for i, job in Yard.Contracts do
 	local row = Ui.plate(contracts, 18, 83 + (i-1)*96, 448, 89)
 	local name = Ui.label(row, 13, 7, 269, 26, "", {heading=true, size=18})
-	local hint = Ui.label(row, 13, 34, 278, 18, "", {size=13})
+	local hint = Ui.label(row, 13, 34, 278, 22, "", {size=13, color=Ui.muted})
 	local progress = Ui.label(row, 13, 56, 277, 19, "", {size=13, color=Ui.amber})
-	local action = Ui.button(row, 302, 26, 132, 37, "", {size=14})
+	local action = Ui.button(row, 302, 26, 132, 37, "", {size=14, skin="orange"})
+	UITheme.RegisterElement("yardContracts.action."..job.id, action)
 	contractRows[job.id] = {name=name, hint=hint, progress=progress, action=action}
 	action.Activated:Connect(function()
 		local existing = state.yardContracts and state.yardContracts[job.id]
@@ -66,19 +68,23 @@ for i, job in Yard.Contracts do
 end
 for i, d in Yard.Drones do
 	local row = Ui.plate(dronePanel, 18, 83 + (i-1)*119, 448, 112)
-	local view = Collection.viewport(row, 6, 9, 126, 91)
+	local preview = Ui.frame(row, 6, 9, 126, 94, UITheme.Colors.Track)
+	Ui.corner(preview, 8)
+	local view = Collection.viewport(preview, 0, 0, 126, 94)
 	local name = Ui.label(row, 137, 13, 157, 26, "", {heading=true, size=20})
 	local level = Ui.label(row, 137, 40, 154, 22, "", {size=15, color=Ui.amber})
 	local bonus = Ui.label(row, 137, 66, 154, 35, "", {size=15})
 	bonus.TextWrapped = true
-	local action = Ui.button(row, 296, 11, 140, 40, "", {size=15})
+	local action = Ui.button(row, 296, 11, 140, 40, "", {size=15, skin="orange"})
 	local upgrade = Ui.button(row, 296, 59, 140, 40, "", {size=15})
+	UITheme.RegisterElement("yardDrones.action."..d.id, action)
+	UITheme.RegisterElement("yardDrones.upgrade."..d.id, upgrade)
 	droneRows[d.id] = {view=view, name=name, level=level, bonus=bonus, action=action, upgrade=upgrade}
 	action.Activated:Connect(function()
-		if action.Active then fetch("drone", d.id) end
+		if action.Interactable then fetch("drone", d.id) end
 	end)
 	upgrade.Activated:Connect(function()
-		if upgrade.Active then fetch("droneUpgrade", d.id) end
+		if upgrade.Interactable then fetch("droneUpgrade", d.id) end
 	end)
 end
 
@@ -102,7 +108,9 @@ local function refresh()
 		local ready = data and data.count >= job.goal
 		row.action.Text = I18n.t(if not data then "yard.accept" elseif data.claimed then "yard.claimed"
 			elseif ready then "yard.claim" else "yard.inProgress")
-		row.action.Active = state.rebirthReady == true and (not data or (ready and not data.claimed))
+		local canAct = state.rebirthReady == true and (not data or (ready and not data.claimed))
+		row.action.Interactable = canAct
+		row.action.Selectable = canAct
 	end
 	for _, d in Yard.Drones do
 		local row = droneRows[d.id]
@@ -118,9 +126,13 @@ local function refresh()
 		row.bonus.Text = I18n.t("yard.bonus."..d.id,value)
 		row.action.Text = if active then I18n.t("yard.active") elseif level>0
 			then I18n.t("yard.equip") else I18n.t("yard.hatch", d.cost)
-		row.action.Active = state.rebirthReady == true and not active
+		local canEquip = state.rebirthReady == true and not active
+		row.action.Interactable = canEquip
+		row.action.Selectable = canEquip
 		row.upgrade.Visible = level > 0
-		row.upgrade.Active = state.rebirthReady == true and cost ~= nil and not locked
+		local canUpgrade = state.rebirthReady == true and cost ~= nil and not locked
+		row.upgrade.Interactable = canUpgrade
+		row.upgrade.Selectable = canUpgrade
 		row.upgrade.Text = if locked then I18n.t("yard.orbitFirst") elseif cost then I18n.t("yard.droneUpgrade",cost) else I18n.t("yard.droneMax")
 		if UiSession.modal == "yardDrones" and row.mounted ~= rank then
 			mountDrone(row.view,d.id,rank)

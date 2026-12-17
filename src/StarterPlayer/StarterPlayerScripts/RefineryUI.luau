@@ -1,29 +1,30 @@
 local ReplicatedStorage=game:GetService("ReplicatedStorage")
-local Ui=require(script.Parent:WaitForChild("LegacyUi"))
+local Ui=require(script.Parent:WaitForChild("Ui"))
+local UITheme=require(script.Parent:WaitForChild("UITheme"))
 local UiSession=require(script.Parent:WaitForChild("UiSession"))
 local I18n=require(script.Parent:WaitForChild("I18n"))
 local remotes=ReplicatedStorage:WaitForChild("Remotes")
 local request=remotes:WaitForChild("Refinery")
 local screen=Ui.screen("Refinery",45)
 local box=Ui.modal(screen,"refinery",454,354)
-local title=Ui.label(box,18,11,352,34,"",{heading=true,size=24})
+local title=Ui.label(box,18,8,368,32,"",{heading=true,size=24})
 local caption=Ui.label(box,19,51,403,48,"",{size=15})
 caption.TextWrapped=true
 local keys={"steel","machines","alloys"}
-local tints={
-	Color3.fromRGB(145,191,202),Color3.fromRGB(225,172,78),Color3.fromRGB(169,207,138),
-}
+local colors=UITheme.Colors
+local tints={colors.Steel,colors.Yellow,colors.Mint}
 local rows={}
 for i,key in keys do
 	local row=Ui.plate(box,18,101+(i-1)*39,418,34)
-	local dot=Ui.frame(row,10,9,5,16,tints[i])
+	Ui.corner(Ui.frame(row,10,9,4,16,tints[i]),2)
 	local label=Ui.label(row,25,1,285,32,"",{size=16})
-	local amount=Ui.label(row,316,1,90,32,"",{size=17,right=true,color=tints[i]})
+	local amount=Ui.label(row,316,1,90,32,"",{size=17,right=true})
 	rows[key]={label=label,amount=amount}
 end
 local result=Ui.label(box,19,227,416,26,"",{size=16,color=Ui.amber})
 local status=Ui.label(box,19,254,416,21,"",{size=14,color=Ui.muted})
-local process=Ui.button(box,18,284,418,50,"",{size=18,heading=true,background=Ui.amber})
+local process=Ui.button(box,18,284,418,50,"",{size=18,skin="orange"})
+UITheme.RegisterElement("refinery.process",process)
 local state
 local waiting=false
 local sequence=0
@@ -42,10 +43,12 @@ local function refresh()
 		elseif state and state.message=="refinery.success" then I18n.t("refinery.success",state.messageArg)
 		elseif reward<1 then I18n.t("refinery.needMore") else ""
 	process.Text=I18n.t("refinery.button")
-	process.Active=not waiting and reward>0 and state.rebirthReady==true
+	local canProcess=not waiting and reward>0 and state.rebirthReady==true
+	process.Interactable=canProcess
+	process.Selectable=canProcess
 end
 process.Activated:Connect(function()
-	if not process.Active then return end
+	if not process.Interactable then return end
 	waiting=true
 	sequence+=1
 	local stamp=sequence

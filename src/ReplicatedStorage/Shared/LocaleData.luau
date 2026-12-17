@@ -203,7 +203,7 @@ return {
 	["refinery.title"] = {"Разборочная станция", "Material recovery"},
 	["refinery.open"] = {"Разобрать груз", "Open material recovery"},
 	["refinery.caption"] = {"Груз разделяется на металл, механизмы и сплавы. За детали выдаются монеты мастерской.", "Separate steel, machinery and alloys to earn workshop coins."},
-	["refinery.steel"] = {"Обычный металл", "Base metal"},
+	["refinery.steel"] = {"Сталь", "Steel"},
 	["refinery.machines"] = {"Механизмы", "Machinery"},
 	["refinery.alloys"] = {"Редкие сплавы", "Rare alloys"},
 	["refinery.reward"] = {"За груз · %d монет мастерской", "Cargo value · %d workshop coins"},

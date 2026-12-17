@@ -1,27 +1,29 @@
 local Shared=game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local RocketProgress=require(Shared:WaitForChild("RocketProgress"))
-local Ui=require(script.Parent:WaitForChild("LegacyUi"))
+local Ui=require(script.Parent:WaitForChild("Ui"))
+local UITheme=require(script.Parent:WaitForChild("UITheme"))
 local UiSession=require(script.Parent:WaitForChild("UiSession"))
 local I18n=require(script.Parent:WaitForChild("I18n"))
 
 local RocketUI={}
+local colors=UITheme.Colors
 local gui=Ui.screen("RocketBlueprint",36)
-local card=Ui.plate(gui,0,0,310,384)
-require(script.Parent:WaitForChild("UITheme")).RegisterElement("rocket", card)
-card.Name="Blueprint"
+local card=UITheme.CreateWindow(gui,"Blueprint",UDim2.fromOffset(310,384),40)
+UITheme.RegisterElement("rocket",card)
 card.AnchorPoint=Vector2.new(1,.5)
 card.Position=UDim2.new(1,-16,.54,0)
 Ui.scaleWithViewport(card,345,457)
 card.Visible=false
 
 local title=Ui.label(card,16,10,244,30,"",{heading=true,size=24})
-local close=Ui.button(card,264,11,30,27,"×",{size=18,skin="steel"})
-local diagram=Ui.frame(card,14,49,282,207,Color3.fromRGB(28,27,26))
-Ui.corner(diagram,6)
-Ui.outline(diagram,Color3.fromRGB(110,78,56))
+local close=Ui.button(card,264,12,32,28,"×",{size=18,background=colors.Close})
+UITheme.RegisterElement("rocket.close",close)
+local diagram=Ui.frame(card,14,53,282,207,colors.Track)
+Ui.corner(diagram,8)
+Ui.outline(diagram)
 for x=15,267,19 do
 	for y=12,196,19 do
-		Ui.frame(diagram,x,y,1,1,Color3.fromRGB(113,81,57))
+		Ui.frame(diagram,x,y,1,1,colors.Steel).BackgroundTransparency=.45
 	end
 end
 
@@ -60,7 +62,7 @@ local shapes={
 }
 for _,pair in {{{89,123},{94,123}},{{150,123},{156,123}},{{64,148},{94,148}},
 	{{150,148},{181,148}},{{150,78},{210,78}},{{147,30},{210,30}},{{146,188},{203,188}}} do
-	line(diagram,pair[1],pair[2],1,Color3.fromRGB(103,91,80))
+	line(diagram,pair[1],pair[2],1,colors.Steel)
 end
 local headingNose=Ui.label(diagram,214,21,64,16,"",{size=10,color=Ui.muted})
 local headingBody=Ui.label(diagram,214,64,64,25,"",{size=10,color=Ui.muted})
@@ -69,9 +71,11 @@ local headingEngine=Ui.label(diagram,207,178,70,19,"",{size=10,color=Ui.muted})
 
 local moduleName=Ui.label(card,16,264,192,25,"",{heading=true,size=17})
 local amount=Ui.label(card,209,264,84,25,"",{size=15,right=true,color=Ui.amber})
-local bar=Ui.bar(card,16,294,278,7)
+local track,bar=UITheme.CreateProgressBar(card,"BuildProgress",UDim2.fromOffset(278,7))
+track.Position=UDim2.fromOffset(16,294)
 local program=Ui.label(card,16,306,278,23,"",{size=14,color=Ui.muted})
-local launch=Ui.button(card,16,339,278,32,"",{heading=true,size=14,background=Ui.amber})
+local launch=Ui.button(card,16,335,278,36,"",{size=16,skin="orange"})
+UITheme.RegisterElement("rocket.launch",launch)
 local titleStatus=Ui.label(card,16,336,278,34,"",{size=13,color=Ui.muted})
 titleStatus.TextWrapped=true
 
@@ -100,8 +104,8 @@ local function refresh()
 	headingEngine.Text=I18n.t("section.Engine")
 	headingEngine.TextColor3=if index==1 then Ui.amber else Ui.muted
 	for i,node in nodes do
-		local tint=if i==active and completed<i then Color3.fromRGB(255,195,94)
-			elseif i<=completed then Color3.fromRGB(200,121,55) else Color3.fromRGB(133,138,143)
+		local tint=if i==active and completed<i then colors.Yellow
+			elseif i<=completed then colors.Mint else colors.Muted
 		for _,stroke in node.lines do
 			stroke.BackgroundColor3=tint
 			stroke.BackgroundTransparency=if i==index or i==active then 0 else .30
@@ -122,8 +126,16 @@ end
 
 for index,shape in shapes do
 	local x,y,w,h,points=table.unpack(shape)
-	local button=Ui.button(diagram,x,y,w,h,"",{skin="bare"})
+	local button=Instance.new("TextButton")
 	button.Name=RocketProgress.Sections[index].name
+	button.Position=UDim2.fromOffset(x,y)
+	button.Size=UDim2.fromOffset(w,h)
+	button.Text=""
+	button.BackgroundTransparency=1
+	button.AutoButtonColor=false
+	button.Selectable=true
+	button.Parent=diagram
+	UITheme.RegisterElement("rocket.section."..button.Name,button)
 	local lines=outline(button,points,1.8,Ui.muted)
 	local badge=Ui.frame(button,w/2-3,h/2-3,6,6,Ui.amber)
 	Ui.corner(badge,4)
