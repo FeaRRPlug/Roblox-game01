@@ -1,4 +1,5 @@
 local TweenService = game:GetService("TweenService")
+local GuiService = game:GetService("GuiService")
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local RocketProgress = require(Shared:WaitForChild("RocketProgress"))
 local ScrapData = require(Shared:WaitForChild("ScrapData"))
@@ -6,6 +7,7 @@ local Ui = require(script.Parent:WaitForChild("Ui"))
 local UiSession = require(script.Parent:WaitForChild("UiSession"))
 local I18n = require(script.Parent:WaitForChild("I18n"))
 local Collection = require(script.Parent:WaitForChild("CollectionUI"))
+local Tutorial = require(script.Parent:WaitForChild("TutorialUI"))
 
 local Activity={}
 local gui=Ui.screen("MagnetActivity",65)
@@ -90,8 +92,12 @@ local function clearCard()
 	current=nil
 end
 
+local function canShow()
+	return UiSession.started and UiSession.modal == nil and not Tutorial.isVisible()
+end
+
 local function nextCard()
-	if current or not UiSession.started or #queue==0 then return end
+	if current or not canShow() or #queue==0 then return end
 	current=table.remove(queue,1)
 	local id=current.id
 	local tint=if id then ScrapData.Types[id].color else Ui.amber
@@ -105,11 +111,12 @@ local function nextCard()
 	model=Collection.model(art,id,current.biome)
 	base=if model then model:GetPivot() else nil
 	lifetime.Size=UDim2.fromOffset(296,3)
-	card.Position=UDim2.new(.5,0,.79,if UiSession.effects then 18 else 0)
+	local effects=UiSession.effects and not GuiService.ReducedMotionEnabled
+	card.Position=UDim2.new(.5,0,.79,if effects then 18 else 0)
 	card.Visible=true
 	chip.Visible=false
 	refresh()
-	if UiSession.effects then
+	if effects then
 		if model then
 			model:PivotTo(base*CFrame.Angles(0,-.7,0))
 			rotation.Value=-.7
@@ -130,9 +137,10 @@ end
 
 open.Activated:Connect(function()
 	if not current then return end
-	if current.id then Collection.open(current.id)
-	else UiSession.show("spaceProgram") end
+	local id=current.id
 	clearCard()
+	if id then Collection.open(id)
+	else UiSession.show("spaceProgram") end
 	nextCard()
 end)
 
@@ -152,7 +160,7 @@ function Activity.receive(state)
 	nextCard()
 
 	local id=state.scrapPickup
-	if id and UiSession.started and UiSession.modal==nil and not current then
+	if id and canShow() and not current then
 		pickupId=id
 		local data=ScrapData.Types[id]
 		pickup.Text=I18n.t("scrap.pickup",data.units)
@@ -167,11 +175,19 @@ function Activity.receive(state)
 	end
 end
 
-UiSession.Changed:Connect(function()
-	gui.Enabled=UiSession.modal~="flight"
-	if UiSession.modal then chip.Visible=false end
-	nextCard()
-end)
+local function syncVisibility()
+	if canShow() then
+		nextCard()
+	else
+		chip.Visible=false
+		if current then
+			table.insert(queue,1,current)
+			clearCard()
+		end
+	end
+end
+UiSession.Changed:Connect(syncVisibility)
+Tutorial.VisibilityChanged:Connect(syncVisibility)
 I18n.Changed:Connect(function()
 	refresh()
 	if pickupId then pickup.Text=I18n.t("scrap.pickup",ScrapData.Types[pickupId].units) end

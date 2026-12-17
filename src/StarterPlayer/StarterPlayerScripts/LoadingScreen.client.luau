@@ -9,15 +9,14 @@ local I18n = require(script.Parent:WaitForChild("I18n"))
 local UiSession = require(script.Parent:WaitForChild("UiSession"))
 
 local screen = Ui.screen("Entrance",100)
-screen.IgnoreGuiInset = true
 local bg = Instance.new("Frame")
 bg.Size = UDim2.fromScale(1,1)
 bg.BackgroundColor3 = Ui.dark
 bg.BackgroundTransparency = .55
 bg.BorderSizePixel = 0
-bg.Parent = screen
+bg.Parent = Ui.backdrop(screen)
 
-local box = UITheme.CreateWindow(bg,"Loading",UDim2.fromOffset(410,313))
+local box = UITheme.CreateWindow(screen,"Loading",UDim2.fromOffset(410,313))
 box.AnchorPoint = Vector2.new(.5,.5)
 box.Position = UDim2.fromScale(.5,.5)
 Ui.scaleWithViewport(box,410,313)

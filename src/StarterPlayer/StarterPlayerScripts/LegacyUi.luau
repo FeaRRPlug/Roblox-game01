@@ -142,13 +142,11 @@ function Ui.modal(parent, name, w,h,adaptive,customSkin)
 	box.Position = UDim2.fromScale(.5,.5)
 	if not customSkin then Theme.mount(box,"steel",17) end
 	if type(adaptive)=="function" then
-		local stop=Ui.followViewport(function(view) adaptive(box,view) end)
-		box.Destroying:Once(stop)
+		Ui.followSafeArea(box,function(view) adaptive(box,view) end)
 	elseif adaptive then
-		local stop=Ui.followViewport(function(view)
+		Ui.followSafeArea(box,function(view)
 			box.Size=UDim2.fromOffset(math.min(w,math.max(280,view.X-18)),math.min(h,math.max(320,view.Y-75)))
 		end)
-		box.Destroying:Once(stop)
 	else
 		Ui.scaleWithViewport(box,w,h)
 	end

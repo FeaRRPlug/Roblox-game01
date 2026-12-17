@@ -12,9 +12,9 @@ local OrbitScene=require(script.Parent:WaitForChild("OrbitScene"))
 local Flight={}
 
 local gui=Ui.screen("LaunchCinematic",88)
-gui.IgnoreGuiInset=true
 gui.Enabled=false
-local back=Ui.frame(gui,0,0,1,1,Color3.fromRGB(9,12,19))
+local backdrop=Ui.backdrop(gui)
+local back=Ui.frame(backdrop,0,0,1,1,Color3.fromRGB(9,12,19))
 back.Size=UDim2.fromScale(1,1)
 back.Visible=false
 local sky=Ui.frame(back,0,0,1,1,Color3.fromRGB(11,15,27))
@@ -40,14 +40,14 @@ local function viewport(name,tint)
 	return view
 end
 local orbitView=viewport("Earth",Color3.fromRGB(100,135,176))
-local shade=Ui.frame(gui,0,0,1,1,Color3.fromRGB(8,10,15))
+local shade=Ui.frame(backdrop,0,0,1,1,Color3.fromRGB(8,10,15))
 shade.Size=UDim2.fromScale(1,1)
 shade.BackgroundTransparency=1
 shade.ZIndex=10
 
 local caption=UITheme.CreateWindow(gui,"FlightCaption",UDim2.fromOffset(306,65))
 caption.AnchorPoint=Vector2.new(.5,0)
-caption.Position=UDim2.new(.5,0,0,47)
+caption.Position=UDim2.new(.5,0,0,10)
 Ui.scaleWithViewport(caption,365,400)
 local phaseLabel=Ui.label(caption,12,5,282,30,"",{center=true,heading=true,size=22})
 local line=Ui.label(caption,12,34,282,20,"",{center=true,size=14,color=Ui.amber})

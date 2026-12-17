@@ -30,8 +30,8 @@ local source=ReplicatedStorage:WaitForChild("Mars Lander")
 local player=Players.LocalPlayer
 
 local gui=Ui.screen("MarsArrival",87)
-gui.IgnoreGuiInset=true
 gui.Enabled=false
+local backdrop=Ui.backdrop(gui)
 local approachView=Instance.new("ViewportFrame")
 approachView.Name="Mars from Space"
 approachView.BackgroundColor3=Color3.fromRGB(12,9,14)
@@ -39,7 +39,7 @@ approachView.Size=UDim2.fromScale(1,1)
 approachView.Ambient=Color3.fromRGB(117,73,53)
 approachView.LightColor=Color3.fromRGB(255,195,146)
 approachView.LightDirection=Vector3.new(-.6,-.4,-1)
-approachView.Parent=gui
+approachView.Parent=backdrop
 local spaceCamera=Instance.new("Camera")
 spaceCamera.FieldOfView=41
 spaceCamera.Parent=approachView
@@ -59,12 +59,12 @@ tint.Contrast=.06
 tint.Enabled=false
 tint.Parent=Lighting
 
-local shade=Ui.frame(gui,0,0,1,1,Color3.fromRGB(12,9,12))
+local shade=Ui.frame(backdrop,0,0,1,1,Color3.fromRGB(12,9,12))
 shade.Size=UDim2.fromScale(1,1)
 shade.ZIndex=4
 local card=UITheme.CreateWindow(gui,"ArrivalCaption",UDim2.fromOffset(353,74))
 card.AnchorPoint=Vector2.new(.5,0)
-card.Position=UDim2.new(.5,0,0,38)
+card.Position=UDim2.new(.5,0,0,10)
 card.ZIndex=5
 Ui.scaleWithViewport(card,380,290)
 local title=Ui.label(card,11,5,331,34,"",{center=true,heading=true,size=24})

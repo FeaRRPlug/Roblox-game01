@@ -200,9 +200,8 @@ I18n.Changed:Connect(refresh)
 -- Render the launch only on the crew's devices. The server keeps an anchored,
 -- reusable vehicle so a late arrival can still complete the same route.
 local cinema=Ui.screen("DeepSpace",93)
-cinema.IgnoreGuiInset=true
 cinema.Enabled=false
-local black=Ui.frame(cinema,0,0,1,1,Color3.fromRGB(4,9,20))
+local black=Ui.frame(Ui.backdrop(cinema),0,0,1,1,Color3.fromRGB(4,9,20))
 black.Size=UDim2.fromScale(1,1)
 local stars=Random.new(1749)
 for i=1,110 do
@@ -211,7 +210,8 @@ for i=1,110 do
 	star.Position=UDim2.fromScale(stars:NextNumber(),stars:NextNumber())
 	star.BackgroundTransparency=stars:NextNumber(.1,.75)
 end
-local radio=Ui.frame(black,0,0,554,370,Ui.dark)
+local radio=Ui.frame(cinema,0,0,554,370,Ui.dark)
+black:GetPropertyChangedSignal("Visible"):Connect(function() radio.Visible=black.Visible end)
 radio.AnchorPoint=Vector2.new(.5,.5)
 radio.Position=UDim2.fromScale(.5,.5)
 radio.BackgroundTransparency=1

@@ -193,12 +193,34 @@ toast.Position = UDim2.fromOffset(12, 4)
 toast.TextWrapped = true
 toastBox.Visible = false
 
+local serial = 0
+local message
+local messageArg
+local activeRows = 0
+
+local function fitHudOverlays()
+	local view = root.AbsoluteSize
+	local bounds = if Tutorial.isVisible() and view.X > 20 then Tutorial.cardBounds(view) else nil
+	local function fits(panel)
+		if not bounds then return true end
+		local size = Vector2.new(panel.Size.X.Offset,panel.Size.Y.Offset)
+		local pos = panel.Position
+		local topLeft = Vector2.new(pos.X.Scale*view.X+pos.X.Offset,pos.Y.Scale*view.Y+pos.Y.Offset)
+			- size*panel.AnchorPoint
+		local bottomRight = topLeft + size
+		return bottomRight.Y <= bounds.Min.Y or topLeft.Y >= bounds.Max.Y
+			or bottomRight.X <= bounds.Min.X or topLeft.X >= bounds.Max.X
+	end
+	tracker.Visible = activeRows > 0 and fits(tracker)
+	toastBox.Visible = message ~= nil and fits(toastBox)
+end
+
 local function layoutHud()
 	local width, height = root.AbsoluteSize.X, root.AbsoluteSize.Y
 	if width < 1 or height < 1 then return end
 	local narrow = width < 760
 	local short = height < 425
-	local touch = UserInputService.TouchEnabled
+	local touch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
 	local compactNav = narrow and short and width >= 500
 	local portrait = narrow and not compactNav
 	local settingsWidth = if narrow then 96 else 124
@@ -207,13 +229,13 @@ local function layoutHud()
 	stats.Size = UDim2.fromOffset(if narrow then math.min(224, width - settingsWidth - 28) else 224, 62)
 	local objectiveY = if narrow then 80 else 10
 	local centerOffset = if narrow then 0 else 90
-	objective.AnchorPoint = if compactNav then Vector2.zero else Vector2.new(.5, 0)
-	objective.Position = if compactNav then UDim2.fromOffset(10, objectiveY)
+	objective.AnchorPoint = if narrow then Vector2.zero else Vector2.new(.5, 0)
+	objective.Position = if narrow then UDim2.fromOffset(10, objectiveY)
 		else UDim2.new(.5, centerOffset, 0, objectiveY)
-	objective.Size = UDim2.fromOffset(math.min(280, width - 20), 62)
-	local columns = if narrow then 2 else 1
-	local cellWidth = if compactNav then math.floor((width - 258) / 2)
-		elseif portrait then math.min(146, math.floor((width - 26) / 2)) else 146
+	objective.Size = UDim2.fromOffset(if portrait then math.min(280,math.floor((width-26)*.57)) else 280, 62)
+	local columns = if compactNav then 4 elseif portrait then 2 else 1
+	local cellWidth = if compactNav then math.min(146,math.floor((width - 38) / 4))
+		elseif portrait then math.min(146, math.floor((width - 32) / 3)) else 146
 	navLayout.FillDirectionMaxCells = columns
 	navLayout.CellSize = UDim2.fromOffset(cellWidth, 44)
 	navigation.Size = UDim2.fromOffset(columns * (cellWidth + 6) - 6, math.ceil(4 / columns) * 50 - 6)
@@ -222,10 +244,10 @@ local function layoutHud()
 
 	local trackerWidth = if portrait then math.min(224, width - cellWidth - 26) else 224
 	tracker.Size = UDim2.fromOffset(trackerWidth, tracker.Size.Y.Offset)
-	tracker.Position = UDim2.new(1, -10, 0, if compactNav then 148 elseif portrait then 248 else 84)
+	tracker.Position = UDim2.new(1, -10, 0, if compactNav then 199 elseif portrait then 248 else 84)
 	if compactNav then
 		toastBox.AnchorPoint = Vector2.new(0, 0)
-		toastBox.Position = UDim2.fromOffset(10, 248)
+		toastBox.Position = UDim2.fromOffset(10, 199)
 		toastBox.Size = UDim2.fromOffset(math.min(340, width - trackerWidth - 28), 42)
 	elseif portrait then
 		toastBox.AnchorPoint = Vector2.new(0, 0)
@@ -247,20 +269,21 @@ local function layoutHud()
 		pulse.Position = UDim2.new(1, -settingsWidth - 18, 0, 10)
 		pulse.Size = UDim2.fromOffset(math.min(126, width - stats.Size.X.Offset - settingsWidth - 36), 46)
 	elseif portrait then
-		cargoBox.AnchorPoint = Vector2.zero
-		cargoBox.Position = UDim2.fromOffset(10, 248)
-		cargoBox.Size = UDim2.fromOffset(cellWidth, 64)
-		pulse.AnchorPoint = Vector2.zero
-		pulse.Position = UDim2.fromOffset(10, 318)
-		pulse.Size = UDim2.fromOffset(cellWidth, 44)
+		cargoBox.AnchorPoint = Vector2.new(1,0)
+		cargoBox.Position = UDim2.new(1,-10,0,79)
+		cargoBox.Size = UDim2.fromOffset(width-26-objective.Size.X.Offset,64)
+		pulse.AnchorPoint = Vector2.new(1,0)
+		pulse.Position = UDim2.new(1,-10,0,148)
+		pulse.Size = UDim2.fromOffset(math.min(146,width-26-2*cellWidth),44)
 	elseif short and touch then
 		local middle = (310 + width - trackerWidth) / 2
 		cargoBox.AnchorPoint = Vector2.new(.5, 0)
-		cargoBox.Position = UDim2.fromOffset(middle, 126)
+		cargoBox.Position = UDim2.fromOffset(middle, 132)
 		cargoBox.Size = UDim2.fromOffset(math.min(188, width - trackerWidth - 330), 64)
 		pulse.AnchorPoint = Vector2.new(.5, 0)
-		pulse.Position = UDim2.fromOffset(middle, 196)
+		pulse.Position = UDim2.fromOffset(middle, 80)
 		pulse.Size = UDim2.fromOffset(126, 46)
+		toastBox.Position = UDim2.fromOffset(middle, 204)
 	else
 		local pulseWidth = math.min(126, math.floor((width - 20) * .42))
 		cargoBox.AnchorPoint = Vector2.new(0, 1)
@@ -272,13 +295,11 @@ local function layoutHud()
 	end
 	hintStrip.Visible = UserInputService.PreferredInput == Enum.PreferredInput.KeyboardAndMouse
 		and width >= 820 and not short
+	fitHudOverlays()
 end
 root:GetPropertyChangedSignal("AbsoluteSize"):Connect(layoutHud)
+Tutorial.VisibilityChanged:Connect(fitHudOverlays)
 layoutHud()
-
-local serial = 0
-local message
-local messageArg
 
 local settings = Ui.modal(panels,"settings",400,425)
 local settingsTitle = Ui.label(settings,21,13,300,30,"",{heading=true,size=22})
@@ -290,7 +311,7 @@ for i,key in {"sound","music","effects"} do
 	local y = 149+(i-1)*44
 	local row = Ui.plate(settings,21,y,358,36)
 	local label = Ui.label(row,10,1,250,34,"")
-	local button = Ui.button(row,280,4,69,28,"",{size=12,background=Ui.dark})
+	local button = Ui.button(row,280,4,69,28,"",{size=12})
 	UITheme.RegisterElement("settings." .. key, button)
 	button.Activated:Connect(function() UiSession.set(key,not UiSession[key]) end)
 	toggles[key] = {label=label,button=button}
@@ -298,7 +319,7 @@ end
 
 local mouse = Ui.label(settings,21,288,275,19,"",{size=13})
 local amount = Ui.label(settings,310,288,66,19,"",{size=13,right=true})
-local slider = Ui.button(settings,21,322,358,18,"",{background=Ui.dark})
+local slider = Ui.button(settings,21,322,358,18,"")
 UITheme.RegisterElement("settings.sensitivity", slider)
 local sliderFill = Ui.frame(slider,0,0,1,18,Ui.amber)
 Ui.corner(sliderFill,6)
@@ -337,8 +358,8 @@ local function refreshModal()
 			control.label.Text = I18n.t("settings."..key)
 			local active = UiSession[key]
 			control.button.Text = I18n.t(if active then "settings.on" else "settings.off")
-			control.button.BackgroundColor3 = if active then Ui.amber else Ui.dark
-			control.button.TextColor3 = if active then Ui.amberInk else Ui.muted
+			control.button.BackgroundColor3 = if active then colors.Mint else colors.Metal
+			control.button.TextColor3 = if active then colors.DarkText else colors.Text
 		end
 		mouse.Text = I18n.t("settings.mouse")
 		amount.Text = string.format("%d%%",math.round(UiSession.sensitivity*100))
@@ -394,7 +415,7 @@ local function refresh()
 	collectionButton.Text=I18n.t("scrap.button",found,#ScrapData.Order)
 	inviteButton.Text=I18n.t("hud.invite")
 	trackerTitle.Text=I18n.t("yard.contracts")
-	local activeRows=0
+	activeRows=0
 	for _,job in Yard.Contracts do
 		local ui=trackerRows[job.id]
 		local jobState=state.yardContracts and state.yardContracts[job.id]
@@ -407,8 +428,8 @@ local function refresh()
 			activeRows+=1
 		end
 	end
-	tracker.Visible=activeRows>0
 	tracker.Size=UDim2.fromOffset(tracker.Size.X.Offset,36+activeRows*29)
+	fitHudOverlays()
 	cargo.Text = string.format("%s  %d/%d",I18n.t("cargo"),load,capacity)
 	cargoBar.Size = UDim2.fromScale(math.clamp(load/capacity,0,1),1)
 	radius.Text = I18n.t("radius").." "..(state.radius or 6)
@@ -434,10 +455,8 @@ function Hud.setState(state)
 		message,messageArg = state.message,state.messageArg
 		serial+=1
 		local token = serial
-		toastBox.Visible = true
 		task.delay(2.4,function()
 			if token==serial then
-				toastBox.Visible = false
 				message = nil
 				refresh()
 			end

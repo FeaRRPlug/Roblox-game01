@@ -103,26 +103,44 @@ local function button(parent, name, size, content, hazard, tint)
 	control.AutoButtonColor = false
 	control.Selectable = true
 	control.Parent = parent
-	corner(control, UDim.new(0, 8))
+	local radius = UDim.new(0, 8)
+	corner(control, radius)
 	stroke(control, colors.Outline, 1.5)
 
 	local gradient
-	local edges = {}
+	local stripes
 	if hazard then
+		local edgeWidth = 12
+		local textInset = edgeWidth + 4
+		local padding = Instance.new("UIPadding")
+		padding.PaddingLeft = UDim.new(0, textInset)
+		padding.PaddingRight = UDim.new(0, textInset)
+		padding.Parent = control
+		control.ClipsDescendants = true
 		gradient = UITheme.Gradient(control, colors.Yellow, colors.Orange, 90)
+		-- UICorner on a TextButton rounds its background. CanvasGroup masks the stripes.
+		stripes = Instance.new("CanvasGroup")
+		stripes.Name = "SafetyStripes"
+		stripes.Size = UDim2.new(1, textInset * 2, 1, 0)
+		stripes.Position = UDim2.fromOffset(-textInset, 0)
+		stripes.BackgroundTransparency = 1
+		stripes.BorderSizePixel = 0
+		stripes.Interactable = false
+		corner(stripes, radius)
+		stripes.Parent = control
 		for side = 0, 1 do
-			local edge = frame(control, "SafetyStripes", UDim2.new(0, 9, 1, -12), Color3.new())
+			local edge = frame(stripes, if side == 0 then "Left" else "Right", UDim2.new(0, edgeWidth, 1, 0), Color3.new())
 			edge.BackgroundTransparency = 1
 			edge.ClipsDescendants = true
 			edge.AnchorPoint = Vector2.new(side, 0)
-			edge.Position = UDim2.new(side, if side == 0 then 4 else -4, 0, 6)
-			for index = 0, 4 do
-				local stripe = frame(edge, "Stripe", UDim2.fromOffset(17, 3), Color3.new())
+			edge.Position = UDim2.fromScale(side, 0)
+			for index = 1, 3 do
+				local stripe = frame(edge, "Stripe", UDim2.fromOffset(12, 2), colors.Outline)
+				stripe.BackgroundTransparency = .25
 				stripe.AnchorPoint = Vector2.new(.5, .5)
 				stripe.Position = UDim2.fromScale(.5, index / 4)
 				stripe.Rotation = -45
 			end
-			table.insert(edges, edge)
 		end
 	end
 	local scale = Instance.new("UIScale")
@@ -132,10 +150,10 @@ local function button(parent, name, size, content, hazard, tint)
 	local function updateStyle()
 		local enabled = control.Interactable
 		local bright = hazard and enabled
-		control.BackgroundColor3 = if bright then Color3.new(1, 1, 1) elseif enabled then tint else colors.Inset
+		control.BackgroundColor3 = if bright then Color3.new(1, 1, 1) elseif enabled then tint else colors.Metal
 		control.TextColor3 = if bright then colors.DarkText elseif enabled then colors.Text else colors.Muted
 		if gradient then gradient.Enabled = bright end
-		for _, edge in edges do edge.Visible = bright end
+		if stripes then stripes.Visible = bright end
 	end
 	local function update()
 		local enabled = control.Interactable

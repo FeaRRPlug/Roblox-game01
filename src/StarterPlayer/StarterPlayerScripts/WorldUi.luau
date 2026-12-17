@@ -1,14 +1,16 @@
 local Players = game:GetService("Players")
 local ProximityPromptService = game:GetService("ProximityPromptService")
 local UserInputService = game:GetService("UserInputService")
-local Ui = require(script.Parent:WaitForChild("LegacyUi"))
+local Ui = require(script.Parent:WaitForChild("Ui"))
+local UITheme = require(script.Parent:WaitForChild("UITheme"))
+local GuiService = game:GetService("GuiService")
+local TweenService = game:GetService("TweenService")
 local I18n = require(script.Parent:WaitForChild("I18n"))
 local UiSession = require(script.Parent:WaitForChild("UiSession"))
 local FontPixels = require(script.Parent:WaitForChild("FontPixels"))
 local WorldUi = {}
 
-function WorldUi.start()
-	local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
+local function bindSigns()
 	local world = workspace:WaitForChild("ScrapWorld")
 	local stations=world:WaitForChild("Stations")
 	local launch=stations:WaitForChild("LaunchStation")
@@ -57,20 +59,37 @@ function WorldUi.start()
 		updateRocketSign()
 	end
 
+	press:GetAttributeChangedSignal("QuickRocketTest"):Connect(updateSigns)
+	I18n.Changed:Connect(updateSigns)
+	updateSigns()
+end
+
+function WorldUi.start()
+	local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
 	local shown = {}
+	local function cancelInput(info)
+		if not info.input then return end
+		info.input = nil
+		info.prompt:InputHoldEnd()
+	end
+
 	local function updatePrompt(info)
 		info.name.Text = I18n.t(info.nameKey)
-		info.action.Text = I18n.t(info.actionKey)
+		local actionKey = if not info.launch then "prompt.deposit"
+			elseif info.launch:GetAttribute("RocketPhase")=="launched" then "route.open" else "prompt.launch"
+		info.action.Text = I18n.t(actionKey)
 		local show = UiSession.started and UiSession.modal == nil
+		if not show then cancelInput(info) end
 		info.gui.Enabled = show
 	end
 	local function hide(prompt)
 		local current = shown[prompt]
 		if not current then return end
-		if current.input then current.prompt:InputHoldEnd() end
+		cancelInput(current)
 		current.started:Disconnect()
 		current.ended:Disconnect()
 		current.holdEnded:Disconnect()
+		if current.phaseChanged then current.phaseChanged:Disconnect() end
 		current.gui:Destroy()
 		shown[prompt] = nil
 	end
@@ -88,18 +107,12 @@ function WorldUi.start()
 		billboard.Active = true
 		billboard.Parent = playerGui
 
-		local button = Instance.new("TextButton")
-		button.Size = UDim2.fromScale(1,1)
-		button.Text = ""
-		button.AutoButtonColor = false
-		button.BackgroundColor3 = Ui.dark
-		button.Parent = billboard
-		Ui.mount(button,"steel",10)
-		Ui.press(button)
+		local button = UITheme.CreateMetalButton(billboard,"StationAction",UDim2.fromScale(1,1),"")
+		button.Selectable = false
 		local touch = inputType == Enum.ProximityPromptInputType.Touch
 		local key = if touch then ">" elseif inputType==Enum.ProximityPromptInputType.Gamepad
 			then prompt.GamepadKeyCode.Name:gsub("Button","") else prompt.KeyboardKeyCode.Name
-		local badge = Ui.plate(button,7,8,36,37,"orange")
+		local badge = Ui.frame(button,7,8,36,37,UITheme.Colors.Yellow)
 		Ui.corner(badge,6)
 		Ui.label(badge,3,2,30,31,key,{center=true,heading=true,color=Ui.amberInk,size=18})
 		local name = Ui.label(button,54,5,195,20,"",{size=14,color=Ui.muted})
@@ -107,9 +120,12 @@ function WorldUi.start()
 		local fill = Ui.bar(button,54,54,195,4)
 		local info = {
 			gui=billboard, prompt=prompt, name=name, action=action,
+			launch=if isLaunch then prompt:FindFirstAncestor("LaunchStation") else nil,
 			nameKey=if isLaunch then "prompt.pad" else "prompt.press",
-			actionKey=if isLaunch then (if launch:GetAttribute("RocketPhase")=="launched" then "route.open" else "prompt.launch") else "prompt.deposit",
 		}
+		if info.launch then
+			info.phaseChanged = info.launch:GetAttributeChangedSignal("RocketPhase"):Connect(function() updatePrompt(info) end)
+		end
 		button.InputBegan:Connect(function(input)
 			if not info.input and billboard.Enabled and (input.UserInputType == Enum.UserInputType.Touch
 				or input.UserInputType == Enum.UserInputType.MouseButton1) then
@@ -118,14 +134,12 @@ function WorldUi.start()
 			end
 		end)
 		info.ended = UserInputService.InputEnded:Connect(function(input)
-			if info.input==input then
-				info.input=nil
-				prompt:InputHoldEnd()
-			end
+			if info.input==input then cancelInput(info) end
 		end)
 		local tween
 		info.started = prompt.PromptButtonHoldBegan:Connect(function()
-			local TweenService = game:GetService("TweenService")
+			if tween then tween:Cancel() end
+			if GuiService.ReducedMotionEnabled or not UiSession.effects then return end
 			fill.Size = UDim2.fromScale(0,1)
 			tween = TweenService:Create(fill,TweenInfo.new(prompt.HoldDuration,Enum.EasingStyle.Linear),{Size=UDim2.fromScale(1,1)})
 			tween:Play()
@@ -135,19 +149,18 @@ function WorldUi.start()
 			if tween then tween:Cancel() end
 			if fill.Parent then fill.Size = UDim2.fromScale(0,1) end
 		end)
+		billboard.Destroying:Once(function() if tween then tween:Cancel() end end)
 		shown[prompt] = info
 		updatePrompt(info)
 	end)
 	ProximityPromptService.PromptHidden:Connect(hide)
-	press:GetAttributeChangedSignal("QuickRocketTest"):Connect(updateSigns)
 	I18n.Changed:Connect(function()
-		updateSigns()
 		for _, info in shown do updatePrompt(info) end
 	end)
 	UiSession.Changed:Connect(function()
 		for _, info in shown do updatePrompt(info) end
 	end)
-	updateSigns()
+	task.spawn(bindSigns)
 end
 
 return WorldUi

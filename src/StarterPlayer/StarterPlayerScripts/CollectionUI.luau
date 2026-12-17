@@ -47,11 +47,14 @@ function Collection.viewport(parent,x,y,w,h)
 	local view=Instance.new("ViewportFrame")
 	view.Size=UDim2.fromOffset(w,h)
 	view.Position=UDim2.fromOffset(x,y)
-	view.BackgroundTransparency=1
+	view.BackgroundColor3=Ui.dark
+	view.BorderSizePixel=0
 	view.Ambient=Color3.fromRGB(177,168,158)
 	view.LightColor=Color3.fromRGB(255,235,201)
 	view.LightDirection=Vector3.new(-2,-4,-1)
 	view.Parent=parent
+	Ui.corner(view,8)
+	Ui.outline(view)
 	local camera=Instance.new("Camera")
 	camera.FieldOfView=33
 	camera.Parent=view
@@ -163,10 +166,10 @@ local function place(element,x,y,width,height)
 	element.Size=UDim2.fromOffset(width,height)
 end
 layout=function()
-	local compact=screenSize.X<535 and screenSize.Y>=440
+	local compact=screenSize.X<535 and screenSize.Y>=400
 	local width,height=if compact then 344 else 624,if compact then 618 else 552
 	panel.Size=UDim2.fromOffset(width,height)
-	scale.Scale=math.clamp(math.min((screenSize.X-18)/width,(screenSize.Y-42)/height),.34,1)
+	scale.Scale=math.clamp(math.min((screenSize.X-18)/width,(screenSize.Y-16)/height),.01,1)
 	heading.Size=UDim2.fromOffset(width-74,36)
 	place(claim,18,height-51,width-36,42)
 	if compact then

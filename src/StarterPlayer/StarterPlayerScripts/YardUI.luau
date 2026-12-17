@@ -68,15 +68,13 @@ for i, job in Yard.Contracts do
 end
 for i, d in Yard.Drones do
 	local row = Ui.plate(dronePanel, 18, 83 + (i-1)*119, 448, 112)
-	local preview = Ui.frame(row, 6, 9, 126, 94, UITheme.Colors.Track)
-	Ui.corner(preview, 8)
-	local view = Collection.viewport(preview, 0, 0, 126, 94)
+	local view = Collection.viewport(row, 6, 9, 126, 94)
 	local name = Ui.label(row, 137, 13, 157, 26, "", {heading=true, size=20})
 	local level = Ui.label(row, 137, 40, 154, 22, "", {size=15, color=Ui.amber})
 	local bonus = Ui.label(row, 137, 66, 154, 35, "", {size=15})
 	bonus.TextWrapped = true
-	local action = Ui.button(row, 296, 11, 140, 40, "", {size=15, skin="orange"})
-	local upgrade = Ui.button(row, 296, 59, 140, 40, "", {size=15})
+	local action = Ui.button(row, 296, 11, 140, 40, "", {size=15, skin="orange", enabled=false})
+	local upgrade = Ui.button(row, 296, 59, 140, 40, "", {size=15, skin="orange", enabled=false})
 	UITheme.RegisterElement("yardDrones.action."..d.id, action)
 	UITheme.RegisterElement("yardDrones.upgrade."..d.id, upgrade)
 	droneRows[d.id] = {view=view, name=name, level=level, bonus=bonus, action=action, upgrade=upgrade}
@@ -96,7 +94,8 @@ local function refresh()
 	contractTitle.Text = I18n.t("yard.contracts")
 	contractInfo.Text = I18n.t("yard.daily")
 	droneTitle.Text = I18n.t("tutorial.drones")
-	droneInfo.Text = I18n.t("yard.wallet", state.rebirthCoins or 0)
+	local coins = state.rebirthCoins or 0
+	droneInfo.Text = I18n.t("yard.wallet", coins)
 	local feedback = flashKey and (if flashArg then I18n.t(flashKey,flashArg) else I18n.t(flashKey)) or ""
 	contractMessage.Text, droneMessage.Text = feedback, feedback
 	for _, job in Yard.Contracts do
@@ -126,11 +125,11 @@ local function refresh()
 		row.bonus.Text = I18n.t("yard.bonus."..d.id,value)
 		row.action.Text = if active then I18n.t("yard.active") elseif level>0
 			then I18n.t("yard.equip") else I18n.t("yard.hatch", d.cost)
-		local canEquip = state.rebirthReady == true and not active
-		row.action.Interactable = canEquip
-		row.action.Selectable = canEquip
+		local canAct = state.rebirthReady == true and not active and (level > 0 or coins >= d.cost)
+		row.action.Interactable = canAct
+		row.action.Selectable = canAct
 		row.upgrade.Visible = level > 0
-		local canUpgrade = state.rebirthReady == true and cost ~= nil and not locked
+		local canUpgrade = state.rebirthReady == true and cost ~= nil and not locked and coins >= cost
 		row.upgrade.Interactable = canUpgrade
 		row.upgrade.Selectable = canUpgrade
 		row.upgrade.Text = if locked then I18n.t("yard.orbitFirst") elseif cost then I18n.t("yard.droneUpgrade",cost) else I18n.t("yard.droneMax")

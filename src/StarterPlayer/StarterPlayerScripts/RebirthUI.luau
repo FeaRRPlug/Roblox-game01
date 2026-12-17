@@ -21,9 +21,7 @@ for index,upgrade in upgrades do
 	local plate=Ui.plate(box,x,y,cardWidth,cardHeight)
 	plate.Name=upgrade.id
 	local label=Ui.label(plate,10,7,cardWidth-20,32,"",{center=true,heading=true,size=17})
-	local buy=Ui.button(plate,10,44,cardWidth-20,36,"",{size=15,skin="orange"})
-	buy.Interactable=false
-	buy.Selectable=false
+	local buy=Ui.button(plate,10,44,cardWidth-20,36,"",{size=15,skin="orange",enabled=false})
 	UITheme.RegisterElement("rebirthShop.buy."..upgrade.id,buy)
 	buy.Activated:Connect(function()
 		if buy.Interactable then remotes.RebirthShopRequest:FireServer(upgrade.id) end

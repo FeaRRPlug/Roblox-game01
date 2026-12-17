@@ -7,10 +7,12 @@ local Ui=require(script.Parent:WaitForChild("Ui"))
 local UITheme=require(script.Parent:WaitForChild("UITheme"))
 local I18n=require(script.Parent:WaitForChild("I18n"))
 local UiSession=require(script.Parent:WaitForChild("UiSession"))
+local nodeSelected=Instance.new("BindableEvent")
 
 local colors=UITheme.Colors
 local gui=Ui.screen("Research",43)
 local box=Ui.modal(gui,"upgrades",1160,800,true)
+local boxScale=box:FindFirstChildOfClass("UIScale")
 local title=Ui.label(box,18,9,240,32,"",{heading=true,size=24})
 title.Size=UDim2.new(1,-72,0,32)
 local balance=Ui.label(box,18,48,128,20,"",{size=14,color=Ui.amber})
@@ -36,7 +38,7 @@ center.Position=UDim2.new(1,-130,0,49)
 UITheme.RegisterElement("upgrades.center",center)
 local offset=Vector2.zero
 local function setOffset(position)
-	local size=viewport.AbsoluteSize
+	local size=viewport.AbsoluteSize/boxScale.Scale
 	local overflow=canvasSize-size
 	offset=Vector2.new(
 		if overflow.X<0 then -overflow.X/2 else math.clamp(position.X,-overflow.X,0),
@@ -44,7 +46,7 @@ local function setOffset(position)
 	grid.Position=UDim2.fromOffset(offset.X,offset.Y)
 end
 local function centerTree()
-	setOffset(viewport.AbsoluteSize/2-centerPoint)
+	setOffset(viewport.AbsoluteSize/(2*boxScale.Scale)-centerPoint)
 end
 center.Activated:Connect(centerTree)
 viewport:GetPropertyChangedSignal("AbsoluteSize"):Connect(function() setOffset(offset) end)
@@ -71,7 +73,7 @@ UserInputService.InputChanged:Connect(function(input)
 	local delta=Vector2.new(input.Position.X,input.Position.Y)-dragOrigin
 	if not dragged and delta.Magnitude<5 then return end
 	dragged=true
-	setOffset(dragOffset+delta)
+	setOffset(dragOffset+delta/boxScale.Scale)
 end)
 UserInputService.InputEnded:Connect(function(input)
 	if not dragInput then return end
@@ -87,7 +89,7 @@ local selectedName=Ui.label(footer,14,9,200,25,"",{heading=true,size=19})
 local detail=Ui.label(footer,14,36,200,31,"",{size=14,color=Ui.ink})
 detail.TextWrapped=true
 detail.TextYAlignment=Enum.TextYAlignment.Top
-local action=Ui.button(footer,0,0,166,35,"",{skin="orange",size=15})
+local action=Ui.button(footer,0,0,166,35,"",{skin="orange",size=15,enabled=false})
 action.AnchorPoint=Vector2.new(1,0)
 UITheme.RegisterElement("upgrades.buy",action)
 local function layout()
@@ -237,6 +239,7 @@ for _,node in TreeData.Nodes do
 		if dragged and input and (input.UserInputType==inputTypes.MouseButton1 or input.UserInputType==inputTypes.Touch) then return end
 		selected=node
 		refresh()
+		if node.id~="root" then nodeSelected:Fire() end
 	end)
 end
 action.Activated:Connect(function()
@@ -275,6 +278,7 @@ end
 
 return {
 	show=open,
+	NodeSelected=nodeSelected.Event,
 	toggle=function()
 		if UiSession.modal=="upgrades" then UiSession.show(nil) else open() end
 	end,

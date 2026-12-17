@@ -1,6 +1,6 @@
+local GuiService = game:GetService("GuiService")
 local TweenService = game:GetService("TweenService")
 local Players = game:GetService("Players")
-local Workspace = game:GetService("Workspace")
 local I18n = require(script.Parent:WaitForChild("I18n"))
 local UiSession = require(script.Parent:WaitForChild("UiSession"))
 local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
@@ -26,8 +26,21 @@ function Ui.screen(name, order)
 	gui.DisplayOrder = order
 	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 	gui.ScreenInsets = UITheme.ScreenInsets
+	gui.SafeAreaCompatibility = Enum.SafeAreaCompatibility.None
 	gui.Parent = playerGui
 	return gui
+end
+
+function Ui.backdrop(screen)
+	local layer = Ui.screen(screen.Name .. "Backdrop", screen.DisplayOrder - 1)
+	layer.ScreenInsets = Enum.ScreenInsets.None
+	layer.ClipToDeviceSafeArea = false
+	layer.Enabled = screen.Enabled
+	screen:GetPropertyChangedSignal("Enabled"):Connect(function()
+		layer.Enabled = screen.Enabled
+	end)
+	screen.Destroying:Once(function() layer:Destroy() end)
+	return layer
 end
 
 function Ui.corner(element, amount)
@@ -100,8 +113,13 @@ function Ui.press(button, surface)
 	local tween
 	local function move(value,seconds)
 		if tween then tween:Cancel() end
+		local base = scale:GetAttribute("BaseScale") or 1
+		if GuiService.ReducedMotionEnabled or not UiSession.effects then
+			scale.Scale = base
+			return
+		end
 		tween=TweenService:Create(scale,TweenInfo.new(seconds,Enum.EasingStyle.Quad,
-			Enum.EasingDirection.Out),{Scale=value*(scale:GetAttribute("BaseScale") or 1)})
+			Enum.EasingDirection.Out),{Scale=value*base})
 		tween:Play()
 	end
 	button.InputBegan:Connect(function(input)
@@ -118,9 +136,11 @@ function Ui.press(button, surface)
 	end)
 	button.MouseLeave:Connect(function() move(1,.12) end)
 	button.Activated:Connect(function() move(1,.15) end)
+	target.Destroying:Once(function() if tween then tween:Cancel() end end)
 end
 
 function Ui.flash(frame)
+	if GuiService.ReducedMotionEnabled or not UiSession.effects then return end
 	local stroke=Instance.new("UIStroke")
 	stroke.Color=Color3.fromRGB(255,199,102)
 	stroke.Thickness=2
@@ -143,34 +163,24 @@ function Ui.button(parent,x,y,w,h,content,options)
 	button.TextScaled = true
 	button.TextWrapped = h >= 41
 	button.ZIndex = opts.zIndex or button.ZIndex
+	if opts.enabled == false then
+		button.Interactable = false
+		button.Selectable = false
+	end
 	local cap = Instance.new("UITextSizeConstraint")
 	cap.MinTextSize, cap.MaxTextSize = 9, button.TextSize
 	cap.Parent = button
 	return button
 end
-function Ui.followViewport(callback)
-	local connection
-	local function follow()
-		if connection then
-			connection:Disconnect()
-		end
-		local camera = Workspace.CurrentCamera
-		if camera then
-			local function update()
-				callback(camera.ViewportSize)
-			end
-			connection = camera:GetPropertyChangedSignal("ViewportSize"):Connect(update)
-			update()
-		end
+function Ui.followSafeArea(element, callback)
+	local screen = element:FindFirstAncestorWhichIsA("ScreenGui")
+	local function update()
+		local size = screen.AbsoluteSize
+		if size.X > 0 and size.Y > 0 then callback(size) end
 	end
-	local cameraChanged = Workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(follow)
-	follow()
-	return function()
-		cameraChanged:Disconnect()
-		if connection then
-			connection:Disconnect()
-		end
-	end
+	local connection = screen:GetPropertyChangedSignal("AbsoluteSize"):Connect(update)
+	element.Destroying:Once(function() connection:Disconnect() end)
+	update()
 end
 
 function Ui.scaleWithViewport(element, width, height)
@@ -179,21 +189,47 @@ function Ui.scaleWithViewport(element, width, height)
 		scale=Instance.new("UIScale")
 		scale.Parent=element
 	end
-	local disconnect=Ui.followViewport(function(view)
-		local value=math.max(.1,math.min(1,(view.X-18)/width,(view.Y-(if view.Y<460 then 42 else 65))/height))
+	Ui.followSafeArea(element,function(view)
+		local value=math.max(.01,math.min(1,(view.X-18)/width,(view.Y-16)/height))
 		scale:SetAttribute("BaseScale",value)
 		scale.Scale=value
 	end)
-	element.Destroying:Once(disconnect)
+end
+
+function Ui.fade(group)
+	group.Visible = false
+	group.Interactable = false
+	group.GroupTransparency = 1
+	local visible = false
+	local tween
+	group.Destroying:Once(function() if tween then tween:Cancel() end end)
+	return function(show)
+		if visible == show then return end
+		visible = show
+		if tween then tween:Cancel() end
+		group.Interactable = show
+		group.Active = show
+		local transparency = if show then 0 else 1
+		if GuiService.ReducedMotionEnabled or not UiSession.effects then
+			group.GroupTransparency = transparency
+			group.Visible = show
+			return
+		end
+		group.Visible = true
+		tween = TweenService:Create(group, TweenInfo.new(.14), {GroupTransparency = transparency})
+		tween.Completed:Once(function(state)
+			if state == Enum.PlaybackState.Completed and not visible then group.Visible = false end
+		end)
+		tween:Play()
+	end
 end
 
 function Ui.modal(parent, name, w,h,adaptive)
-	local cover = Instance.new("Frame")
+	local cover = Instance.new("CanvasGroup")
 	cover.Name = name
 	cover.Size = UDim2.fromScale(1,1)
 	cover.BackgroundColor3 = Ui.dark
 	cover.BackgroundTransparency = 1
-	cover.Active = true
 	cover.Parent = parent
 
 	local box = Ui.frame(cover,0,0,w,h,Ui.paper)
@@ -202,13 +238,16 @@ function Ui.modal(parent, name, w,h,adaptive)
 	box.Position = UDim2.fromScale(.5,.5)
 	UITheme.StyleWindow(box, 40)
 	if type(adaptive)=="function" then
-		local stop=Ui.followViewport(function(view) adaptive(box,view) end)
-		box.Destroying:Once(stop)
+		Ui.followSafeArea(box,function(view) adaptive(box,view) end)
 	elseif adaptive then
-		local stop=Ui.followViewport(function(view)
-			box.Size=UDim2.fromOffset(math.min(w,math.max(280,view.X-18)),math.min(h,math.max(320,view.Y-75)))
+		local scale = Instance.new("UIScale")
+		scale.Parent = box
+		Ui.followSafeArea(box,function(view)
+			local width, height = math.max(1,view.X-18), math.max(1,view.Y-16)
+			local fit = math.min(1,width/math.min(w,280),height/math.min(h,280))
+			box.Size = UDim2.fromOffset(math.min(w,width/fit),math.min(h,height/fit))
+			scale.Scale = fit
 		end)
-		box.Destroying:Once(stop)
 	else
 		Ui.scaleWithViewport(box,w,h)
 	end
@@ -220,8 +259,9 @@ function Ui.modal(parent, name, w,h,adaptive)
 	close.Activated:Connect(function()
 		UiSession.show(nil)
 	end)
+	local setVisible = Ui.fade(cover)
 	local function visibility()
-		cover.Visible = UiSession.started and UiSession.modal == name
+		setVisible(UiSession.started and UiSession.modal == name)
 	end
 	UiSession.Changed:Connect(visibility)
 	visibility()

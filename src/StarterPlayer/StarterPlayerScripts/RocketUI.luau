@@ -8,16 +8,9 @@ local I18n=require(script.Parent:WaitForChild("I18n"))
 local RocketUI={}
 local colors=UITheme.Colors
 local gui=Ui.screen("RocketBlueprint",36)
-local card=UITheme.CreateWindow(gui,"Blueprint",UDim2.fromOffset(310,384),40)
-UITheme.RegisterElement("rocket",card)
-card.AnchorPoint=Vector2.new(1,.5)
-card.Position=UDim2.new(1,-16,.54,0)
-Ui.scaleWithViewport(card,345,457)
-card.Visible=false
+local card=Ui.modal(gui,"rocket",310,384)
 
-local title=Ui.label(card,16,10,244,30,"",{heading=true,size=24})
-local close=Ui.button(card,264,12,32,28,"×",{size=18,background=colors.Close})
-UITheme.RegisterElement("rocket.close",close)
+local title=Ui.label(card,16,10,240,30,"",{heading=true,size=24})
 local diagram=Ui.frame(card,14,53,282,207,colors.Track)
 Ui.corner(diagram,8)
 Ui.outline(diagram)
@@ -80,7 +73,6 @@ local titleStatus=Ui.label(card,16,336,278,34,"",{size=13,color=Ui.muted})
 titleStatus.TextWrapped=true
 
 local state
-local visible=false
 local picked
 local nodes={}
 local function sectionName(index)
@@ -90,8 +82,7 @@ local function sectionName(index)
 end
 
 local function refresh()
-	card.Visible=visible and UiSession.started and UiSession.modal==nil and state~=nil
-	if not card.Visible then return end
+	if UiSession.modal~="rocket" or not state then return end
 	local active=state.rocketStage or 1
 	local completed=state.rocketStagesCompleted or 0
 	local costs=state.rocketCosts or RocketProgress.quote(1,1,0)
@@ -135,6 +126,7 @@ for index,shape in shapes do
 	button.AutoButtonColor=false
 	button.Selectable=true
 	button.Parent=diagram
+	Ui.press(button)
 	UITheme.RegisterElement("rocket.section."..button.Name,button)
 	local lines=outline(button,points,1.8,Ui.muted)
 	local badge=Ui.frame(button,w/2-3,h/2-3,6,6,Ui.amber)
@@ -146,14 +138,7 @@ for index,shape in shapes do
 	end)
 end
 
-close.Activated:Connect(function()
-	visible=false
-	refresh()
-end)
-UiSession.Changed:Connect(function()
-	if UiSession.modal then visible=false end
-	refresh()
-end)
+UiSession.Changed:Connect(refresh)
 I18n.Changed:Connect(refresh)
 
 function RocketUI.onLaunch(callback)
@@ -163,15 +148,13 @@ function RocketUI.onLaunch(callback)
 end
 
 function RocketUI.open()
-	visible=true
 	picked=nil
-	refresh()
+	UiSession.show("rocket")
 end
 
 function RocketUI.toggle()
-	visible=not visible
 	picked=nil
-	refresh()
+	UiSession.toggle("rocket")
 end
 
 function RocketUI.setState(nextState)
