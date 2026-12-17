@@ -3,3 +3,5 @@
 - ƒл€ UI используй навык roblox-ui, дл€ анимаций и подсветок туториала Ч roblox-animation-vfx.
 - ƒл€ сети и сохранений используй roblox-networking.
 - ѕри любых ошибках из Roblox Studio Output сначала примен€й systematic-debugging и мен€й минимум строк.
+
+- ќпирайс€ на исходную концепцию и правила игры в файле GAME_DESIGN_DOC.md.
