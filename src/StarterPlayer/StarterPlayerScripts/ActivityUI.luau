@@ -1,0 +1,177 @@
+local TweenService = game:GetService("TweenService")
+local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
+local RocketProgress = require(Shared:WaitForChild("RocketProgress"))
+local ScrapData = require(Shared:WaitForChild("ScrapData"))
+local Ui = require(script.Parent:WaitForChild("Ui"))
+local UiSession = require(script.Parent:WaitForChild("UiSession"))
+local I18n = require(script.Parent:WaitForChild("I18n"))
+local Collection = require(script.Parent:WaitForChild("CollectionUI"))
+
+local Activity={}
+local gui=Ui.screen("MagnetActivity",65)
+local card=Ui.plate(gui,0,0,442,168)
+card.AnchorPoint=Vector2.new(.5,.5)
+card.Position=UDim2.fromScale(.5,.79)
+Ui.scaleWithViewport(card,456,390)
+card.Visible=false
+
+local rim=Instance.new("UIStroke")
+rim.ApplyStrokeMode=Enum.ApplyStrokeMode.Border
+rim.Thickness=2
+rim.Transparency=.13
+rim.Parent=card
+
+local art=Collection.viewport(card,13,16,108,109)
+local badge=Ui.plate(card,20,47,83,60)
+local stage=Ui.label(badge,3,7,77,43,"",{heading=true,center=true,size=23,color=Ui.amber})
+local title=Ui.label(card,127,11,301,25,"",{heading=true,size=21})
+local name=Ui.label(card,127,38,301,23,"",{heading=true,size=18})
+local detail=Ui.label(card,127,64,298,23,"",{size=15})
+local nextStage=Ui.label(card,127,88,298,22,"",{size=13,color=Ui.muted})
+local open=Ui.button(card,126,118,296,33,"",{size=14,skin="orange"})
+local lifetime=Ui.frame(card,126,156,296,3,Ui.amber)
+
+local chip=Ui.plate(gui,0,0,77,31)
+chip.AnchorPoint=Vector2.new(.5,1)
+chip.Position=UDim2.new(.5,0,1,-57)
+Ui.scaleWithViewport(chip,450,345)
+local pickup=Ui.label(chip,4,0,69,30,"",{center=true,size=14,heading=true})
+chip.Visible=false
+local pickupId
+local pickupToken=0
+
+local queue={}
+local current
+local serial=0
+local pendingTweens={}
+local rotation=Instance.new("NumberValue")
+local model
+local base
+rotation.Changed:Connect(function(yaw)
+	if model then model:PivotTo(base*CFrame.Angles(0,yaw,0)) end
+end)
+
+local function refresh()
+	if not current then return end
+	local id=current.id
+	if id then
+		title.Text=I18n.t(if ScrapData.Types[id].unique then "scrap.trophyFound" else "scrap.discovery")
+		name.Text=I18n.t("scrap.name."..id)
+		detail.Text=I18n.t("scrap.rarity."..ScrapData.Types[id].rarity)
+		nextStage.Text=if ScrapData.Types[id].unique then I18n.t("scrap.exhibit") else I18n.t("scrap.units",ScrapData.Types[id].units)
+		open.Text=I18n.t("scrap.view")
+	else
+		local event=current.program
+		local milestone=RocketProgress.Milestones[event.index]
+		title.Text=I18n.t("program.title")
+		name.Text=I18n.t("program.event."..milestone.id)
+		detail.Text=I18n.t(if event.reward>0 then "program.reward" else "program.inProgress",event.reward)
+		nextStage.Text=I18n.t("program.stepNumber",event.index,#RocketProgress.Milestones)
+		stage.Text=event.index.."/"..#RocketProgress.Milestones
+		open.Text=I18n.t("program.shortcut")
+	end
+end
+
+local function tween(object,seconds,properties,style)
+	local animation=TweenService:Create(object,TweenInfo.new(seconds,style or Enum.EasingStyle.Quad,
+		Enum.EasingDirection.Out),properties)
+	table.insert(pendingTweens,animation)
+	animation:Play()
+end
+
+local function clearCard()
+	serial+=1
+	for _,animation in pendingTweens do animation:Cancel() end
+	table.clear(pendingTweens)
+	card.Visible=false
+	model=nil
+	current=nil
+end
+
+local function nextCard()
+	if current or not UiSession.started or #queue==0 then return end
+	current=table.remove(queue,1)
+	local id=current.id
+	local tint=if id then ScrapData.Types[id].color else Ui.amber
+	local duration=if id then 3.2 else 4.8
+	rim.Color,detail.TextColor3,lifetime.BackgroundColor3=tint,tint,tint
+	title.TextColor3=tint
+	rim.Thickness,rim.Transparency=2,.15
+	badge.Visible=id==nil
+	art.Visible=id~=nil
+	rotation.Value=0
+	model=Collection.model(art,id,current.biome)
+	base=if model then model:GetPivot() else nil
+	lifetime.Size=UDim2.fromOffset(296,3)
+	card.Position=UDim2.new(.5,0,.79,if UiSession.effects then 18 else 0)
+	card.Visible=true
+	chip.Visible=false
+	refresh()
+	if UiSession.effects then
+		if model then
+			model:PivotTo(base*CFrame.Angles(0,-.7,0))
+			rotation.Value=-.7
+			tween(rotation,1.05,{Value=.25})
+		end
+		tween(card,.36,{Position=UDim2.fromScale(.5,.79)},Enum.EasingStyle.Back)
+		rim.Thickness,rim.Transparency=4,0
+		tween(rim,.65,{Thickness=2,Transparency=.15})
+	end
+	tween(lifetime,duration,{Size=UDim2.fromOffset(0,3)},Enum.EasingStyle.Linear)
+	local token=serial
+	task.delay(duration,function()
+		if serial~=token then return end
+		clearCard()
+		nextCard()
+	end)
+end
+
+open.Activated:Connect(function()
+	if not current then return end
+	if current.id then Collection.open(current.id)
+	else UiSession.show("spaceProgram") end
+	clearCard()
+	nextCard()
+end)
+
+function Activity.receive(state)
+	if state.programEvent then
+		if current and current.id then
+			table.insert(queue,1,current)
+			clearCard()
+		end
+		local index=1
+		while queue[index] and queue[index].program do index+=1 end
+		table.insert(queue,index,{program=state.programEvent})
+	end
+	for _,id in state.scrapFinds or {} do
+		if ScrapData.Types[id] then table.insert(queue,{id=id,biome=state.biome}) end
+	end
+	nextCard()
+
+	local id=state.scrapPickup
+	if id and UiSession.started and UiSession.modal==nil and not current then
+		pickupId=id
+		local data=ScrapData.Types[id]
+		pickup.Text=I18n.t("scrap.pickup",data.units)
+		pickup.TextColor3=data.color
+		chip.Visible=true
+		if UiSession.effects then Ui.flash(chip) end
+		pickupToken+=1
+		local token=pickupToken
+		task.delay(.8,function()
+			if pickupToken==token then chip.Visible=false end
+		end)
+	end
+end
+
+UiSession.Changed:Connect(function()
+	gui.Enabled=UiSession.modal~="flight"
+	if UiSession.modal then chip.Visible=false end
+	nextCard()
+end)
+I18n.Changed:Connect(function()
+	refresh()
+	if pickupId then pickup.Text=I18n.t("scrap.pickup",ScrapData.Types[pickupId].units) end
+end)
+return Activity

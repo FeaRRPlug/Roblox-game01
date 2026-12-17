@@ -1,0 +1,1235 @@
+-- Сервер «МАГНИТА»: лом, пресс, площадка, монеты и дерево прокачки.
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared:WaitForChild("Config"))
+local ScrapData = require(Shared:WaitForChild("ScrapData"))
+local ScrapModel = require(Shared:WaitForChild("ScrapModel"))
+local Pace=require(Shared:WaitForChild("BuildPace"))
+local TreeData = require(Shared:WaitForChild("TreeData"))
+local FlightData=require(Shared:WaitForChild("FlightData"))
+local RocketProgress = require(Shared:WaitForChild("RocketProgress"))
+local RebirthData = require(Shared:WaitForChild("RebirthData"))
+local Yard = require(Shared:WaitForChild("YardActivities"))
+local Profile = require(script.Parent:WaitForChild("RebirthProfile"))
+
+local Remotes = ReplicatedStorage:WaitForChild("Remotes")
+local StateUpdate = Remotes:WaitForChild("StateUpdate")
+local StateRequest = Remotes:WaitForChild("StateRequest")
+local economyTick = Instance.new("RemoteEvent")
+economyTick.Name = "EconomyTick"
+economyTick.Parent = Remotes
+local ImpulseRequest = Remotes:WaitForChild("ImpulseRequest")
+local TreeRequest = Remotes:WaitForChild("TreeRequest")
+local LaunchRequest = Remotes:WaitForChild("LaunchRequest")
+local expeditionRequest=Remotes:WaitForChild("ExpeditionRequest")
+local trialRemote=Remotes:WaitForChild("ProgramTrial")
+local travelRemote=Remotes:WaitForChild("MarsTravel")
+local refineryRemote=Remotes:WaitForChild("Refinery")
+local RebirthShopRequest = Remotes:WaitForChild("RebirthShopRequest")
+local YardRequest = Remotes:WaitForChild("YardRequest")
+require(script.Parent:WaitForChild("LanguagePreferences")).Start()
+
+local random = Random.new(os.clock() * 1000)
+local Route=require(Shared:WaitForChild("CampaignData"))
+local Campaign=require(script.Parent:WaitForChild("Campaign"))
+local campaignRemote=Remotes:WaitForChild("CampaignAction")
+local campaign
+local states = {}
+local scrapParts = {}
+local occupied = {}
+local lastCleared = {}
+local fieldCount = 0
+local relicLive
+local relicAppeared={}
+
+local world = workspace:WaitForChild("ScrapWorld")
+local mars=workspace:WaitForChild("Mars Outpost")
+local marsSpawn=mars:WaitForChild("Habitat Spawn")
+local marsPreview=RunService:IsStudio() and script.Parent:WaitForChild("MarsPreviewStart").Value
+local Animation=require(script.Parent:WaitForChild("OutpostMotion"))
+local outer=require(script.Parent:WaitForChild("OtherDestinations")).new(workspace:FindFirstChild("Other Destinations"))
+local previewSelection=script.Parent:FindFirstChild("OutpostPreviewStart")
+local previewId=if RunService:IsStudio() and previewSelection and outer.sites[previewSelection.Value] then previewSelection.Value
+	elseif marsPreview then "mars" else "earth"
+local marsStations=mars:WaitForChild("Interior buildings")
+local marsSort=marsStations:WaitForChild("Sorting and metallurgy"):WaitForChild("Mars Sorting")
+local marsDrones=marsStations:WaitForChild("Drone service shelter"):WaitForChild("Mars Drones")
+local earthRefinery
+local marsRefinery
+local marsCount=0
+local stations = world:WaitForChild("Stations")
+local yardActivities=world:WaitForChild("Yard Activities")
+local contractPoint=yardActivities:WaitForChild("Contracts"):WaitForChild("Contract Desk")
+local dronePoint=yardActivities:WaitForChild("Capsules"):WaitForChild("Drone Terminal")
+local sortPoint=yardActivities:WaitForChild("Sorting Intake"):WaitForChild("Sorting Terminal")
+local sortPrompt=sortPoint:WaitForChild("Sorting Terminal Prompt")
+earthRefinery=Animation.refinery(yardActivities:WaitForChild("Sorting Intake"):WaitForChild("Material Recovery Unit"))
+marsRefinery=Animation.refinery(marsStations:WaitForChild("Sorting and metallurgy"):WaitForChild("Material Recovery Unit"))
+local marsSortPrompt=marsSort:WaitForChild("Mars Sorting Prompt")
+local pressStation=stations:WaitForChild("PressStation")
+local depositPoint=pressStation:WaitForChild("DepositPoint")
+local PressAnimation=require(script.Parent:WaitForChild("PressAnimation"))
+local press=PressAnimation.new(pressStation)
+local depositPrompt = depositPoint:WaitForChild("DepositPrompt")
+local RocketStation = require(script.Parent:WaitForChild("RocketStation"))
+local testSwitch=script.Parent:FindFirstChild("QuickRocketTest")
+local quickTest=testSwitch~=nil and testSwitch.Value==true
+local function unitsPerBlock(tier)
+	return if quickTest and tier==1 then 1 else Config.Economy.UnitsPerBlock
+end
+pressStation:SetAttribute("QuickRocketTest",quickTest)
+local launchModel=stations:WaitForChild("LaunchStation")
+local station = RocketStation.new(launchModel,quickTest)
+local activeTrial=0
+local milestoneContributors,cyclePayers = {},{}
+local crewIds,crew={},{}
+
+local scrapField = Instance.new("Folder")
+scrapField.Name = "LooseScrap"
+scrapField.Parent = world
+local marsScrapField=Instance.new("Folder")
+marsScrapField.Name="Mars Loose Salvage"
+marsScrapField.Parent=mars
+
+local spots = world:WaitForChild("ScrapSpawns"):GetChildren()
+table.sort(spots, function(a, b)
+	return a.Name < b.Name
+end)
+
+local function livingRoot(player)
+	local character = player.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if humanoid and humanoid.Health > 0 then
+		return character:FindFirstChild("HumanoidRootPart")
+	end
+	return nil
+end
+
+local function isNearby(player, point, prompt)
+	local root = livingRoot(player)
+	return root and (root.Position - point.Position).Magnitude <= prompt.MaxActivationDistance + 1
+end
+
+local ProgramTrials=require(script.Parent:WaitForChild("ProgramTrials"))
+local trials=ProgramTrials.new(launchModel:WaitForChild("Program Console"),trialRemote,function(player,point,prompt)
+	return states[player]~=nil and player.Parent==Players and isNearby(player,point,prompt)
+end)
+
+print("[Magnet] сервер запущен")
+
+local function stateFor(player)
+	local state = states[player]
+	if not state then
+		state = {
+			coins = Config.Economy.StartCoins,
+			load = 0,
+			cargo={},
+			workCarry=0,
+			lastContribution=-math.huge,
+			blocks = 0,
+			mods = { radius = 0, capacity = 0, force = 0, income = 0, deposit = 0, luck = 0, impulse = 0, drone = 0 },
+			purchased = { root = true },
+			lastImpulse = -math.huge,
+			profile=Profile.new(player),
+			biome=previewId,
+			bank=0,
+			productionCarry=0,
+			lastShop=-math.huge,
+			findsSeen={},
+			discoveryCandidates={},
+		}
+		states[player] = state
+	end
+	return state
+end
+
+local function droneBonus(state, stat)
+	local drone = Yard.DroneById[Profile.activeDrone(state.profile)]
+	if not drone or drone.stat ~= stat then return 0 end
+	return drone.values[Yard.droneLevel(drone, state.profile.saved.owned)] or 0
+end
+
+local function radiusOf(state)
+	return Config.Magnet.BaseRadius + state.mods.radius
+end
+
+local function capacityOf(state)
+	return Config.Magnet.BaseCapacity + state.mods.capacity + (if state.profile.saved.owned.cargo then 1 else 0)
+		+ droneBonus(state, "capacity")
+end
+
+local function forceOf(state)
+	return Config.Magnet.BaseForce + state.mods.force
+end
+
+local function incomeOf(state)
+	local blocks = math.min(state.blocks, Config.Economy.IncomeBlockCap)
+	return blocks * Config.Economy.BlockIncome * (1 + state.mods.income) * (1 + droneBonus(state, "income"))
+end
+
+local function maxLuck()
+	local best = 0
+	for _, state in pairs(states) do
+		local luck = state.mods.luck + (if state.profile.saved.owned.luck then .05 else 0)
+		best=math.max(best,luck)
+	end
+	return best
+end
+
+local refineryWeights={common=1,rare=1.5,gold=2.3,obsidian=3,diamond=3.7}
+local function refineryQuote(state)
+	local categories={steel=0,machines=0,alloys=0}
+	local rating=0
+	for _,lot in state.cargo do
+		local category=if lot.rarity=="common" then "steel" elseif lot.rarity=="rare" then "machines" else "alloys"
+		categories[category]+=lot.amount
+		rating+=lot.amount*refineryWeights[lot.rarity]*(if lot.mars then 1.65 else 1)
+	end
+	categories.reward=math.floor(rating*.27*(1+droneBonus(state,"sort")))
+	return categories
+end
+
+local function scrapWaypoint(player,state)
+	if not outer.sites[state.biome] then return nil end
+	local character=player.Character
+	local root=character and character:FindFirstChild("HumanoidRootPart")
+	if not root then return nil end
+	local best,dist=nil,math.huge
+	for _,entry in scrapParts do
+		if entry.biome~=state.biome or not entry.root.Parent then continue end
+		local d=(entry.root.Position-root.Position).Magnitude
+		if d<dist then best,dist=entry.root.Position,d end
+	end
+	return best
+end
+local function sendState(player, message, messageArg, event)
+	local state = stateFor(player)
+	local discoveries
+	if state.profile.ready and #state.discoveryCandidates>0 then
+		discoveries={}
+		for _,id in state.discoveryCandidates do
+			if not state.profile.knownOnLoad[id] then table.insert(discoveries,id) end
+		end
+		table.clear(state.discoveryCandidates)
+	end
+	local finished,route=Profile.flight(state.profile)
+	local pickup=state.lastPickup
+	state.lastPickup=nil
+	local drone=Profile.activeDrone(state.profile)
+	if player:GetAttribute("YardDrone")~=drone then player:SetAttribute("YardDrone",drone) end
+	local definition = Yard.DroneById[drone]
+	local level = if definition then Yard.droneLevel(definition, state.profile.saved.owned) else 0
+	if player:GetAttribute("YardDroneLevel") ~= level then player:SetAttribute("YardDroneLevel", level) end
+	local now = os.clock()
+	state.lastSync = now
+	state.syncedProfile = state.profile.saved
+	state.syncedReady = state.profile.ready
+	state.syncedDay = Yard.day()
+	state.syncedCoins = state.coins
+	state.syncedCooldown = math.max(0, state.lastImpulse + Config.Magnet.ImpulseCooldown - now)
+	StateUpdate:FireClient(player, {
+		yardContracts=Profile.yardContracts(state.profile,state.syncedDay).tasks,
+		yardDrone=drone,
+		yardDroneLevel=level,
+		tutorialSeen=Profile.tutorialSeen(state.profile),
+		waypoint=scrapWaypoint(player,state),
+		holdingIce=state.frozenSample,
+		towing=state.towing,
+		unitsPerBlock=if quickTest and state.biome~="earth" then 1 else unitsPerBlock(station.state.tier),
+		refinery=refineryQuote(state),
+		biome=state.biome,
+		campaign=campaign and campaign:snapshot(state),
+		archiveMedal=state.profile.saved.archiveMedal,
+		coins = state.coins,
+		income = incomeOf(state),
+		load = state.load,
+		capacity = capacityOf(state),
+		radius = radiusOf(state),
+		force = forceOf(state),
+		blocks = state.blocks,
+		rocketBlocks = station.state.blocks,
+		rocketTotal = RocketProgress.total(station.state),
+		rocketTier=station.state.tier,
+		quickRocketTest=quickTest,
+		rocketStage=station.state.stage,
+		rocketStagesCompleted=RocketProgress.completedCount(station.state),
+		rocketStagePaid=station.state.paid,
+		rocketCosts=station.state.costs,
+		rebirthCoins=Profile.balance(state.profile),
+		rebirthOwned=state.profile.saved.owned,
+		rebirthReady=state.profile.ready,
+		programEvent=event,
+		programActive=station.state.programEvent,
+		programTrial=activeTrial,
+		programCompleted=station.state.programCompleted,
+		scrapCollection=Profile.collection(state.profile),
+		scrapFinds=discoveries,
+		scrapPickup=pickup,
+		bankedBlocks=state.bank,
+		rocketPhase = station.state.phase,
+		countdown = station.state.countdown,
+		purchased = state.purchased,
+		impulseCooldown = state.syncedCooldown,
+		message = message,
+		messageArg = messageArg,
+		launchReward = state.launchReward,
+		onFlightCrew=crew[player]==true,
+		flightCrew=crewIds,
+		flightPhaseAt=station.state.phaseAt,
+		orbitCleared=finished,
+		destination=if route and Route.allowed(Profile.frontier(state.profile),route) then route elseif finished then "mars" else nil,
+	})
+end
+
+local function activePlayers()
+	local active={}
+	for player in states do
+		if player.Parent==Players then table.insert(active,player) end
+	end
+	return active
+end
+
+local function broadcastState()
+	for _,player in activePlayers() do sendState(player) end
+end
+
+local function teamSize()
+	return math.max(1,#activePlayers())
+end
+
+local function constructionCredit(state,blocks)
+	if (quickTest and station.state.tier==1) or station.state.phase~="building" then return blocks end
+	local now=os.clock()
+	state.lastContribution=now
+	local contributors=0
+	for player,other in states do
+		if player.Parent==Players and now-other.lastContribution<=Pace.Window then
+			contributors+=1
+		end
+	end
+	local credit,carry=Pace.credit(blocks,contributors,state.profile.saved.owned.discount==true,state.workCarry)
+	state.workCarry=carry
+	return credit
+end
+
+local function takeMilestone(index)
+	local event={index=index,contributors=milestoneContributors}
+	milestoneContributors={}
+	return event
+end
+
+local function playTrial(index)
+	activeTrial=index
+	trials.run(index,function()
+		for _,player in activePlayers() do if states[player].biome=="earth" then sendState(player,"trial.available") end end
+	end)
+	activeTrial=0
+end
+
+local function announceMilestone(event)
+	local rewardKey=RocketProgress.rewardKey(event.index,station.state.tier)
+	for _,player in activePlayers() do
+		local state=states[player]
+		local amount=0
+		if event.contributors[player.UserId] then
+			amount=Profile.grantMilestone(state.profile,rewardKey)
+			if amount>0 then task.spawn(Profile.save,state.profile) end
+		end
+		sendState(player,nil,nil,{index=event.index,reward=amount})
+	end
+end
+
+local function sendBanked(player,state)
+	local events={}
+	while state.bank>0 and station.state.phase=="building" do
+		local added,completed=station.addBlocks(state.bank)
+		if added<=0 then break end
+		state.bank-=added
+		cyclePayers[player.UserId]=true
+		if quickTest and station.state.tier==1 then
+			for i in RocketProgress.Milestones do table.insert(events,{index=i,contributors={}}) end
+		else
+			milestoneContributors[player.UserId]=true
+			local milestone=RocketProgress.MilestoneAtSection[completed]
+			if milestone then table.insert(events,takeMilestone(milestone)) end
+		end
+	end
+	return events
+end
+
+local function saveBeforeExit(profile)
+	for _=1,3 do
+		if Profile.save(profile) then return end
+		task.wait(1)
+	end
+end
+
+local function chooseSpot()
+	local now = os.clock()
+	local cooldown = Config.World.RespawnDelay / (1 + .10 * (teamSize()-1))
+	local available = {}
+	for _, spot in spots do
+		if not occupied[spot] and now - (lastCleared[spot] or -math.huge) >= cooldown then
+			table.insert(available, spot)
+		end
+	end
+	if #available > 0 then
+		return available[random:NextInteger(1, #available)]
+	end
+	return nil
+end
+
+local function makeScrap(spot, id, isMars)
+	local biome=if isMars==true then "mars" elseif type(isMars)=="string" then isMars else "earth"
+	local site=outer.sites[biome]
+	spot = spot or chooseSpot()
+	if not spot or occupied[spot] or (biome~="earth" and biome~="mars" and not site) then return end
+	id = id or ScrapData.Roll(random,maxLuck())
+	local data = ScrapData.Types[id]
+	if data.unique and (relicLive or relicAppeared[id]) then return end
+	local model = ScrapModel.create(id,biome)
+	local root = model.PrimaryPart
+	local bounds,size = model:GetBoundingBox()
+	local height = model:GetPivot().Position.Y-bounds.Position.Y+size.Y/2
+	model:PivotTo(CFrame.new(spot.Position+Vector3.new(0,height,0))*CFrame.Angles(0,random:NextNumber(0,math.pi*2),0))
+	if data.glow then
+		local light = Instance.new("PointLight")
+		light.Color = data.color
+		light.Range = 7
+		light.Brightness = .7
+		light.Parent = root
+	end
+	if biome=="mars" then
+		-- One thin outline per active collectible, never drawn through the terrain.
+		local edge = Instance.new("Highlight")
+		edge.Name = "Salvage edge"
+		edge.Adornee = model
+		edge.DepthMode = Enum.HighlightDepthMode.Occluded
+		edge.FillTransparency = 1
+		edge.OutlineColor = data.color
+		edge.OutlineTransparency = .32
+		edge.Parent = model
+	end
+	if data.unique then relicLive=model; relicAppeared[id]=true end
+	occupied[spot] = model
+	scrapParts[model] = {spot=spot,id=id,root=root,data=data,mars=biome=="mars",biome=biome}
+	if site then
+		site.count=(site.count or 0)+1
+		model.Parent=site.stock
+	elseif biome=="mars" then
+		marsCount+=1
+		model.Parent=marsScrapField
+	else
+		fieldCount+=1
+		model.Parent=scrapField
+	end
+	return model
+end
+
+local function removeScrap(model, entry)
+	if relicLive==model then relicLive=nil end
+	occupied[entry.spot] = nil
+	lastCleared[entry.spot] = os.clock()
+	local site=outer.sites[entry.biome]
+	if site then site.count-=1 elseif entry.mars then marsCount-=1 else fieldCount-=1 end
+	scrapParts[model] = nil
+	model:Destroy()
+end
+
+local function canCarry(state,entry,capacity)
+	if state.travelling or entry.biome~=state.biome then return false end
+	if entry.data.unique then
+		return state.profile.ready and not Profile.hasSpecimen(state.profile,entry.id)
+	end
+	return state.load+entry.data.units<=(capacity or capacityOf(state))
+end
+
+local function unload(state,amount)
+	local remaining=amount
+	while remaining>0 and #state.cargo>0 do
+		local lot=state.cargo[1]
+		local consumed=math.min(remaining,lot.amount)
+		remaining-=consumed
+		lot.amount-=consumed
+		if lot.amount==0 then table.remove(state.cargo,1) end
+	end
+	state.load-=amount
+end
+
+local function collect(player, model, entry)
+	local state = stateFor(player)
+	if not scrapParts[model] or not canCarry(state,entry) then return false end
+	if entry.data.units>0 then
+		state.load+=entry.data.units
+		table.insert(state.cargo,{amount=entry.data.units,rarity=entry.data.rarity,mars=entry.mars})
+	end
+	Profile.findScrap(state.profile,entry.id)
+	if state.profile.ready then
+		local day=Yard.day()
+		Profile.progressContract(state.profile,"collect",1,day)
+		if entry.data.rarity~="common" then Profile.progressContract(state.profile,"find",1,day) end
+		if entry.data.unique then task.spawn(Profile.save,state.profile) end
+	end
+	if not state.findsSeen[entry.id] then
+		state.findsSeen[entry.id]=true
+		table.insert(state.discoveryCandidates,entry.id)
+	end
+	if entry.data.units>0 and (not state.lastPickup or entry.data.units>=ScrapData.Types[state.lastPickup].units) then
+		state.lastPickup=entry.id
+	end
+	removeScrap(model,entry)
+	return true
+end
+
+local function setSurfaceGravity(root,biome)
+	local buoyancy=root:FindFirstChild("Ceres Character Gravity")
+	if biome~="ceres" then
+		if buoyancy then buoyancy:Destroy() end
+		return
+	end
+	local attach=root:FindFirstChild("Ceres Gravity Attachment")
+	if not attach then
+		attach=Instance.new("Attachment")
+		attach.Name="Ceres Gravity Attachment"
+		attach.Parent=root
+	end
+	if not buoyancy then
+		buoyancy=Instance.new("VectorForce")
+		buoyancy.Name="Ceres Character Gravity"
+		buoyancy.Attachment0=attach
+		buoyancy.RelativeTo=Enum.ActuatorRelativeTo.World
+		buoyancy.ApplyAtCenterOfMass=true
+		buoyancy.Parent=root
+	end
+	buoyancy.Force=Vector3.new(0,(workspace.Gravity or 196.2)*(root.AssemblyMass or 0)*.43,0)
+end
+
+local function setupCharacter(character,player)
+	local root = character:WaitForChild("HumanoidRootPart")
+	local humanoid = character:WaitForChild("Humanoid")
+
+	root.Anchored = false
+	humanoid.WalkSpeed = 16
+	humanoid.JumpPower = 50
+	local state=states[player]
+	setSurfaceGravity(root,if state then state.biome else "earth")
+	local site=state and outer.sites[state.biome]
+	local start=if site then site.spawn elseif state and state.biome=="mars" then marsSpawn else world:WaitForChild("PlayerRoute"):WaitForChild("Start")
+	root.CFrame=start.CFrame+Vector3.new(0,start.Size.Y/2+3.1,0)
+	print("[Magnet] персонаж готов: " .. character.Name)
+end
+
+local function trackPlayer(player)
+	if states[player] then return end
+	if #activePlayers()>=4 then
+		player:Kick("Island full / Остров заполнен (4/4)")
+		return
+	end
+	stateFor(player)
+	player.CharacterAdded:Connect(function(character) setupCharacter(character,player) end)
+	if player.Character then
+		setupCharacter(player.Character,player)
+	end
+end
+
+Players.PlayerAdded:Connect(trackPlayer)
+for _, player in ipairs(Players:GetPlayers()) do
+	trackPlayer(player)
+end
+
+Players.PlayerRemoving:Connect(function(player)
+	local state=states[player]
+	states[player]=nil
+	if state then saveBeforeExit(state.profile) end
+end)
+
+game:BindToClose(function()
+	local pending=0
+	for _,state in states do
+		pending+=1
+		task.spawn(function()
+			saveBeforeExit(state.profile)
+			pending-=1
+		end)
+	end
+	local deadline=os.clock()+8
+	while pending>0 and os.clock()<deadline do task.wait(.1) end
+end)
+
+StateRequest.OnServerEvent:Connect(function(player)
+	if states[player] then sendState(player) end
+end)
+
+-- Покупка узла дерева
+YardRequest.OnServerEvent:Connect(function(player, verb, id)
+	local state=states[player]
+	if not state or type(verb)~="string" or type(id)~="string" then return end
+	if not state.profile.ready then sendState(player,"rebirth.sync"); return end
+	if os.clock()-(state.lastYard or -math.huge)<.30 then return end
+	state.lastYard=os.clock()
+	local day=Yard.day()
+
+	if verb=="archive" and id=="claim" then
+		local ok,reason=Profile.claimArchive(state.profile)
+		sendState(player,if ok then "archive.awarded" else reason)
+	elseif verb=="tutorial" and id=="done" then
+		if Profile.finishTutorial(state.profile) then task.spawn(Profile.save, state.profile) end
+		sendState(player)
+	elseif verb=="accept" or verb=="claim" then
+		local job=Yard.ContractById[id]
+		if not job or not isNearby(player,contractPoint,contractPoint:WaitForChild("Contract Desk Prompt")) then return end
+		if verb=="accept" then
+			if Profile.acceptContract(state.profile,id,day) then
+				sendState(player,"yard.accepted")
+				task.spawn(Profile.save,state.profile)
+			end
+		else
+			local ok,reason=Profile.claimContract(state.profile,id,day)
+			if ok then sendState(player,"yard.reward",job.reward) else sendState(player,reason) end
+		end
+	elseif verb=="drone" or verb=="droneUpgrade" then
+		local drone=Yard.DroneById[id]
+		if not drone or state.travelling then return end
+		local point, prompt
+		if state.biome=="earth" then
+			point = dronePoint
+			prompt = point:FindFirstChild("Drone Terminal Prompt")
+		elseif state.biome=="mars" then
+			point = marsDrones
+			prompt = point:FindFirstChild("Mars Drones Prompt")
+		else
+			local site = outer.sites[state.biome]
+			local pad = site and site.root:FindFirstChild("Drone service pad")
+			point = pad and pad:FindFirstChild("Drone Terminal")
+			prompt = point and point:FindFirstChild("Outpost Drones Prompt")
+		end
+		if not prompt or not prompt.Enabled or not isNearby(player,point,prompt) then return end
+		if verb=="droneUpgrade" then
+			local level = Yard.droneLevel(drone, state.profile.saved.owned)
+			local cost = drone.upgradeCosts[level]
+			if not cost then return end
+			if level>=Yard.PreOrbitDroneLevel and not Profile.flight(state.profile) then
+				sendState(player,"upgrade.orbit")
+				return
+			end
+			local previous = if level == 1 then drone.product else Yard.droneProduct(drone, level)
+			local ok,reason = Profile.buy(state.profile,{id=Yard.droneProduct(drone,level+1),cost=cost,requires=previous})
+			sendState(player,if ok then "yard.droneUpgraded" else reason,if ok then level+1 else nil)
+		elseif state.profile.saved.owned[drone.product] then
+			if Profile.selectDrone(state.profile,id) then
+				sendState(player,"yard.droneEquipped")
+				task.spawn(Profile.save,state.profile)
+			end
+		else
+			local ok,reason=Profile.buy(state.profile,{id=drone.product,cost=drone.cost,yardDrone=id})
+			sendState(player,if ok then "yard.droneUnlocked" else reason)
+		end
+	end
+end)
+
+local function motion(id,key)
+	for member,other in states do
+		if other.biome==id then campaignRemote:FireClient(member,"machine",id,key) end
+	end
+end
+
+local function refineryFor(player)
+	local state=states[player]
+	local site=state and outer.sites[state.biome]
+	if site and not state.travelling then
+		local device=site.root:WaitForChild("Outer Sorting")
+		if isNearby(player,device,device:WaitForChild("Outer Sorting Prompt")) then return function() return true end end
+	end
+	if isNearby(player,sortPoint,sortPrompt) then return earthRefinery end
+	if isNearby(player,marsSort,marsSortPrompt) then return marsRefinery end
+	return nil
+end
+local function openRefinery(player)
+	if not states[player] or not refineryFor(player) then return end
+	sendState(player)
+	refineryRemote:FireClient(player,"open")
+end
+sortPrompt.Triggered:Connect(openRefinery)
+marsSortPrompt.Triggered:Connect(openRefinery)
+for _,site in outer.sites do
+	site.root:WaitForChild("Outer Sorting"):WaitForChild("Outer Sorting Prompt").Triggered:Connect(openRefinery)
+end
+refineryRemote.OnServerEvent:Connect(function(player,action)
+	local state=states[player]
+	if action~="process" or not state or not state.profile.ready then return end
+	local machine=refineryFor(player)
+	if not machine or state.load==0 then return end
+	local quote=refineryQuote(state)
+	if quote.reward==0 or not machine() then return end
+	if outer.sites[state.biome] then motion(state.biome,"Local Sorter") end
+	unload(state,state.load)
+	Profile.creditRefinery(state.profile,quote.reward)
+	task.spawn(Profile.save,state.profile)
+	sendState(player,"refinery.success",quote.reward)
+end)
+
+TreeRequest.OnServerEvent:Connect(function(player, id)
+	if not states[player] or type(id) ~= "string" then
+		return
+	end
+
+	local node = TreeData.ById[id]
+	if not node or (node.cost or 0) <= 0 then
+		return
+	end
+
+	local state = stateFor(player)
+	local progress=station.state.blocks/math.max(1,RocketProgress.total(station.state))
+	if not campaign then return end
+	if not TreeData.available(node,progress,Profile.flight(state.profile),station.state.tier,campaign:frontier(state)) then
+		local message=if not node.afterOrbit then "upgrade.progress"
+			elseif Profile.flight(state.profile) then "upgrade.expedition" else "upgrade.orbit"
+		sendState(player,message,math.floor(((node.expeditionAt or node.unlockAt) or 0)*100+.5))
+		return
+	end
+	if state.purchased[id] then
+		return
+	end
+
+	if node.parent and not state.purchased[node.parent] then
+		sendState(player, "message.prerequisite")
+		return
+	end
+
+	if state.coins < node.cost then
+		sendState(player, "message.coins")
+		return
+	end
+
+	state.coins -= node.cost
+	state.purchased[id] = true
+
+	for stat, amount in pairs(node.effect or {}) do
+		state.mods[stat] = (state.mods[stat] or 0) + amount
+	end
+
+	sendState(player, "message.bought",id)
+end)
+
+RebirthShopRequest.OnServerEvent:Connect(function(player,id)
+	if not states[player] or type(id)~="string" then return end
+	local upgrade=RebirthData.ById[id]
+	if not upgrade then return end
+	local state=stateFor(player)
+	if os.clock()-state.lastShop<.45 then return end
+	state.lastShop=os.clock()
+	local bought,reason=Profile.buy(state.profile,upgrade)
+	if states[player]~=state then return end
+	sendState(player,if bought then "rebirth.bought" else reason,if bought then id else nil)
+end)
+
+-- Первый проход даёт доступ к десяти единицам прямо под въездной балкой.
+local seeded = 0
+for _, spot in spots do
+	if spot.Name:sub(1, 4) == "Lead" then
+		seeded += 1
+		makeScrap(spot,if seeded<=2 then "rare" else (if seeded==3 then "common" else ScrapData.Roll(random,0,"common")))
+	end
+end
+for _ = seeded + 1, Config.World.ScrapCount do
+	makeScrap()
+end
+
+-- Share a single player snapshot across all pickups in each magnet step.
+local magnetInterval = 1 / 30
+local magnetElapsed, respawnElapsed = 0, 0
+local collectors = {}
+local changed = {}
+RunService.Heartbeat:Connect(function(dt)
+	respawnElapsed += dt
+	magnetElapsed += dt
+	if magnetElapsed < magnetInterval then return end
+	local step = magnetElapsed
+	magnetElapsed = 0
+
+	local playerCount, count = 0, 0
+	for player, state in states do
+		if player.Parent ~= Players then continue end
+		playerCount += 1
+		if state.travelling then continue end
+		local root = livingRoot(player)
+		if not root then continue end
+		count += 1
+		local candidate = collectors[count]
+		if not candidate then
+			candidate = {}
+			collectors[count] = candidate
+		end
+		candidate.player = player
+		candidate.state = state
+		candidate.position = root.Position
+		candidate.radiusSquared = radiusOf(state)^2
+		candidate.capacity = capacityOf(state)
+		candidate.travel = forceOf(state) * step
+		candidate.biome = state.biome
+	end
+	for i = #collectors, count + 1, -1 do collectors[i] = nil end
+
+	local teammates = math.max(0, playerCount - 1)
+	local delay = Config.World.RespawnInterval / (1 + .31 * teammates)
+	if respawnElapsed >= delay then
+		respawnElapsed %= delay
+		if fieldCount < Config.World.ScrapCount + Config.World.ScrapPerTeammate * teammates then
+			makeScrap()
+		end
+	end
+	if count == 0 then return end
+
+	local pickupSquared = Config.Magnet.PickupDistance^2
+	for model, entry in scrapParts do
+		if not model.Parent then
+			removeScrap(model, entry)
+			continue
+		end
+		local position = entry.root.Position
+		local best, bestDelta
+		local nearest = math.huge
+		for _, candidate in collectors do
+			if candidate.biome ~= entry.biome then continue end
+			local delta = candidate.position - position
+			local square = delta:Dot(delta)
+			if square > candidate.radiusSquared or square >= nearest then continue end
+			if not canCarry(candidate.state, entry, candidate.capacity) then continue end
+			best, bestDelta, nearest = candidate, delta, square
+		end
+		if not best then continue end
+		if nearest < pickupSquared then
+			if collect(best.player, model, entry) then changed[best.player] = true end
+		else
+			local fraction = math.min(1, best.travel / math.sqrt(nearest))
+			model:PivotTo(model:GetPivot() + bestDelta * fraction)
+		end
+	end
+	for player in changed do sendState(player) end
+	table.clear(changed)
+end)
+
+ImpulseRequest.OnServerEvent:Connect(function(player)
+	local state=states[player]
+	if not state then return end
+	local now = os.clock()
+	if now - state.lastImpulse < Config.Magnet.ImpulseCooldown then
+		return
+	end
+	local root = livingRoot(player)
+	if not root then
+		return
+	end
+
+	state.lastImpulse = now
+	local multiplier = Config.Magnet.ImpulseRadiusMultiplier + state.mods.impulse * 0.15
+	local radius = radiusOf(state) * multiplier
+	local collected = 0
+	for model, entry in scrapParts do
+		if (entry.root.Position - root.Position).Magnitude <= radius and collect(player, model, entry) then
+			collected += 1
+		end
+	end
+	sendState(player, if collected > 0 then "message.impulse" else "message.impulseEmpty", if collected > 0 then collected else nil)
+end)
+
+depositPrompt.Triggered:Connect(function(player)
+	if not states[player] or states[player].travelling or states[player].biome~="earth" or not isNearby(player, depositPoint, depositPrompt) then
+		return
+	end
+
+	local state = stateFor(player)
+	local batch=unitsPerBlock(station.state.tier)
+	local blocks = math.floor(state.load / batch)
+	if blocks <= 0 then
+		sendState(player,if batch==1 then "message.loadTest" else "message.load")
+		return
+	end
+
+	local bonus = Config.Economy.DepositBonus + state.mods.deposit
+	local consumed=blocks*batch
+	unload(state,consumed)
+	if state.profile.ready then Profile.progressContract(state.profile,"press",consumed,Yard.day()) end
+	press:enqueue()
+	if state.profile.saved.owned.production then
+		state.productionCarry += blocks
+		local extra=math.floor(state.productionCarry/10)
+		state.productionCarry %= 10
+		blocks += extra
+	end
+	state.blocks += blocks
+	state.coins += blocks*bonus
+	state.bank += constructionCredit(state,blocks)
+	local events=sendBanked(player,state)
+	local key=if #events==0 and station.canLaunch() then "message.ready" else "message.blocks"
+	sendState(player,key,if key=="message.blocks" then blocks else nil)
+	station.runEvents(events,playTrial,announceMilestone,broadcastState)
+	for _,observer in activePlayers() do
+		if observer~=player then sendState(observer) end
+	end
+end)
+
+local travel
+local function launchRocket(player, showDistance)
+	if not states[player] or states[player].biome~="earth" or states[player].travelling or not station.canLaunch() then
+		return
+	end
+	if not isNearby(player, station.launchPoint, station.launchPrompt) then
+		if showDistance then sendState(player,"message.pad") end
+		return
+	end
+	table.clear(crew)
+	crewIds={player.UserId}
+	crew[player]=true
+	local candidates=activePlayers()
+	table.sort(candidates,function(a,b) return a.UserId<b.UserId end)
+	for _,member in candidates do
+		if #crewIds == FlightData.SeatCount then break end
+		if member~=player and states[member].biome=="earth" and not states[member].travelling and livingRoot(member) then
+			crew[member]=true
+			table.insert(crewIds,member.UserId)
+		end
+	end
+	station.launch(broadcastState,function()
+		for participant,state in states do
+			if crew[participant] then
+				Profile.completeOrbit(state.profile)
+				Profile.chooseDestination(state.profile,"mars")
+				task.delay(2.6,function()
+					if states[participant]==state and state.biome=="earth" and not state.travelling then
+						if not travel(participant,"mars") then campaignRemote:FireClient(participant,"endOrbit") end
+					end
+				end)
+				task.spawn(Profile.save,state.profile)
+			end
+			if cyclePayers[participant.UserId] then
+				local reward=math.floor(RocketProgress.LaunchReward*(1+.18*(station.state.tier-1))+.5)
+				if state.profile.saved.owned.launch then reward=math.floor(reward*1.1+.5) end
+				state.coins += reward
+				state.launchReward=reward
+				sendState(participant,"message.launch",reward)
+			else
+				sendState(participant)
+			end
+		end
+	end)
+end
+station.launchPrompt.Triggered:Connect(function(player)
+	local state=states[player]
+	if station.state.phase=="launched" then
+		if not state or state.biome~="earth" or not state.profile.ready or state.travelling
+			or not isNearby(player,station.launchPoint,station.launchPrompt) then return end
+		if not Profile.flight(state.profile) then
+			Profile.completeOrbit(state.profile)
+			Profile.chooseDestination(state.profile,"mars")
+			task.spawn(Profile.save,state.profile)
+		end
+		sendState(player)
+		travel(player,"mars")
+		return
+	end
+	launchRocket(player,false)
+end)
+LaunchRequest.OnServerEvent:Connect(function(player)
+	launchRocket(player,true)
+end)
+
+expeditionRequest.OnServerEvent:Connect(function(player)
+	local state=states[player]
+	if quickTest or not state or state.biome~="earth" or state.travelling or not Profile.flight(state.profile) or not station.startExpedition() then return end
+	table.clear(crew)
+	crewIds={}
+	table.clear(cyclePayers)
+	table.clear(milestoneContributors)
+	for _,other in states do
+		other.bank=0
+		other.workCarry=0
+		other.lastContribution=-math.huge
+		other.launchReward=nil
+	end
+	for _,member in activePlayers() do sendState(member,"rocket.expeditionStarted") end
+end)
+
+local habitat=marsStations:WaitForChild("Habitat and airlock")
+local marsPress=marsStations:WaitForChild("Press building")
+local marsDeposit=marsPress:WaitForChild("Mars Press")
+local marsDepositPrompt=marsDeposit:WaitForChild("Mars Press Prompt")
+local help=mars:WaitForChild("Exterior arrival court"):WaitForChild("Mars Arrival Help")
+help:WaitForChild("Mars Arrival Help Prompt").Triggered:Connect(function(player)
+	if states[player] and states[player].biome=="mars" and isNearby(player,help,help:WaitForChild("Mars Arrival Help Prompt")) then
+		sendState(player,"mars.entryHint")
+	end
+end)
+Animation.airlock(habitat,Players)
+Animation.crane(mars:WaitForChild("Quarry crane"))
+
+local function pressLocal(player,state)
+	local batch=if quickTest then 1 else Config.Economy.UnitsPerBlock
+	local blocks=math.floor(state.load/batch)
+	if blocks<=0 then sendState(player,"message.load"); return end
+	if quickTest then blocks=1; batch=state.load end
+	unload(state,blocks*batch)
+	state.blocks+=blocks
+	state.coins+=blocks*(Config.Economy.DepositBonus+state.mods.deposit)
+	if state.profile.ready then Profile.progressContract(state.profile,"press",blocks*batch,Yard.day()) end
+	motion(state.biome,"Local Press")
+	campaign:deposit(state.biome,blocks)
+	sendState(player,"world.pressResult",blocks)
+end
+
+marsDepositPrompt.Triggered:Connect(function(player)
+	local state=states[player]
+	if not state or state.biome~="mars" or state.travelling or not isNearby(player,marsDeposit,marsDepositPrompt) then return end
+	pressLocal(player,state)
+end)
+
+-- Camera cues are available before the distant map streams in.
+local approach = Instance.new("Folder")
+approach.Name = "Mars Camera Cues"
+for _,id in FlightData.Destinations do
+	local area=if id=="mars" then mars else outer.sites[id].root
+	local folder=Instance.new("Folder")
+	folder.Name=id
+	for _,name in {"Landing Datum","Dome Look"} do
+		local cue=Instance.new("CFrameValue")
+		cue.Name=name
+		cue.Value=area:WaitForChild(name).CFrame
+		cue.Parent=folder
+	end
+	folder.Parent=approach
+end
+approach.Parent = ReplicatedStorage
+
+local function prepareLanding(player, point, duration)
+	if not workspace.StreamingEnabled then return end
+	player:AddReplicationFocus(point)
+	task.delay(duration, function()
+		if player.Parent == Players then player:RemoveReplicationFocus(point) end
+	end)
+	task.spawn(function()
+		pcall(function() player:RequestStreamAroundAsync(point.Position, 6) end)
+	end)
+end
+
+local function changeSurface(state,id)
+	state.holds=state.holds or {}
+	state.holds[state.biome]={load=state.load,cargo=state.cargo}
+	local hold=state.holds[id] or {load=0,cargo={}}
+	state.load,state.cargo=hold.load,hold.cargo
+	state.frozenSample=false
+	state.biome=id
+end
+travel=function(player,action)
+	local state=states[player]
+	if not state or state.travelling or not FlightData.isDestination(action)
+		or not Route.allowed(campaign:frontier(state),action) then return false end
+	local site=outer.sites[action]
+	if action~="mars" and not site then return false end
+	local characterRoot=livingRoot(player)
+	if not characterRoot then return end
+	prepareLanding(player,if site then site.exit else mars:WaitForChild("Exterior Exit"),16)
+	state.travelling=true
+	characterRoot.Anchored=true
+	travelRemote:FireClient(player,"begin",workspace:GetServerTimeNow(),action)
+	task.delay(12.6,function()
+		if states[player]~=state then
+			if characterRoot.Parent then characterRoot.Anchored=false end
+			return
+		end
+		state.travelling=false
+		changeSurface(state,action)
+		local rootPart=livingRoot(player)
+		if rootPart then
+			local exit=if site then site.exit else mars:WaitForChild("Exterior Exit")
+			rootPart.CFrame=exit.CFrame+Vector3.new(0,3.2,0)
+			rootPart.Anchored=false
+			setSurfaceGravity(rootPart,action)
+		end
+		if characterRoot.Parent and characterRoot~=rootPart then characterRoot.Anchored=false end
+		sendState(player,if site then "world.landed."..action else "mars.landed")
+		travelRemote:FireClient(player,"landed",nil,action)
+	end)
+	return true
+end
+
+-- A returning profile can resume its saved frontier. Never accept a world
+-- name from the client. A normal Earth launch always travels to Mars.
+travelRemote.OnServerEvent:Connect(function(player,command)
+	if command~="resume" or quickTest then return end
+	local state=states[player]
+	if not state or state.biome~="earth" or not state.profile.ready or state.travelling or station.state.phase~="building" then return end
+	if not Profile.flight(state.profile) then return end
+	local rank=math.clamp(Profile.frontier(state.profile),2,#Route.order)
+	travel(player,Route.order[rank])
+end)
+local function grantExpeditionScrap(player,point,rarity)
+	local state=states[player]
+	if not state or occupied[point] then return false end
+	local scrapId=Route.worlds[state.biome].scrap[if rarity=="common" then 1 else 2]
+	if state.load+ScrapData.Types[scrapId].units>capacityOf(state) then
+		sendState(player,"world.full")
+		return false
+	end
+	local model=makeScrap(point,scrapId,state.biome)
+	return model~=nil and collect(player,model,scrapParts[model])
+end
+
+campaign=Campaign.new({
+	states=states,outer=outer,mars=mars,marsPress=marsDeposit,preview=previewId,quick=quickTest,
+	near=isNearby,root=livingRoot,send=sendState,remote=campaignRemote,travel=travel,
+})
+
+outer:bind({
+	state=function(player) return states[player] end,
+	near=isNearby,
+	root=livingRoot,
+	notify=sendState,
+	grant=grantExpeditionScrap,
+	press=pressLocal,
+	remote=campaignRemote,fx=motion,
+})
+
+-- Дрон собирает подходящий лом в том же радиусе.
+task.spawn(function()
+	while true do
+		task.wait(2)
+		for player, state in states do
+			if (state.mods.drone > 0 or state.profile.saved.owned.drone) and state.load < capacityOf(state)
+				and os.clock()-(state.droneChecked or -math.huge)>=(if state.mods.drone>=2 then 2 else 4) then
+				state.droneChecked=os.clock()
+				local root = livingRoot(player)
+				if root then
+					for model, entry in scrapParts do
+						if not entry.data.unique and (entry.root.Position - root.Position).Magnitude <= radiusOf(state)
+							and collect(player, model, entry) then
+							sendState(player)
+							break
+						end
+					end
+				end
+			end
+		end
+	end
+end)
+
+task.spawn(function()
+	while true do
+		task.wait(30)
+		for _,state in states do task.spawn(Profile.save,state.profile) end
+	end
+end)
+
+local function localScrap(id,rarity,first)
+	local pool=Route.worlds[id].scrap
+	if first or random:NextNumber()<.73 then
+		return pool[if rarity=="gold" or rarity=="obsidian" then 2 else 1]
+	end
+	return ScrapData.Roll(random,0,"gold")
+end
+
+local marsSpots=mars:WaitForChild("Mars Scrap Spawns"):GetChildren()
+local function spawnMarsScrap()
+	local available={}
+	for _,spot in marsSpots do
+		if not occupied[spot] and os.clock()-(lastCleared[spot] or -math.huge)>=17 then
+			table.insert(available,spot)
+		end
+	end
+	if #available==0 then return end
+	local roll=random:NextNumber()
+	local rarity=if roll<.57 then "rare" elseif roll<.84 then "gold" elseif roll<.95 then "obsidian" else "common"
+	makeScrap(available[random:NextInteger(1,#available)],localScrap("mars",rarity,marsCount==0),true)
+end
+
+for _=1,10 do spawnMarsScrap() end
+task.spawn(function()
+	while true do
+		task.wait(5)
+		if marsCount<12 then spawnMarsScrap() end
+	end
+end)
+
+local fieldRarity={venus=.44,ceres=.34,europa=.38,titan=.35}
+local function spawnExpeditionScrap(id, site)
+	if (site.count or 0)>=10 then return end
+	local ready={}
+	local now=os.clock()
+	for _,spot in site.spawns do
+		if not occupied[spot] and now-(lastCleared[spot] or -math.huge)>=17 then table.insert(ready,spot) end
+	end
+	if #ready==0 then return end
+	local roll=random:NextNumber()
+	local rarity=if roll<.07 then "gold" elseif roll<fieldRarity[id] then "rare" else "common"
+	makeScrap(ready[random:NextInteger(1,#ready)],localScrap(id,rarity,(site.count or 0)==0),id)
+end
+if next(outer.sites) then
+	for id,site in outer.sites do
+		for _=1,7 do spawnExpeditionScrap(id,site) end
+	end
+	task.spawn(function()
+		while true do
+			task.wait(5)
+			for id,site in outer.sites do
+				for _,state in states do
+					if state.biome==id then spawnExpeditionScrap(id,site); break end
+				end
+			end
+		end
+	end)
+end
+
+-- A named trophy enters the yard at most once per island server.
+task.spawn(function()
+	task.wait(150)
+	while true do
+		task.wait(70)
+		if not relicLive and random:NextNumber()<.15 then
+			local eligible={}
+			for _,id in ScrapData.Trophies do
+				if not relicAppeared[id] then
+					for player,state in states do
+						if player.Parent==Players and state.profile.ready and not Profile.hasSpecimen(state.profile,id) then
+							table.insert(eligible,id)
+							break
+						end
+					end
+				end
+			end
+			if #eligible>0 then makeScrap(nil,eligible[random:NextInteger(1,#eligible)]) end
+		end
+	end
+end)
+
+-- Progression events send complete snapshots. Passive income and cooldown
+-- need only two numbers, with periodic resync and immediate profile updates.
+local function syncEconomy(player, state, now, day)
+	if state.blocks > 0 then state.coins += incomeOf(state) end
+	if not state.lastSync or now - state.lastSync >= 15 or state.syncedDay ~= day
+		or state.syncedReady ~= state.profile.ready or state.syncedProfile ~= state.profile.saved then
+		sendState(player)
+		return
+	end
+	local cooldown = math.max(0, state.lastImpulse + Config.Magnet.ImpulseCooldown - now)
+	if state.coins == state.syncedCoins and state.syncedCooldown == cooldown then return end
+	state.syncedCoins, state.syncedCooldown = state.coins, cooldown
+	economyTick:FireClient(player, state.coins, cooldown)
+end
+
+task.spawn(function()
+	while true do
+		task.wait(1)
+		local now, day = os.clock(), Yard.day()
+		for player, state in states do
+			syncEconomy(player, state, now, day)
+		end
+	end
+end)
+
+local worldReady = Instance.new("BoolValue")
+worldReady.Name = "WorldReady"
+worldReady.Value = true
+worldReady.Parent = ReplicatedStorage

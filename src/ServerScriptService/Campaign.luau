@@ -1,0 +1,181 @@
+local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
+local FlightData = require(Shared:WaitForChild("FlightData"))
+local Route = require(Shared:WaitForChild("CampaignData"))
+local Profile = require(script.Parent:WaitForChild("RebirthProfile"))
+local Campaign = {}
+Campaign.__index = Campaign
+
+-- Server-only keys. Each new attempt gets a revision, so two simultaneous taps
+-- from the crew can never advance the same question twice.
+local function problem(id,round,random)
+	local answer=random:NextInteger(1,3)
+	local labels={"square","triangle","circle"}
+	if id=="mars" then
+		labels={"low","low","low"}
+		labels[answer]="full"
+	elseif id=="venus" or id=="europa" then
+		labels[answer]=if id=="venus" then "snow" else "ice"
+	elseif id=="ceres" then
+		for i=1,3 do labels[i]=tostring(if i==answer then round else round+3+i) end
+	end
+	return {buttons=labels,lit=if id=="titan" then answer else nil},answer
+end
+
+local function draw(job)
+	local fraction=job.paid/job.total
+	for _,part in job.parts do
+		local visible=fraction>=part.at
+		part.body.Transparency=if visible then part.alpha else 1
+		part.body.CanCollide=visible and part.solid
+	end
+end
+
+local function makeJob(id,region,press,quick)
+	local complex=region:WaitForChild("Flight Complex")
+	local control=complex:WaitForChild("Ignition control"):WaitForChild("Ignition")
+	local ship=if id=="mars" then region:WaitForChild("Exterior launch complex"):WaitForChild("Mars expedition rocket")
+		else complex:WaitForChild("Orbiter")
+	local job={pad=control,prompt=control:WaitForChild("Ignition Prompt"),ship=ship,press=press,
+		paid=0,total=if quick then 1 else Route.worlds[id].price,round=1,revision=0,parts={},flying=false}
+	local phases={Engine=.001,Core=.18,Booster1=.34,Booster2=.46,Booster3=.55,Booster4=.61,Upper=.69,Payload=.82,Fairing=.94,Decor=1}
+	for _,section in ship:GetChildren() do
+		local threshold=phases[section.Name]
+		if not threshold then continue end
+		for _,p in section:GetDescendants() do
+			if p:IsA("BasePart") then
+				table.insert(job.parts,{body=p,at=threshold,alpha=p.Transparency,solid=p.CanCollide})
+			end
+		end
+	end
+	draw(job)
+	return job
+end
+
+function Campaign:frontier(state)
+	return math.max(Profile.frontier(state.profile),self.preview)
+end
+
+function Campaign:snapshot(state)
+	local job=self.jobs[state.biome]
+	local summary={frontier=self:frontier(state)}
+	if job then
+		summary.built=job.paid
+		summary.price=job.total
+		summary.pad=job.pad.Position
+		summary.press=job.press.Position
+		summary.round=job.round
+		summary.revision=job.revision
+		summary.puzzle=job.puzzle
+		summary.busy=job.flying
+	end
+	return summary
+end
+
+function Campaign:update(id)
+	for member,state in self.api.states do
+		if state.biome==id then self.api.send(member) end
+	end
+end
+
+function Campaign:deposit(id,blocks)
+	local job=self.jobs[id]
+	if not job or job.paid>=job.total or blocks<=0 then return end
+	local added=if self.quick then 1 else blocks*Route.worlds[id].yield
+	job.paid=math.min(job.total,job.paid+added)
+	draw(job)
+	if job.paid==job.total then
+		job.puzzle,job.answer=problem(id,1,self.random)
+		job.revision+=1
+	end
+	self:update(id)
+end
+
+function Campaign:launch(player,id,job)
+	local api=self.api
+	local crew={}
+	local at=workspace:GetServerTimeNow()+.35
+	for member,state in api.states do
+		local root=api.root(member)
+		if state.biome~=id or not root or state.travelling or not state.profile.ready then continue end
+		if not Route.allowed(self:frontier(state),id) then continue end
+		if member==player or (root.Position-job.pad.Position).Magnitude<=24 then
+			table.insert(crew,{player=member,state=state,root=root})
+		end
+	end
+	if #crew==0 then return end
+	local ids={player.UserId}
+	for _,seat in crew do if seat.player~=player then table.insert(ids,seat.player.UserId) end end
+	job.flying=true
+	job.revision+=1
+	for _,seat in crew do
+		seat.state.travelling=true
+		seat.root.Anchored=true
+		api.remote:FireClient(seat.player,"ascent",id,at,job.ship:GetPivot().Position,ids)
+	end
+	self:update(id)
+	task.delay(FlightData.BoardingTime+FlightData.CabinHoldTime+6.6,function()
+		local rank=Route.rank[id]+1
+		local target=Route.order[rank]
+		for _,seat in crew do
+			local member,state=seat.player,seat.state
+			if api.states[member]~=state then continue end
+			if seat.root.Parent then seat.root.Anchored=false end
+			state.travelling=false
+			Profile.unlock(state.profile,rank)
+			if target then Profile.chooseDestination(state.profile,target) end
+			task.spawn(Profile.save,state.profile)
+			if target then
+				if not api.travel(member,target) then api.remote:FireClient(member,"close") end
+			else
+				api.remote:FireClient(member,"signal",id,workspace:GetServerTimeNow())
+			end
+			api.send(member)
+		end
+		job.flying=false
+		self:update(id)
+	end)
+end
+
+function Campaign.new(api)
+	local self=setmetatable({jobs={},api=api,random=Random.new(),quick=api.quick,
+		preview=Route.rank[api.preview] or 1},Campaign)
+	for id in Route.worlds do
+		local site=api.outer.sites[id]
+		local job=if site then makeJob(id,site.root,site.root:WaitForChild("Outer Press"),api.quick)
+			else makeJob(id,api.mars,api.marsPress,api.quick)
+		self.jobs[id]=job
+		job.prompt.Triggered:Connect(function(player)
+			local state=api.states[player]
+			if state and state.biome==id and not state.travelling and api.near(player,job.pad,job.prompt) then
+				api.send(player)
+				api.remote:FireClient(player,"open",id)
+			end
+		end)
+	end
+	api.remote.OnServerEvent:Connect(function(player,id,rev,choice)
+		local state=api.states[player]
+		if not state or state.travelling or id~=state.biome or not state.profile.ready then return end
+		local job=self.jobs[id]
+		if not job or job.flying or job.revision~=rev or job.paid<job.total then return end
+		if not Route.allowed(self:frontier(state),id) or not api.near(player,job.pad,job.prompt) then return end
+		local now=os.clock()
+		if now-(state.lastCommand or -math.huge)<.25 then return end
+		state.lastCommand=now
+		if job.round>3 then
+			if choice=="launch" then self:launch(player,id,job) end
+			return
+		end
+		if type(choice)~="number" or choice%1~=0 or choice<1 or choice>3 then return end
+		if choice==job.answer then
+			job.round+=1
+		else
+			api.remote:FireClient(player,"retry",id)
+		end
+		job.revision+=1
+		job.puzzle,job.answer=nil,nil
+		if job.round<=3 then job.puzzle,job.answer=problem(id,job.round,self.random) end
+		self:update(id)
+	end)
+	return self
+end
+return Campaign
