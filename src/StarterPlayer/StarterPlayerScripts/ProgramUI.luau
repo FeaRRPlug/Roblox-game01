@@ -1,6 +1,6 @@
 local Shared=game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local RocketProgress=require(Shared:WaitForChild("RocketProgress"))
-local Ui=require(script.Parent:WaitForChild("Ui"))
+local Ui=require(script.Parent:WaitForChild("LegacyUi"))
 local UiSession=require(script.Parent:WaitForChild("UiSession"))
 local I18n=require(script.Parent:WaitForChild("I18n"))
 local Workshop=require(script.Parent:WaitForChild("RebirthUI"))

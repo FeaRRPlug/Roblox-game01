@@ -1,4 +1,4 @@
-local Base=require(script.Parent:WaitForChild("Ui"))
+local Base=require(script.Parent:WaitForChild("LegacyUi"))
 local Ui=table.clone(Base)
 local rgb=Color3.fromRGB
 Ui.ink=rgb(255,240,217)

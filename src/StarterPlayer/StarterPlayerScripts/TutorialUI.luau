@@ -3,7 +3,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
-local Ui = require(script.Parent:WaitForChild("Ui"))
+local Ui = require(script.Parent:WaitForChild("LegacyUi"))
+local UITheme = require(script.Parent:WaitForChild("UITheme"))
 local I18n = require(script.Parent:WaitForChild("I18n"))
 local UiSession = require(script.Parent:WaitForChild("UiSession"))
 local request = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("YardRequest")
@@ -16,7 +17,7 @@ local area = world:WaitForChild("Yard Activities")
 local steps = {
 	{id="collect", marker=world:WaitForChild("ScrapSpawns"):WaitForChild("Lead01")},
 	{id="press", marker=stations:WaitForChild("PressStation"):WaitForChild("DepositPoint")},
-	{id="research", modal="upgrades"},
+	{id="research", modal="upgrades", target="ResearchShortcut"},
 	{id="contracts", marker=area:WaitForChild("Contracts"):WaitForChild("Contract Desk")},
 	{id="sort", marker=area:WaitForChild("Sorting Intake"):WaitForChild("Sorting Terminal")},
 	{id="collection", marker=area:WaitForChild("Collection"):WaitForChild("Collection Terminal")},
@@ -64,11 +65,17 @@ local completedResearch = false
 local blockBaseline
 local pendingConfirmation = false
 local retryAt = 0
+local targetOutline = Instance.new("UIStroke")
+targetOutline.Name = "TutorialTarget"
+targetOutline.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+targetOutline.Color = UITheme.Colors.Yellow
+targetOutline.Thickness = 2.5
 
 local function refresh()
 	local step = index and steps[index]
 	local visible = step ~= nil and UiSession.started and UiSession.modal == nil and (not lastState or lastState.biome=="earth")
 	gui.Enabled = visible
+	targetOutline.Parent = if visible and step.target then UITheme.GetElement(step.target) else nil
 	marker.Adornee = step and step.marker
 	marker.Enabled = visible and step.marker ~= nil
 	if not step then return end

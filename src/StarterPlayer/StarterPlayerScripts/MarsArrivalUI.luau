@@ -5,7 +5,7 @@ local ReplicatedStorage=game:GetService("ReplicatedStorage")
 local RunService=game:GetService("RunService")
 local Proximity=game:GetService("ProximityPromptService")
 
-local Ui=require(script.Parent:WaitForChild("Ui"))
+local Ui=require(script.Parent:WaitForChild("LegacyUi"))
 local UiSession=require(script.Parent:WaitForChild("UiSession"))
 local I18n=require(script.Parent:WaitForChild("I18n"))
 local Flight=require(script.Parent:WaitForChild("FlightUI"))

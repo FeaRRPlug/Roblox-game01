@@ -163,7 +163,7 @@ local function impulse()
 	end
 end
 
-Hud.impulseButton.Activated:Connect(impulse)
+Hud.onImpulse(impulse)
 UserInputService.InputBegan:Connect(function(input, processed)
 	if processed or not UiSession.started or UiSession.modal=="flight" or UiSession.modal=="campaignFlight" or UiSession.modal=="signal" or UiSession.modal=="marsFlight" or UiSession.modal=="programTrial" then return end
 	if input.KeyCode==Enum.KeyCode.R then

@@ -1,6 +1,6 @@
 local Players=game:GetService("Players")
 local SocialService=game:GetService("SocialService")
-local Ui=require(script.Parent:WaitForChild("Ui"))
+local Ui=require(script.Parent:WaitForChild("LegacyUi"))
 local I18n=require(script.Parent:WaitForChild("I18n"))
 local UiSession=require(script.Parent:WaitForChild("UiSession"))
 

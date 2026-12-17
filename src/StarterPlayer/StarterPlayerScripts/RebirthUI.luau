@@ -1,7 +1,7 @@
 local ReplicatedStorage=game:GetService("ReplicatedStorage")
 local upgrades=require(ReplicatedStorage.Shared:WaitForChild("RebirthData")).Upgrades
 local remotes=ReplicatedStorage:WaitForChild("Remotes")
-local Ui=require(script.Parent:WaitForChild("Ui"))
+local Ui=require(script.Parent:WaitForChild("LegacyUi"))
 local I18n=require(script.Parent:WaitForChild("I18n"))
 local UiSession=require(script.Parent:WaitForChild("UiSession"))
 

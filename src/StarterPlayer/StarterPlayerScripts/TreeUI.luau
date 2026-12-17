@@ -3,7 +3,7 @@ local UserInputService=game:GetService("UserInputService")
 local Route=require(ReplicatedStorage.Shared:WaitForChild("CampaignData"))
 local TreeData=require(ReplicatedStorage.Shared:WaitForChild("TreeData"))
 local remotes=ReplicatedStorage:WaitForChild("Remotes")
-local Ui=require(script.Parent:WaitForChild("Ui"))
+local Ui=require(script.Parent:WaitForChild("LegacyUi"))
 local I18n=require(script.Parent:WaitForChild("I18n"))
 local UiSession=require(script.Parent:WaitForChild("UiSession"))
 

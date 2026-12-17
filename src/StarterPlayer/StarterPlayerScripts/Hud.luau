@@ -1,6 +1,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 local Ui = require(script.Parent:WaitForChild("Ui"))
+local UITheme = require(script.Parent:WaitForChild("UITheme"))
 local I18n = require(script.Parent:WaitForChild("I18n"))
 local UiSession = require(script.Parent:WaitForChild("UiSession"))
 local CollectionUI = require(script.Parent:WaitForChild("CollectionUI"))
@@ -20,150 +21,261 @@ local FlightUI=require(script.Parent:WaitForChild("FlightUI"))
 
 local CampaignUI=require(script.Parent:WaitForChild("CampaignUI"))
 local Hud = {}
-local gui = Ui.screen("MagnetHud",10)
-local panels = Ui.screen("MagnetPanels",41)
-local stats = Ui.plate(gui,14,14,176,77)
-local coinsLabel = Ui.label(stats,12,8,90,20,"",{size=15,color=Ui.muted})
-local coins = Ui.label(stats,12,27,90,37,"",{heading=true,size=24})
-local incomeLabel = Ui.label(stats,100,8,68,20,"",{size=14,color=Ui.muted})
-local income = Ui.label(stats,100,27,68,37,"",{size=18})
-Ui.frame(stats,91,14,1,44,Ui.line)
+local gui = Ui.screen("MagnetHud", 10)
+local panels = Ui.screen("MagnetPanels", 41)
+local colors = UITheme.Colors
+local root = Ui.frame(gui, 0, 0, 0, 0)
+root.Name = "SafeArea"
+root.Size = UDim2.fromScale(1, 1)
+root.BackgroundTransparency = 1
 
-local objective=Ui.plate(gui,0,0,298,58)
-objective.AnchorPoint=Vector2.new(.5,0)
-local progressButton=Ui.button(objective,10,3,278,37,"",{skin="bare",heading=true,size=21})
-progressButton.Name="RocketProgressShortcut"
+local function label(parent, name, size, maxSize, color, heading)
+	local text = Instance.new("TextLabel")
+	text.Name = name
+	text.Size = size
+	text.BackgroundTransparency = 1
+	text.Text = ""
+	text.TextColor3 = color
+	text.Font = if heading then UITheme.Heading else UITheme.Body
+	text.TextScaled = true
+	text.Parent = parent
+	local limit = Instance.new("UITextSizeConstraint")
+	limit.MinTextSize, limit.MaxTextSize = 9, maxSize
+	limit.Parent = text
+	return text
+end
+
+local function list(parent, direction, gap)
+	local layout = Instance.new("UIListLayout")
+	layout.FillDirection = direction
+	layout.SortOrder = Enum.SortOrder.LayoutOrder
+	layout.Padding = UDim.new(0, gap)
+	layout.Parent = parent
+	return layout
+end
+
+local function window(name, width, height, headerHeight)
+	local panel = UITheme.CreateWindow(root, name, UDim2.fromOffset(width, height), headerHeight)
+	UITheme.RegisterElement(name, panel)
+	return panel
+end
+
+local stats = window("Resources", 224, 62)
+local resourceRow = stats.Inset
+resourceRow.Name = "ResourceReadouts"
+local resourceLayout = list(resourceRow, Enum.FillDirection.Horizontal, 6)
+resourceLayout.HorizontalFlex = Enum.UIFlexAlignment.Fill
+local function readout(name, order, color)
+	local cell = Ui.frame(resourceRow, 0, 0, 0, 54)
+	cell.Name = name
+	cell.LayoutOrder = order
+	cell.BackgroundTransparency = 1
+	local caption = label(cell, "Label", UDim2.new(1, 0, 0, 19), 13, colors.Muted)
+	caption.TextWrapped = true
+	local value = label(cell, "Value", UDim2.new(1, 0, 0, 30), 22, color, true)
+	value.Position = UDim2.fromOffset(0, 18)
+	return caption, value
+end
+local coinsLabel, coins = readout("Coins", 1, colors.Yellow)
+local incomeLabel, income = readout("Income", 2, colors.Mint)
+
+local objective = window("RocketProgress", 280, 62)
+objective.AnchorPoint = Vector2.new(.5, 0)
+local progressButton = UITheme.CreateMetalButton(objective, "RocketProgressShortcut", UDim2.new(1, -20, 0, 32), "")
+progressButton.Position = UDim2.fromOffset(10, 8)
+progressButton.TextScaled = true
+local progressTextSize = Instance.new("UITextSizeConstraint")
+progressTextSize.MinTextSize, progressTextSize.MaxTextSize = 10, 17
+progressTextSize.Parent = progressButton
+UITheme.RegisterElement(progressButton.Name, progressButton)
 progressButton.Activated:Connect(function()
-	local current=Hud.state
-	if current and current.biome~="earth" then CampaignUI.toggle()
+	local current = Hud.state
+	if current and current.biome ~= "earth" then CampaignUI.toggle()
 	else RocketUI.toggle() end
 end)
 RocketUI.onLaunch(function(phase)
-	if phase=="ready" then remotes.LaunchRequest:FireServer()
-	end
+	if phase == "ready" then remotes.LaunchRequest:FireServer() end
 end)
-local objectiveBar=Ui.bar(objective,18,44,262,6)
+local function bar(parent, name, y, padding, height)
+	local track, fill = UITheme.CreateProgressBar(parent, name, UDim2.new(1, -padding * 2, 0, height))
+	track.Position = UDim2.fromOffset(padding, y)
+	return fill
+end
+local objectiveBar = bar(objective, "BuildProgress", 46, 12, 8)
 
-local function shortcut(parent,x,y,w,h,name,glyph)
-	local button=Ui.button(parent,x,y,w,h,"",{background=Ui.amber})
-	button.Name=name
-	local symbol=Ui.label(button,7,2,34,h-4,glyph,{size=24,heading=true,center=true,color=Ui.amberInk})
-	local label=Ui.label(button,43,2,w-48,h-4,"",{size=16,heading=true,color=Ui.amberInk})
-	label.TextScaled=true
-	label.TextWrapped=true
-	local limit=label:FindFirstChildOfClass("UITextSizeConstraint")
-	limit.MinTextSize,limit.MaxTextSize=10,17
-	limit.Parent=label
-	return button,label,symbol
+local function shortcut(parent, name, hazard)
+	local create = if hazard then UITheme.CreateHazardButton else UITheme.CreateMetalButton
+	local button = create(parent, name, UDim2.fromOffset(144, 44), "")
+	if not hazard then
+		local padding = Instance.new("UIPadding")
+		padding.PaddingLeft, padding.PaddingRight = UDim.new(0, 7), UDim.new(0, 7)
+		padding.Parent = button
+	end
+	button.TextScaled = true
+	button.TextWrapped = true
+	local limit = Instance.new("UITextSizeConstraint")
+	limit.MinTextSize, limit.MaxTextSize = 10, 16
+	limit.Parent = button
+	UITheme.RegisterElement(name, button)
+	return button
 end
 
-local utility,settingsTip=shortcut(gui,0,0,153,49,"SettingsShortcut","⚙")
-utility.AnchorPoint=Vector2.new(1,0)
-utility.Position=UDim2.new(1,-14,0,14)
+local utility = shortcut(root, "SettingsShortcut")
+utility.AnchorPoint = Vector2.new(1, 0)
+utility.Position = UDim2.new(1, -10, 0, 10)
 utility.Activated:Connect(function() UiSession.toggle("settings") end)
 
-local navigation=Ui.frame(gui,0,0,172,226)
-navigation.BackgroundTransparency=1
-local upgrades,upgradesTip=shortcut(navigation,0,0,172,50,"ResearchShortcut","⌬")
+local navigation = Ui.frame(root, 0, 0, 0, 0)
+navigation.Name = "MenuShortcuts"
+navigation.BackgroundTransparency = 1
+local navLayout = Instance.new("UIGridLayout")
+navLayout.CellPadding = UDim2.fromOffset(6, 6)
+navLayout.SortOrder = Enum.SortOrder.LayoutOrder
+navLayout.Parent = navigation
+local upgrades = shortcut(navigation, "ResearchShortcut")
 upgrades.Activated:Connect(TreeUI.toggle)
-local shopButton,shopLabel=shortcut(navigation,0,58,172,50,"ProgramShortcut","🚀")
+local shopButton = shortcut(navigation, "ProgramShortcut")
+shopButton.LayoutOrder = 1
 shopButton.Activated:Connect(function()
-	if Hud.state and Hud.state.biome~="earth" then CampaignUI.toggle() else ProgramUI.toggle() end
+	if Hud.state and Hud.state.biome ~= "earth" then CampaignUI.toggle() else ProgramUI.toggle() end
 end)
-local collectionButton,collectionTip=shortcut(navigation,0,116,172,50,"CollectionShortcut","▤")
+local collectionButton = shortcut(navigation, "CollectionShortcut")
+collectionButton.LayoutOrder = 2
 collectionButton.Activated:Connect(CollectionUI.toggle)
-local inviteButton,inviteTip=shortcut(navigation,0,174,172,50,"InviteShortcut","+")
+local inviteButton = shortcut(navigation, "InviteShortcut")
+inviteButton.LayoutOrder = 3
 inviteButton.Activated:Connect(InviteUI.toggle)
-local navButtons={upgrades,shopButton,collectionButton,inviteButton}
 
-local cargoBox = Ui.plate(gui,0,0,187,68)
-cargoBox.AnchorPoint = Vector2.new(0,1)
-local cargo = Ui.label(cargoBox,12,4,162,25,"",{size=18})
-local cargoBar = Ui.bar(cargoBox,12,33,163,6)
-local radius = Ui.label(cargoBox,12,44,162,18,"",{size=14,color=Ui.muted})
+local cargoBox = window("Cargo", 188, 64, 21)
+cargoBox.AnchorPoint = Vector2.new(0, 1)
+local cargo = label(cargoBox, "Load", UDim2.new(1, -24, 0, 23), 17, colors.Text, true)
+cargo.Position = UDim2.fromOffset(12, 5)
+local cargoBar = bar(cargoBox, "Capacity", 29, 12, 10)
+local radius = label(cargoBox, "MagnetRadius", UDim2.new(1, -24, 0, 17), 13, colors.Muted)
+radius.Position = UDim2.fromOffset(12, 42)
 
-local pulse,pulseTip,pulseIcon=shortcut(gui,0,0,150,55,"PulseShortcut","ϟ")
-pulse.AnchorPoint = Vector2.new(1,1)
-local hintStrip=Ui.plate(gui,0,0,426,35)
-hintStrip.AnchorPoint=Vector2.new(.5,1)
-local hint=Ui.label(hintStrip,10,3,406,29,"",{size=15,center=true,color=Ui.muted})
+local pulse = shortcut(root, "PulseShortcut", true)
+pulse.AnchorPoint = Vector2.new(1, 1)
+local hintStrip = window("Controls", 410, 34)
+hintStrip.AnchorPoint = Vector2.new(.5, 1)
+hintStrip.Position = UDim2.new(.5, 0, 1, -10)
+local hint = label(hintStrip, "Hint", UDim2.new(1, -20, 1, -6), 14, colors.Muted)
+hint.Position = UDim2.fromOffset(10, 3)
 
-local tracker=Ui.plate(gui,0,0,233,128)
-tracker.Name="ContractProgress"
-tracker.AnchorPoint=Vector2.new(1,0)
-local trackerTitle=Ui.label(tracker,10,4,212,25,"",{heading=true,size=16})
-local trackerRows={}
-for _,job in Yard.Contracts do
-	local row=Ui.frame(tracker,10,31,213,30)
-	row.BackgroundTransparency=1
-	local caption=Ui.label(row,0,0,143,20,"",{size=14})
-	local counter=Ui.label(row,144,0,69,20,"",{size=14,right=true,color=Ui.amber})
-	local fill=Ui.bar(row,0,22,213,5)
-	trackerRows[job.id]={row=row,caption=caption,counter=counter,fill=fill}
+local tracker = window("ContractProgress", 224, 120, 24)
+tracker.AnchorPoint = Vector2.new(1, 0)
+local trackerTitle = label(tracker, "Title", UDim2.new(1, -20, 0, 24), 15, colors.Text, true)
+trackerTitle.Position = UDim2.fromOffset(10, 4)
+local rows = Ui.frame(tracker, 10, 30, 0, 0)
+rows.Name = "Contracts"
+rows.Size = UDim2.new(1, -20, 1, -30)
+rows.BackgroundTransparency = 1
+list(rows, Enum.FillDirection.Vertical, 2)
+local trackerRows = {}
+for order, job in Yard.Contracts do
+	local row = Ui.frame(rows, 0, 0, 0, 27)
+	row.Name = job.id
+	row.Size = UDim2.new(1, 0, 0, 27)
+	row.LayoutOrder = order
+	row.BackgroundTransparency = 1
+	local caption = label(row, "Label", UDim2.new(1, -50, 0, 18), 13, colors.Text)
+	caption.TextXAlignment = Enum.TextXAlignment.Left
+	local counter = label(row, "Count", UDim2.fromOffset(48, 18), 13, colors.Yellow)
+	counter.Position = UDim2.new(1, -48, 0, 0)
+	counter.TextXAlignment = Enum.TextXAlignment.Right
+	trackerRows[job.id] = {row = row, caption = caption, counter = counter, fill = bar(row, "Progress", 20, 0, 6)}
 end
 
-local toastBox = Ui.plate(gui,0,0,356,47)
-toastBox.AnchorPoint = Vector2.new(.5,0)
-local toast = Ui.label(toastBox,12,3,332,41,"",{size=16,center=true,color=Ui.amber})
+local toastBox = window("Toast", 340, 42)
+toastBox.AnchorPoint = Vector2.new(.5, 0)
+local toast = label(toastBox, "Message", UDim2.new(1, -24, 1, -8), 15, colors.Yellow, true)
+toast.Position = UDim2.fromOffset(12, 4)
+toast.TextWrapped = true
 toastBox.Visible = false
-local scaled = {stats,objective,utility,navigation,cargoBox,pulse,hintStrip,toastBox,tracker}
-for _,element in scaled do
-	if not element:FindFirstChildOfClass("UIScale") then
-		local scale = Instance.new("UIScale")
-		scale.Parent = element
-	end
-end
 
-Ui.followViewport(function(viewport)
-	local width, height = viewport.X, viewport.Y
-	local low = height < 490
-	local narrow = width < (if low then 591 else 758)
+local function layoutHud()
+	local width, height = root.AbsoluteSize.X, root.AbsoluteSize.Y
+	if width < 1 or height < 1 then return end
+	local narrow = width < 760
+	local short = height < 425
 	local touch = UserInputService.TouchEnabled
-	local scale = if narrow then math.clamp((width-28)/351,.74,.98) elseif low then .82 else math.min(1.07,(width-40)/686)
-	for _,element in scaled do
-		local s=element:FindFirstChildOfClass("UIScale")
-		s:SetAttribute("BaseScale",scale)
-		s.Scale=scale
+	local compactNav = narrow and short and width >= 500
+	local portrait = narrow and not compactNav
+	local settingsWidth = if narrow then 96 else 124
+	utility.Size = UDim2.fromOffset(settingsWidth, 44)
+	stats.Position = UDim2.fromOffset(10, 10)
+	stats.Size = UDim2.fromOffset(if narrow then math.min(224, width - settingsWidth - 28) else 224, 62)
+	local objectiveY = if narrow then 80 else 10
+	local centerOffset = if narrow then 0 else 90
+	objective.AnchorPoint = if compactNav then Vector2.zero else Vector2.new(.5, 0)
+	objective.Position = if compactNav then UDim2.fromOffset(10, objectiveY)
+		else UDim2.new(.5, centerOffset, 0, objectiveY)
+	objective.Size = UDim2.fromOffset(math.min(280, width - 20), 62)
+	local columns = if narrow then 2 else 1
+	local cellWidth = if compactNav then math.floor((width - 258) / 2)
+		elseif portrait then math.min(146, math.floor((width - 26) / 2)) else 146
+	navLayout.FillDirectionMaxCells = columns
+	navLayout.CellSize = UDim2.fromOffset(cellWidth, 44)
+	navigation.Size = UDim2.fromOffset(columns * (cellWidth + 6) - 6, math.ceil(4 / columns) * 50 - 6)
+	local navY = if narrow then 148 elseif short then 84 else math.max(106, math.floor(height * .28))
+	navigation.Position = UDim2.fromOffset(10, navY)
+
+	local trackerWidth = if portrait then math.min(224, width - cellWidth - 26) else 224
+	tracker.Size = UDim2.fromOffset(trackerWidth, tracker.Size.Y.Offset)
+	tracker.Position = UDim2.new(1, -10, 0, if compactNav then 148 elseif portrait then 248 else 84)
+	if compactNav then
+		toastBox.AnchorPoint = Vector2.new(0, 0)
+		toastBox.Position = UDim2.fromOffset(10, 248)
+		toastBox.Size = UDim2.fromOffset(math.min(340, width - trackerWidth - 28), 42)
+	elseif portrait then
+		toastBox.AnchorPoint = Vector2.new(0, 0)
+		toastBox.Position = UDim2.fromOffset(10, 378)
+		toastBox.Size = UDim2.fromOffset(math.min(340, width - 20), 42)
+	else
+		local left, right = 164, width - trackerWidth - 18
+		toastBox.AnchorPoint = Vector2.new(.5, 0)
+		toastBox.Position = UDim2.fromOffset((left + right) / 2, 78)
+		toastBox.Size = UDim2.fromOffset(math.min(340, right - left), 42)
 	end
-	local objectiveY = if narrow then 18+77*scale else 14
-	objective.Position = UDim2.new(.5,0,0,objectiveY)
-	local toastWidth=if narrow then 350 else math.clamp((width-48)/scale-492,212,398)
-	toastBox.Size=UDim2.fromOffset(toastWidth,47)
-	toast.Size=UDim2.fromOffset(toastWidth-24,41)
-	toast.TextWrapped=true
-	toastBox.Position = UDim2.new(.5,0,0,objectiveY+58*scale+6)
-	tracker.Position = UDim2.new(1,-12,0,if narrow then objectiveY+58*scale+55 else 78)
-	hintStrip.Position = UDim2.new(.5,0,1,-17)
-	hintStrip.Visible = not touch and width>=840 and not low
-	local navTop = if narrow then objectiveY+58*scale+55
-		elseif low then 83 else math.max(115,(height-240*scale)/2)
-	for index,button in navButtons do
-		button.Position=UDim2.fromOffset(0,(index-1)*(if low then 46 else 58))
+
+	local bottomGap = if touch then (if short then 82 else 126) else 10
+	if compactNav then
+		cargoBox.AnchorPoint = Vector2.new(1, 0)
+		cargoBox.Position = UDim2.new(1, -10, 0, 79)
+		cargoBox.Size = UDim2.fromOffset(math.min(188, width - 310), 64)
+		pulse.AnchorPoint = Vector2.new(1, 0)
+		pulse.Position = UDim2.new(1, -settingsWidth - 18, 0, 10)
+		pulse.Size = UDim2.fromOffset(math.min(126, width - stats.Size.X.Offset - settingsWidth - 36), 46)
+	elseif portrait then
+		cargoBox.AnchorPoint = Vector2.zero
+		cargoBox.Position = UDim2.fromOffset(10, 248)
+		cargoBox.Size = UDim2.fromOffset(cellWidth, 64)
+		pulse.AnchorPoint = Vector2.zero
+		pulse.Position = UDim2.fromOffset(10, 318)
+		pulse.Size = UDim2.fromOffset(cellWidth, 44)
+	elseif short and touch then
+		local middle = (310 + width - trackerWidth) / 2
+		cargoBox.AnchorPoint = Vector2.new(.5, 0)
+		cargoBox.Position = UDim2.fromOffset(middle, 126)
+		cargoBox.Size = UDim2.fromOffset(math.min(188, width - trackerWidth - 330), 64)
+		pulse.AnchorPoint = Vector2.new(.5, 0)
+		pulse.Position = UDim2.fromOffset(middle, 196)
+		pulse.Size = UDim2.fromOffset(126, 46)
+	else
+		local pulseWidth = math.min(126, math.floor((width - 20) * .42))
+		cargoBox.AnchorPoint = Vector2.new(0, 1)
+		cargoBox.Position = UDim2.new(0, 10, 1, -bottomGap)
+		cargoBox.Size = UDim2.fromOffset(math.min(188, width - pulseWidth - 28), 64)
+		pulse.AnchorPoint = Vector2.new(1, 1)
+		pulse.Position = UDim2.new(1, -10, 1, -bottomGap)
+		pulse.Size = UDim2.fromOffset(pulseWidth, 46)
 	end
-	if low and not narrow then
-		-- Two columns leave space for the thumbsticks in landscape.
-		for index,button in navButtons do
-			button.Position=UDim2.fromOffset(((index-1)%2)*179,math.floor((index-1)/2)*54)
-		end
-	end
-	if low and narrow then navTop=objectiveY+58*scale+50 end
-	local trackerWidth = if narrow then math.clamp(math.floor((width-28)/scale)-178,155,201) else 246
-	tracker.Size=UDim2.fromOffset(trackerWidth,tracker.Size.Y.Offset)
-	tracker:SetAttribute("TrackerWidth",trackerWidth)
-	trackerTitle.Size = UDim2.fromOffset(trackerWidth-20,25)
-	for _,ui in trackerRows do
-		local countWidth = if narrow then 46 else 69
-		local usable = trackerWidth-20
-		ui.caption.Size = UDim2.fromOffset(usable-countWidth,20)
-		ui.counter.Position = UDim2.fromOffset(usable-countWidth,0)
-		ui.counter.Size = UDim2.fromOffset(countWidth,20)
-		ui.fill.Parent.Size = UDim2.fromOffset(usable,5)
-	end
-	navigation.Position = UDim2.fromOffset(14,navTop)
-	local bottomGap = if touch then (if low then 96 else 138) else 17
-	cargoBox.Position = UDim2.new(0,14,1,-bottomGap)
-	pulse.Position = UDim2.new(1,-14,1,-bottomGap)
-end)
+	hintStrip.Visible = UserInputService.PreferredInput == Enum.PreferredInput.KeyboardAndMouse
+		and width >= 820 and not short
+end
+root:GetPropertyChangedSignal("AbsoluteSize"):Connect(layoutHud)
+layoutHud()
+
 local serial = 0
 local message
 local messageArg
@@ -179,6 +291,7 @@ for i,key in {"sound","music","effects"} do
 	local row = Ui.plate(settings,21,y,358,36)
 	local label = Ui.label(row,10,1,250,34,"")
 	local button = Ui.button(row,280,4,69,28,"",{size=12,background=Ui.dark})
+	UITheme.RegisterElement("settings." .. key, button)
 	button.Activated:Connect(function() UiSession.set(key,not UiSession[key]) end)
 	toggles[key] = {label=label,button=button}
 end
@@ -186,9 +299,11 @@ end
 local mouse = Ui.label(settings,21,288,275,19,"",{size=13})
 local amount = Ui.label(settings,310,288,66,19,"",{size=13,right=true})
 local slider = Ui.button(settings,21,322,358,18,"",{background=Ui.dark})
+UITheme.RegisterElement("settings.sensitivity", slider)
 local sliderFill = Ui.frame(slider,0,0,1,18,Ui.amber)
 Ui.corner(sliderFill,6)
-local tutorialButton = Ui.button(settings,21,366,358,43,"",{size=17})
+local tutorialButton = Ui.button(settings,21,366,358,43,"",{size=17,skin="orange"})
+UITheme.RegisterElement("settings.tutorial", tutorialButton)
 tutorialButton.Activated:Connect(function()
 	UiSession.show(nil)
 	Tutorial.start()
@@ -232,17 +347,15 @@ local function refreshModal()
 end
 
 local function refreshPulse(cool)
-	pulseTip.Text = if cool>0 then I18n.t("impulse.time",cool) else I18n.t(if UserInputService.TouchEnabled then "impulse" else "hud.pulse")
-	pulse.BackgroundColor3 = if cool>0 then Ui.inset else Ui.amber
-	pulseIcon.Text=if cool>0 then tostring(cool) else "ϟ"
-	pulseIcon.TextColor3=if cool>0 then Ui.ink else Ui.amberInk
-	pulseTip.TextColor3=pulseIcon.TextColor3
+	pulse.Text = if cool > 0 then I18n.t("impulse.time", cool)
+		else I18n.t(if UserInputService.PreferredInput == Enum.PreferredInput.KeyboardAndMouse then "hud.pulse" else "impulse")
+	pulse.Interactable = cool <= 0
 end
 
 function Hud.setEconomy(balance, cooldown)
 	local state = Hud.state
 	if not state then return end
-	if math.floor(state.coins) ~= math.floor(balance) then coins.Text = tostring(math.floor(balance)) end
+	if math.floor(state.coins or 0) ~= math.floor(balance) then coins.Text = tostring(math.floor(balance)) end
 	if math.ceil(state.impulseCooldown or 0) ~= math.ceil(cooldown) then
 		refreshPulse(math.ceil(cooldown))
 	end
@@ -269,19 +382,17 @@ local function refresh()
 	else
 		progressButton.Text=string.format("%s · %d/%d",I18n.t("rocket",state.rocketTier or 1),built,total)
 	end
-	progressButton.Active=true
-	objectiveBar.Parent.Visible=true
-	progressButton.TextColor3=if waiting then Ui.amber else Ui.ink
+	progressButton.TextColor3=if waiting then colors.Yellow else colors.Text
 	objectiveBar.Size=UDim2.fromScale(math.clamp(built/total,0,1),1)
-	settingsTip.Text = I18n.t("settings")
-	upgradesTip.Text = I18n.t("research.title")
-	shopLabel.Text=I18n.t(if localJob then "route.short" else "program.shortcut")
+	utility.Text = I18n.t("settings")
+	upgrades.Text = I18n.t("research.title")
+	shopButton.Text=I18n.t(if localJob then "route.short" else "program.shortcut")
 	local found=0
 	for _,count in state.scrapCollection or {} do
 		if count>0 then found+=1 end
 	end
-	collectionTip.Text=I18n.t("scrap.button",found,#ScrapData.Order)
-	inviteTip.Text=I18n.t("hud.invite")
+	collectionButton.Text=I18n.t("scrap.button",found,#ScrapData.Order)
+	inviteButton.Text=I18n.t("hud.invite")
 	trackerTitle.Text=I18n.t("yard.contracts")
 	local activeRows=0
 	for _,job in Yard.Contracts do
@@ -289,7 +400,6 @@ local function refresh()
 		local jobState=state.yardContracts and state.yardContracts[job.id]
 		ui.row.Visible=jobState~=nil and not jobState.claimed
 		if ui.row.Visible then
-			ui.row.Position=UDim2.fromOffset(10,31+activeRows*30)
 			ui.caption.Text=I18n.t("hud.contract."..job.id)
 			ui.counter.Text=if jobState.count>=job.goal then I18n.t("hud.contractReady")
 				else string.format("%d/%d",jobState.count,job.goal)
@@ -298,12 +408,12 @@ local function refresh()
 		end
 	end
 	tracker.Visible=activeRows>0
-	tracker.Size=UDim2.fromOffset(tracker:GetAttribute("TrackerWidth") or 233,38+activeRows*30)
+	tracker.Size=UDim2.fromOffset(tracker.Size.X.Offset,36+activeRows*29)
 	cargo.Text = string.format("%s  %d/%d",I18n.t("cargo"),load,capacity)
 	cargoBar.Size = UDim2.fromScale(math.clamp(load/capacity,0,1),1)
 	radius.Text = I18n.t("radius").." "..(state.radius or 6)
 	refreshPulse(cool)
-	hint.Text = if UserInputService.TouchEnabled then "" else I18n.t("controls")
+	hint.Text = I18n.t("controls")
 	if message then
 		toast.Text = if type(messageArg)=="number" then I18n.t(message,messageArg) else I18n.t(message)
 	end
@@ -341,7 +451,14 @@ function Hud.canPulse()
 	return not Hud.state or (Hud.state.impulseCooldown or 0)<=0
 end
 
-Hud.impulseButton = pulse
+function Hud.onImpulse(activate)
+	pulse.Activated:Connect(activate)
+end
+
+UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(function()
+	layoutHud()
+	refreshPulse(math.ceil(Hud.state and Hud.state.impulseCooldown or 0))
+end)
 I18n.Changed:Connect(refresh)
 UiSession.Changed:Connect(refresh)
 refresh()

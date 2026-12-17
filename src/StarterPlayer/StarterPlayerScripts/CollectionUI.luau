@@ -1,7 +1,7 @@
 local Shared=game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local ScrapData=require(Shared:WaitForChild("ScrapData"))
 local ScrapModel=require(Shared:WaitForChild("ScrapModel"))
-local Ui=require(script.Parent:WaitForChild("Ui"))
+local Ui=require(script.Parent:WaitForChild("LegacyUi"))
 local UiSession=require(script.Parent:WaitForChild("UiSession"))
 local I18n=require(script.Parent:WaitForChild("I18n"))
 
