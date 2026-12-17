@@ -75,13 +75,14 @@ for _,node in TreeData.Nodes do
 	end
 end
 
-function TreeData.available(node,progress,orbitCleared,tier,frontier)
-	if node.afterOrbit and frontier then return frontier>=node.frontier end
-	if node.afterOrbit then
-		local gate=node.expeditionAt or 0
-		return orbitCleared==true and (gate==0 or (tier==2 and progress>=gate))
-	end
-	return orbitCleared==true or progress >= (node.unlockAt or 0)
+function TreeData.available(node,progress,frontier)
+	if node.afterOrbit then return (frontier or 1)>=node.frontier end
+	return progress>=(node.unlockAt or 0)
+end
+
+function TreeData.lockReason(node)
+	if node.afterOrbit then return "upgrade.world."..node.frontier end
+	return "upgrade.progress",math.floor((node.unlockAt or 0)*100+.5)
 end
 
 return TreeData

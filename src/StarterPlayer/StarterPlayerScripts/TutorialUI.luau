@@ -7,7 +7,6 @@ local Ui = require(script.Parent:WaitForChild("Ui"))
 local UITheme = require(script.Parent:WaitForChild("UITheme"))
 local I18n = require(script.Parent:WaitForChild("I18n"))
 local UiSession = require(script.Parent:WaitForChild("UiSession"))
-local TreeUI = require(script.Parent:WaitForChild("TreeUI"))
 local RocketProgress = require(ReplicatedStorage.Shared:WaitForChild("RocketProgress"))
 local request = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("YardRequest")
 local player = Players.LocalPlayer
@@ -90,7 +89,7 @@ end)
 local index
 local seenSession = false
 local lastState
-local completedResearch = false
+local researchOpened = false
 local blockBaseline
 local pendingConfirmation = false
 local retryAt = 0
@@ -119,7 +118,7 @@ local function refresh()
 	local visible = step ~= nil and UiSession.started and UiSession.modal == nil and (not lastState or lastState.biome=="earth")
 	local target = if visible then step.target else nil
 	if step and step.id == "research" and UiSession.modal == "upgrades" then
-		target = if completedResearch then "upgrades.buy" else "upgrades.node.force1"
+		researchOpened = true
 	elseif visible and step.id == "launch" then
 		target = if launchReady() then "RocketProgressShortcut" else "ProgramShortcut"
 	end
@@ -166,8 +165,9 @@ local function goNext()
 end
 
 function Tutorial.start()
+	if not lastState or lastState.biome~="earth" or not lastState.rebirthReady then return false end
 	seenSession = true
-	completedResearch = false
+	researchOpened = false
 	direction.Text = ""
 	index = 1
 	refresh()
@@ -176,7 +176,7 @@ end
 local function autoStart()
 	if not seenSession and UiSession.started and lastState and lastState.rebirthReady then
 		seenSession = true
-		if not lastState.tutorialSeen then Tutorial.start() end
+		if lastState.biome=="earth" and not lastState.tutorialSeen then Tutorial.start() end
 	end
 end
 
@@ -197,15 +197,9 @@ end
 nextButton.Activated:Connect(goNext)
 skip.Activated:Connect(finish)
 I18n.Changed:Connect(refresh)
-TreeUI.NodeSelected:Connect(function()
-	if index == 3 and UiSession.modal == "upgrades" then
-		completedResearch = true
-		refresh()
-	end
-end)
 UiSession.Changed:Connect(function()
 	autoStart()
-	if index==3 and completedResearch and UiSession.modal == nil then goNext() end
+	if index==3 and researchOpened and UiSession.modal~="upgrades" then goNext() end
 	refresh()
 end)
 

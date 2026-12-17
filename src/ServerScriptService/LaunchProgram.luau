@@ -56,6 +56,13 @@ function LaunchProgram.new(station,rocket,gantry)
 		end
 	end
 
+	local function powerPanels()
+		for _,panel in lights do
+			panel.Material=Enum.Material.Neon
+			panel.Color=Color3.fromRGB(86,231,173)
+		end
+	end
+
 	local function play(index, quickTest)
 		local duration=RocketProgress.Milestones[index].duration*(if quickTest then .38 else 1)
 		if index==1 then
@@ -89,17 +96,21 @@ function LaunchProgram.new(station,rocket,gantry)
 			end)
 			bridgeAngle(0,true)
 		else
-			for _,panel in lights do
-				panel.Material=Enum.Material.Neon
-				panel.Color=Color3.fromRGB(86,231,173)
-			end
+			powerPanels()
 			animate(duration,function(t)
 				power.Brightness=2.8*math.min(t*1.6,1)
 			end)
 		end
 	end
 
-	return {play=play,resetBridge=function() bridgeAngle(0,true) end}
+	local function restore(index)
+		if index>=2 then bridgeAngle(0,true) end
+		if index>=3 then
+			powerPanels()
+			power.Brightness=2.8
+		end
+	end
+	return {play=play,restore=restore,resetBridge=function() bridgeAngle(0,true) end}
 end
 
 return LaunchProgram

@@ -212,7 +212,10 @@ local function isDock(prompt)
 		and state.biome==region.Name
 end
 local function translateDock(prompt)
-	if isDock(prompt) or prompt.Name=="Mars Drones Prompt" or prompt.Name=="Drone Terminal Prompt" then
+	if prompt.Name=="Contract Desk Prompt" then
+		prompt.ActionText=I18n.t("yard.open")
+		prompt.ObjectText=I18n.t("yard.contracts")
+	elseif isDock(prompt) or prompt.Name=="Mars Drones Prompt" or prompt.Name=="Drone Terminal Prompt" then
 		prompt.ActionText=I18n.t("yard.open")
 		prompt.ObjectText=I18n.t("tutorial.drones")
 	end
@@ -231,10 +234,13 @@ prompts.PromptTriggered:Connect(function(prompt, player)
 		UiSession.show("yardDrones")
 		return
 	end
-	if not prompt:IsDescendantOf(area) then return end
-	if prompt.Name == "Contract Desk Prompt" then
+	if prompt.Name=="Contract Desk Prompt" and (prompt:GetAttribute("ContractWorld")==state.biome
+		or (state.biome=="earth" and prompt:IsDescendantOf(area))) then
 		UiSession.show("yardContracts")
-	elseif prompt.Name == "Drone Terminal Prompt" then
+		return
+	end
+	if not prompt:IsDescendantOf(area) then return end
+	if prompt.Name == "Drone Terminal Prompt" then
 		UiSession.show("yardDrones")
 	elseif prompt.Name == "Collection Terminal Prompt" then
 		Collection.open()

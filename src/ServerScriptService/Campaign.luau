@@ -36,7 +36,7 @@ local function makeJob(id,region,press,quick)
 	local ship=if id=="mars" then region:WaitForChild("Exterior launch complex"):WaitForChild("Mars expedition rocket")
 		else complex:WaitForChild("Orbiter")
 	local job={pad=control,prompt=control:WaitForChild("Ignition Prompt"),ship=ship,press=press,
-		paid=0,total=if quick then 1 else Route.worlds[id].price,round=1,revision=0,parts={},flying=false}
+		paid=0,launched=false,total=if quick then 1 else Route.worlds[id].price,round=1,revision=0,parts={},flying=false}
 	local phases={Engine=.001,Core=.18,Booster1=.34,Booster2=.46,Booster3=.55,Booster4=.61,Upper=.69,Payload=.82,Fairing=.94,Decor=1}
 	for _,section in ship:GetChildren() do
 		local threshold=phases[section.Name]
@@ -77,6 +77,31 @@ function Campaign:update(id)
 	end
 end
 
+function Campaign:projects()
+	local projects={}
+	for id,job in self.jobs do
+		projects[id]={blocks=job.paid, checks=job.round-1, launched=job.launched}
+	end
+	return projects
+end
+
+function Campaign:merge(projects)
+	for id,job in self.jobs do
+		local project=projects[id]
+		if not project then continue end
+		local paid=math.min(job.total,math.max(job.paid,project.blocks))
+		local round=math.max(job.round,math.min(4,project.checks+1))
+		job.launched=job.launched or project.launched
+		if paid==job.paid and round==job.round then continue end
+		job.paid,job.round=paid,round
+		job.revision+=1
+		job.puzzle,job.answer=nil,nil
+		if paid==job.total and round<=3 then job.puzzle,job.answer=problem(id,round,self.random) end
+		draw(job)
+		self:update(id)
+	end
+end
+
 function Campaign:deposit(id,blocks)
 	local job=self.jobs[id]
 	if not job or job.paid>=job.total or blocks<=0 then return end
@@ -84,7 +109,7 @@ function Campaign:deposit(id,blocks)
 	job.paid=math.min(job.total,job.paid+added)
 	draw(job)
 	if job.paid==job.total then
-		job.puzzle,job.answer=problem(id,1,self.random)
+		job.puzzle,job.answer=problem(id,job.round,self.random)
 		job.revision+=1
 	end
 	self:update(id)
@@ -92,12 +117,15 @@ end
 
 function Campaign:launch(player,id,job)
 	local api=self.api
+	local rank=Route.rank[id]+1
+	local target=Route.order[rank]
+	if not target and Profile.frontier(api.states[player].profile)>=rank then return end
 	local crew={}
 	local at=workspace:GetServerTimeNow()+.35
 	for member,state in api.states do
 		local root=api.root(member)
-		if state.biome~=id or not root or state.travelling or not state.profile.ready then continue end
-		if not Route.allowed(self:frontier(state),id) then continue end
+		if not state.initialized or state.biome~=id or not root or state.travelling or not state.profile.ready then continue end
+		if not Route.allowed(self:frontier(state),id) or (not target and Profile.frontier(state.profile)>=rank) then continue end
 		if member==player or (root.Position-job.pad.Position).Magnitude<=24 then
 			table.insert(crew,{player=member,state=state,root=root})
 		end
@@ -114,19 +142,17 @@ function Campaign:launch(player,id,job)
 	end
 	self:update(id)
 	task.delay(FlightData.BoardingTime+FlightData.CabinHoldTime+6.6,function()
-		local rank=Route.rank[id]+1
-		local target=Route.order[rank]
+		job.launched=true
 		for _,seat in crew do
 			local member,state=seat.player,seat.state
 			if api.states[member]~=state then continue end
 			if seat.root.Parent then seat.root.Anchored=false end
 			state.travelling=false
-			Profile.unlock(state.profile,rank)
-			if target then Profile.chooseDestination(state.profile,target) end
-			task.spawn(Profile.save,state.profile)
 			if target then
-				if not api.travel(member,target) then api.remote:FireClient(member,"close") end
+				if not api.travel(member,target,id) then api.remote:FireClient(member,"close") end
 			else
+				Profile.unlock(state.profile,rank)
+				task.spawn(Profile.save,state.profile)
 				api.remote:FireClient(member,"signal",id,workspace:GetServerTimeNow())
 			end
 			api.send(member)
@@ -154,7 +180,7 @@ function Campaign.new(api)
 	end
 	api.remote.OnServerEvent:Connect(function(player,id,rev,choice)
 		local state=api.states[player]
-		if not state or state.travelling or id~=state.biome or not state.profile.ready then return end
+		if not state or not state.initialized or state.travelling or id~=state.biome or not state.profile.ready then return end
 		local job=self.jobs[id]
 		if not job or job.flying or job.revision~=rev or job.paid<job.total then return end
 		if not Route.allowed(self:frontier(state),id) or not api.near(player,job.pad,job.prompt) then return end

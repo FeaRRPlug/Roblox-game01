@@ -95,13 +95,17 @@ function RocketStation.new(model,quickTest)
 			while #queue>0 do
 				local event=table.remove(queue,1)
 				local index=event.index
-				beforeEvent(index)
-				state.programEvent=index
-				onStart(event)
-				program.play(index,quickTest)
-				state.programCompleted=index
-				state.programEvent=0
-				onChange()
+				if index>state.programCompleted then
+					state.programEvent=index
+					beforeEvent(index)
+					if index>state.programCompleted then
+						state.programCompleted=index
+						onStart(event)
+						program.play(index,quickTest)
+					end
+					state.programEvent=0
+					onChange()
+				end
 			end
 			draining=false
 			render()
@@ -109,20 +113,43 @@ function RocketStation.new(model,quickTest)
 		end)
 	end
 
-	local function startExpedition()
-		if state.phase~="launched" or state.tier~=1 then return false end
-		local nextState=newProgress(2)
+	local function selectProject(tier)
+		if draining or state.phase=="boarding" or state.phase=="countdown" or state.phase=="flying" then return false end
+		if tier==state.tier and state.phase~="launched" then return false end
+		local nextState=newProgress(tier)
 		for key,value in nextState do state[key]=value end
 		state.programCompleted=0
 		state.programEvent=0
 		state.phaseAt=nil
 		program.resetBridge()
+		rocket:Destroy()
 		rocket=template:Clone()
 		prepare()
 		rocket.Parent=model
 		program=LaunchProgram.new(model,rocket,gantry)
 		render()
 		return true
+	end
+
+	local function merge(project)
+		if not project then return {} end
+		if project.checks>state.programCompleted then
+			state.programCompleted=project.checks
+			program.restore(project.checks)
+		end
+		local milestones={}
+		while state.blocks<project.blocks and state.phase=="building" do
+			local added, section=addBlocks(project.blocks-state.blocks)
+			if added<=0 then break end
+			if quickTest and state.tier==1 then
+				for index=state.programCompleted+1,#RocketProgress.Milestones do table.insert(milestones,index) end
+			else
+				local index=RocketProgress.MilestoneAtSection[section]
+				if index and index>state.programCompleted then table.insert(milestones,index) end
+			end
+		end
+		render()
+		return milestones
 	end
 
 	local function canLaunch()
@@ -223,7 +250,8 @@ function RocketStation.new(model,quickTest)
 		addBlocks = addBlocks,
 		runEvents=runEvents,
 		canLaunch=canLaunch,
-		startExpedition=startExpedition,
+		selectProject=selectProject,
+		merge=merge,
 		launch = launch,
 		launchPoint = launchPoint,
 		launchPrompt = launchPrompt,

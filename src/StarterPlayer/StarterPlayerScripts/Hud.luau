@@ -94,7 +94,7 @@ progressButton.Activated:Connect(function()
 	else RocketUI.toggle() end
 end)
 RocketUI.onLaunch(function(phase)
-	if phase == "ready" then remotes.LaunchRequest:FireServer() end
+	if phase=="ready" or phase=="launched" then remotes.LaunchRequest:FireServer() end
 end)
 local function bar(parent, name, y, padding, height)
 	local track, fill = UITheme.CreateProgressBar(parent, name, UDim2.new(1, -padding * 2, 0, height))
@@ -303,6 +303,13 @@ layoutHud()
 
 local settings = Ui.modal(panels,"settings",400,425)
 local settingsTitle = Ui.label(settings,21,13,300,30,"",{heading=true,size=22})
+local saveButton = Ui.button(settings,211,12,133,34,"")
+saveButton.Activated:Connect(function()
+	local current=Hud.state
+	if current and current.rebirthReady and current.saveStatus~="session" and current.saveStatus~="pending" then
+		remotes.StateRequest:FireServer("save")
+	end
+end)
 local language = Ui.label(settings,21,57,351,22,"",{color=Ui.muted})
 Ui.languagePicker(settings,21,85,358,I18n.save)
 Ui.frame(settings,21,136,358,1,Ui.line)
@@ -352,6 +359,11 @@ end)
 local function refreshModal()
 	if UiSession.modal=="settings" then
 		settingsTitle.Text = I18n.t("settings")
+		local current=Hud.state
+		local status=current and current.saveStatus or "loading"
+		saveButton.Text=I18n.t(if status=="saved" then "save.action" else "save."..status)
+		if status=="saved" then settingsTitle.Text..=" · "..I18n.t("save.saved") end
+		tutorialButton.Visible=current~=nil and current.biome=="earth" and current.rebirthReady
 		tutorialButton.Text = I18n.t("tutorial.replay")
 		language.Text = I18n.t("language")
 		for key, control in toggles do

@@ -1,6 +1,5 @@
 local ReplicatedStorage=game:GetService("ReplicatedStorage")
 local UserInputService=game:GetService("UserInputService")
-local Route=require(ReplicatedStorage.Shared:WaitForChild("CampaignData"))
 local TreeData=require(ReplicatedStorage.Shared:WaitForChild("TreeData"))
 local remotes=ReplicatedStorage:WaitForChild("Remotes")
 local Ui=require(script.Parent:WaitForChild("Ui"))
@@ -168,13 +167,12 @@ local function refresh()
 	center.Text=I18n.t("research.center")
 	local coins=if data then math.floor(data.coins) else 0
 	local owned=if data then data.purchased else {root=true}
-	local fraction=if data then (data.rocketBlocks or 0)/math.max(1,data.rocketTotal or 1) else 0
-	local orbit=data and data.orbitCleared==true
+	local fraction=if data then data.earthResearchProgress or 0 else 0
 	balance.Text=I18n.t("money").."  "..coins
 	for _,view in views do
 		local node=view.node
 		local bought=owned[node.id]==true
-		local open=node.parent and owned[node.parent]==true and TreeData.available(node,fraction,orbit,data and data.rocketTier,data and data.campaign and data.campaign.frontier)
+		local open=node.parent and owned[node.parent]==true and TreeData.available(node,fraction,data and data.campaign and data.campaign.frontier)
 		local focused=selected==node
 		local edge=if focused then Ui.ink elseif bought then ownedColor elseif open then accessible else locked
 		local fill=if bought or open then colors.Metal else colors.Inset
@@ -192,14 +190,11 @@ local function refresh()
 		local stat,value=next(node.effect)
 		if stat=="luck" then value*=100 elseif stat=="impulse" then value*=.15 end
 		detail.Text=I18n.t(if node.id=="drone2" then "effect.drone.fast" else "effect."..stat,if stat=="income" then value*100 else value)
-		local available=TreeData.available(node,fraction,orbit,data and data.rocketTier,data and data.campaign and data.campaign.frontier)
+		local available=TreeData.available(node,fraction,data and data.campaign and data.campaign.frontier)
 		canBuy=available and owned[node.parent] and not owned[node.id] and coins>=node.cost
+		local lockKey,lockArg=TreeData.lockReason(node)
 		action.Text=if owned[node.id] then I18n.t("upgrade.owned")
-			elseif not available and node.frontier then
-				I18n.t("route.gate",I18n.t("flight."..Route.order[node.frontier-1]))
-			elseif not available and node.afterOrbit then
-				I18n.t(if orbit then "upgrade.expedition" else "upgrade.orbit",math.floor((node.expeditionAt or 0)*100+.5))
-			elseif not available then I18n.t("upgrade.progress",math.floor((node.unlockAt or 0)*100+.5))
+			elseif not available then (if lockArg then I18n.t(lockKey,lockArg) else I18n.t(lockKey))
 			elseif not owned[node.parent] then I18n.t("upgrade.locked")
 			elseif coins<node.cost then I18n.t("upgrade.poor",node.cost)
 			else I18n.t("upgrade.buy",node.cost)

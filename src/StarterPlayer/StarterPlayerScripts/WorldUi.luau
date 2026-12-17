@@ -75,8 +75,7 @@ function WorldUi.start()
 
 	local function updatePrompt(info)
 		info.name.Text = I18n.t(info.nameKey)
-		local actionKey = if not info.launch then "prompt.deposit"
-			elseif info.launch:GetAttribute("RocketPhase")=="launched" then "route.open" else "prompt.launch"
+		local actionKey = if info.launch then "prompt.launch" else "prompt.deposit"
 		info.action.Text = I18n.t(actionKey)
 		local show = UiSession.started and UiSession.modal == nil
 		if not show then cancelInput(info) end
@@ -89,7 +88,6 @@ function WorldUi.start()
 		current.started:Disconnect()
 		current.ended:Disconnect()
 		current.holdEnded:Disconnect()
-		if current.phaseChanged then current.phaseChanged:Disconnect() end
 		current.gui:Destroy()
 		shown[prompt] = nil
 	end
@@ -120,12 +118,9 @@ function WorldUi.start()
 		local fill = Ui.bar(button,54,54,195,4)
 		local info = {
 			gui=billboard, prompt=prompt, name=name, action=action,
-			launch=if isLaunch then prompt:FindFirstAncestor("LaunchStation") else nil,
+			launch=isLaunch,
 			nameKey=if isLaunch then "prompt.pad" else "prompt.press",
 		}
-		if info.launch then
-			info.phaseChanged = info.launch:GetAttributeChangedSignal("RocketPhase"):Connect(function() updatePrompt(info) end)
-		end
 		button.InputBegan:Connect(function(input)
 			if not info.input and billboard.Enabled and (input.UserInputType == Enum.UserInputType.Touch
 				or input.UserInputType == Enum.UserInputType.MouseButton1) then

@@ -109,7 +109,8 @@ local function refresh()
 	bar.Size=UDim2.fromScale(if full>0 then paid/full else (if index<=completed then 1 else 0),1)
 	program.Text=I18n.t("program.rocketCounter",completed,#RocketProgress.Sections,state.programCompleted or 0,#RocketProgress.Milestones)
 	local phase=state.rocketPhase
-	launch.Visible=(phase=="ready" and state.programCompleted==#RocketProgress.Milestones)
+	launch.Visible=((phase=="ready" or phase=="launched") and state.programActive==0
+		and state.programCompleted==#RocketProgress.Milestones)
 	launch.Text=I18n.t("rocket.start")
 	titleStatus.Visible=not launch.Visible
 	titleStatus.Text=I18n.t(if (state.programTrial or 0)>0 then "trial.programHint" elseif phase=="ready" then "program.powerRunning" elseif state.quickRocketTest then "rocket.test" else "rocket.select")

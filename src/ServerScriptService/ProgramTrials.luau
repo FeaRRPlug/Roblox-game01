@@ -10,6 +10,8 @@ function ProgramTrials.new(console,remote,isEligible)
 	local lamp=console:WaitForChild("Console Active Light")
 	local active
 	local viewers={}
+	local memoryPlayer
+	local openAt={}
 	local inputAt=-math.huge
 	local random=Random.new()
 
@@ -20,10 +22,11 @@ function ProgramTrials.new(console,remote,isEligible)
 	local function publish()
 		local data=Rules.snapshot(active,workspace:GetServerTimeNow())
 		for player in viewers do
-			if availableTo(player) then
+			if availableTo(player) and (active.index~=3 or memoryPlayer==player) then
 				remote:FireClient(player,"update",data)
 			else
 				viewers[player]=nil
+				if memoryPlayer==player then memoryPlayer=nil end
 				if player.Parent then remote:FireClient(player,"close",active.index) end
 			end
 		end
@@ -32,8 +35,15 @@ function ProgramTrials.new(console,remote,isEligible)
 	local function open(player)
 		if not active or active.won or not availableTo(player) then return end
 		local now=workspace:GetServerTimeNow()
-		if active.index==3 and not active.showUntil then
-			Rules.reveal(active,now)
+		if now-(openAt[player] or -math.huge)<.3 then return end
+		openAt[player]=now
+		if active.index==3 then
+			if memoryPlayer~=player and memoryPlayer and viewers[memoryPlayer] and availableTo(memoryPlayer) then return end
+			if memoryPlayer~=player then
+				active=Rules.new(3,random)
+				memoryPlayer=player
+			end
+			if not active.showUntil then Rules.reveal(active,now) end
 		end
 		viewers[player]=true
 		remote:FireClient(player,"open",Rules.snapshot(active,now))
@@ -43,8 +53,12 @@ function ProgramTrials.new(console,remote,isEligible)
 	remote.OnServerEvent:Connect(function(player,action,index,value)
 		if action=="open" then open(player); return end
 		if not active or active.index~=index or not viewers[player] or active.won then return end
-		if action=="close" then viewers[player]=nil; return end
-		if not availableTo(player) then return end
+		if action=="close" then
+			viewers[player]=nil
+			if memoryPlayer==player then memoryPlayer=nil end
+			return
+		end
+		if (index==3 and memoryPlayer~=player) or not availableTo(player) then return end
 		local now=workspace:GetServerTimeNow()
 		local cooldown=if index==1 then .34 else .15
 		if now-inputAt<cooldown then return end
@@ -54,14 +68,20 @@ function ProgramTrials.new(console,remote,isEligible)
 		end
 	end)
 
-	local function run(index,onAvailable)
+	game:GetService("Players").PlayerRemoving:Connect(function(player)
+		viewers[player]=nil
+		openAt[player]=nil
+		if memoryPlayer==player then memoryPlayer=nil end
+	end)
+
+	local function run(index,onAvailable,alreadyCompleted)
 		active=Rules.new(index,random)
 		inputAt=-math.huge
 		prompt.Enabled=true
 		lamp.Color=Color3.fromRGB(102,246,170)
 		onAvailable(index)
 		local elapsed=0
-		while not active.won do
+		while not active.won and not alreadyCompleted() do
 			elapsed+=RunService.Heartbeat:Wait()
 			if elapsed>=.10 and not active.won then
 				if next(viewers) then Rules.advance(active,math.min(elapsed,.18)) end
@@ -75,6 +95,7 @@ function ProgramTrials.new(console,remote,isEligible)
 			if player.Parent then remote:FireClient(player,"close",index) end
 		end
 		table.clear(viewers)
+		memoryPlayer=nil
 		active=nil
 	end
 

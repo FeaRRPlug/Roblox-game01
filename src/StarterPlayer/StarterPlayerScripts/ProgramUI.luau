@@ -41,22 +41,16 @@ local spare=Ui.button(box,230,394,212,46,"",{heading=true,size=15})
 spare.Activated:Connect(function()
 	if spare.Visible then expeditionRequest:FireServer() end
 end)
-local resume=Ui.button(box,18,394,424,46,"",{heading=true,size=16})
-local travel=game:GetService("ReplicatedStorage"):WaitForChild("Remotes"):WaitForChild("MarsTravel")
-resume.Activated:Connect(function()
-	if resume.Visible then UiSession.show(nil);travel:FireServer("resume") end
-end)
 local reminder=Ui.label(box,19,397,419,41,"",{size=15,color=Ui.muted})
 reminder.TextWrapped=true
 local state
 local function refresh()
 	title.Text=I18n.t("program.title")
-	local ready=state and state.biome=="earth" and state.orbitCleared
-	spare.Visible=ready==true and not state.quickRocketTest and state.rocketTier==1 and state.rocketPhase=="launched"
-	spare.Text=I18n.t("route.bonus",RocketProgress.ProjectPrices[2])
-	resume.Visible=ready==true and not state.quickRocketTest and state.rocketPhase=="building"
-	resume.Text=I18n.t("route.resume")
-	reminder.Visible=not spare.Visible and not resume.Visible
+	local earth=state and state.biome=="earth"
+	local bonus=earth and state.rocketTier==2
+	spare.Visible=earth==true and not state.quickRocketTest and (bonus or state.mainRocketReady)
+	spare.Text=if bonus then I18n.t("route.mainRocket") else I18n.t("route.bonus",RocketProgress.ProjectPrices[2])
+	reminder.Visible=not spare.Visible
 	reminder.Text=I18n.t(if state and state.rocketTier==2 then "rocket.expeditionActive" else "rocket.coopRule")
 	trialAvailable=state~=nil and (state.programTrial or 0)>0
 	blueprint.Text=I18n.t(if trialAvailable then "trial.go" else "rocket.progress")

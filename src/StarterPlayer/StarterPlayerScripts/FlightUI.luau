@@ -63,7 +63,6 @@ local shipTemplate,orientation,templateTier
 local effect
 local cameraSave
 local phaseStarted=0
-local viewedTier
 local pending
 
 local function station()
@@ -197,15 +196,15 @@ local function changeMode(nextMode)
 end
 
 function Flight.openOrbit()
-	if not UiSession.started or not state or not state.orbitCleared or state.biome~="earth" then return end
-	viewedTier=state.rocketTier
+	if not UiSession.started or not state or state.biome~="earth" then return end
+	if not (state.orbitCleared or (state.onFlightCrew and state.rocketPhase=="launched")) then return end
 	changeMode("orbit")
 end
 
 local function evaluate()
 	if not state or not UiSession.started or UiSession.modal=="marsFlight" or state.biome~="earth" then return end
 	local phase=state.rocketPhase
-	if phase=="launched" and state.onFlightCrew and viewedTier~=state.rocketTier then
+	if phase=="launched" and state.onFlightCrew and mode~="orbit" then
 		Flight.openOrbit()
 	elseif state.onFlightCrew and (phase=="boarding" or phase=="countdown" or phase=="flying") then
 		changeMode(phase)

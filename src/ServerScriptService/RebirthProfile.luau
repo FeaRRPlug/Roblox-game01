@@ -7,7 +7,42 @@ local ScrapData = require(Shared:WaitForChild("ScrapData"))
 
 local FlightData=require(Shared:WaitForChild("FlightData"))
 local Yard = require(Shared:WaitForChild("YardActivities"))
+local Route = require(Shared:WaitForChild("CampaignData"))
 local Profile = {}
+local leaseDuration = 120
+Profile.ProjectIds=table.clone(Route.order)
+table.insert(Profile.ProjectIds,"earthBonus")
+
+function Profile.mergeProjects(target, source)
+	if type(source) ~= "table" then return target end
+	for _, id in Profile.ProjectIds do
+		local incoming = source[id]
+		if type(incoming) ~= "table" then continue end
+		local old = target[id] or {blocks=0, checks=0, launched=false}
+		local limit = if id=="earth" then RocketProgress.ProjectPrices[1]
+			elseif id=="earthBonus" then RocketProgress.ProjectPrices[2] else Route.worlds[id].price
+		local blocks=tonumber(incoming.blocks) or 0
+		local checks=tonumber(incoming.checks) or 0
+		blocks=if blocks==blocks then math.clamp(math.floor(blocks),0,limit) else 0
+		checks=if checks==checks then math.clamp(math.floor(checks),0,3) else 0
+		if id=="earth" or id=="earthBonus" then
+			local cost=0
+			for section,price in RocketProgress.quote(if id=="earth" then 1 else 2) do
+				cost+=price
+				local milestone=RocketProgress.MilestoneAtSection[section]
+				if milestone and blocks<cost then
+					checks=math.min(checks,milestone-1)
+					break
+				end
+			end
+		elseif blocks<limit then
+			checks=0
+		end
+		target[id] = {blocks=math.max(old.blocks,blocks), checks=math.max(old.checks,checks),
+			launched=old.launched or (incoming.launched==true and blocks==limit and checks==3)}
+	end
+	return target
+end
 Profile.ArchiveReward=650
 local sandbox=script.Parent:FindFirstChild("QuickRocketTest")
 local store = if RunService:IsStudio() or (sandbox and sandbox.Value) then nil else DataStoreService:GetDataStore("MagnetRebirthV1")
@@ -27,6 +62,22 @@ local function record(value)
 	for id in RocketProgress.MilestoneById do
 		if type(saved.milestones)=="table" and saved.milestones[id]==true then milestones[id]=true end
 	end
+	local projects=Profile.mergeProjects({},saved.projects)
+	if not saved.projects then
+		for tier,id in {"earth","earthBonus"} do
+			local blocks=0
+			for section,cost in RocketProgress.quote(tier) do
+				blocks+=cost
+				local index=RocketProgress.MilestoneAtSection[section]
+				if index and milestones[RocketProgress.rewardKey(index,tier)] then
+					projects[id]={blocks=blocks,checks=index,launched=false}
+				end
+			end
+			if tier==1 and (saved.orbitCleared==true or (tonumber(saved.frontier) or 1)>=2) then
+				projects[id]={blocks=blocks,checks=#RocketProgress.Milestones,launched=true}
+			end
+		end
+	end
 	return {
 		milestones=milestones,
 		frontier=math.clamp(math.floor(tonumber(saved.frontier) or 1),1,7),
@@ -40,24 +91,41 @@ local function record(value)
 		tutorialSeen=saved.tutorialSeen==true,
 		orbitCleared=saved.orbitCleared==true,
 		destination=if FlightData.isDestination(saved.destination) then saved.destination else nil,
+		world=if FlightData.isDestination(saved.world) then saved.world else nil,
+		gameplay=if type(saved.gameplay)=="table" then saved.gameplay else nil,
+		projects=projects,
+		lease=if type(saved.lease)=="table" then saved.lease else nil,
 	}
 end
 
 function Profile.new(player)
-	local profile = {key=tostring(player.UserId),saved=record(),pendingScrap={},pendingMilestones={},pendingRefinery=0,knownOnLoad={},ready=not store}
+	local profile = {key=tostring(player.UserId),saved=record(),pendingScrap={},pendingMilestones={},
+		pendingRefinery=0,knownOnLoad={},ready=not store, token=HttpService:GenerateGUID(false),
+		status=if store then "loading" else "session"}
 	if store then
 		task.spawn(function()
-			for attempt=1,4 do
-				local ok,value=pcall(store.GetAsync,store,profile.key)
-				if ok then
+			local attempt=0
+			while not profile.closing do
+				profile.loading=true
+				local ok,value=pcall(store.UpdateAsync,store,profile.key,function(raw)
+					local saved=record(raw)
+					local lease=saved.lease
+					if lease and lease.token~=profile.token and (tonumber(lease.expires) or 0)>os.time() then return nil end
+					saved.lease={token=profile.token,expires=os.time()+leaseDuration}
+					return saved
+				end)
+				profile.loading=false
+				if ok and value then
 					profile.saved=record(value)
 					profile.knownOnLoad=table.clone(profile.saved.collection)
+					profile.status="saved"
 					profile.ready=true
 					return
 				end
-				task.wait(attempt*2)
+				attempt+=1
+				profile.status="unavailable"
+				task.wait(math.min(2*attempt,10))
 			end
-			warn("Rebirth profile could not load",profile.key)
 		end)
 	end
 	return profile
@@ -96,7 +164,7 @@ end
 
 local function addFinds(target, source)
 	for id,count in source do
-		target[id] = (target[id] or 0)+count
+		target[id] = if ScrapData.Types[id].unique then 1 else (target[id] or 0)+count
 	end
 end
 
@@ -131,13 +199,14 @@ function Profile.unlock(profile,rank)
 	if rank>Profile.frontier(profile) then profile.pendingFrontier=math.min(rank,7) end
 end
 
-local function flush(profile, item, claim, archive)
+local function flush(profile, item, claim, archive, release)
 	if not profile.ready or profile.writing then return false end
-	if not profile.transaction and not next(profile.pendingScrap) and not profile.pendingFrontier and not profile.pendingOrbit and not profile.pendingDestination and not profile.pendingContracts
-		and not profile.pendingDrone and not profile.pendingTutorial and not next(profile.pendingMilestones) and profile.pendingRefinery==0 and not item and not claim and not archive then return true end
 	local transaction = profile.transaction
 	if not transaction then
+		local gameplay, projects
+		if profile.capture then gameplay,projects=profile.capture() end
 		transaction={id=HttpService:GenerateGUID(false),scrap=profile.pendingScrap,item=item,
+			gameplay=gameplay,projects=projects,world=profile.pendingWorld,
 			milestones=profile.pendingMilestones,refinery=profile.pendingRefinery,archive=archive,
 			frontier=profile.pendingFrontier,orbit=profile.pendingOrbit,destination=profile.pendingDestination,
 			yardContracts=profile.pendingContracts,yardDrone=profile.pendingDrone,tutorial=profile.pendingTutorial,claim=claim}
@@ -151,11 +220,20 @@ local function flush(profile, item, claim, archive)
 		profile.pendingContracts=nil
 		profile.pendingDrone=nil
 		profile.pendingTutorial=nil
+		profile.pendingWorld=nil
 	end
 	profile.writing=true
+	if store then profile.status="pending" end
 	local function apply(value)
 		local saved=record(value)
+		if store then
+			if not saved.lease or saved.lease.token~=profile.token then return nil end
+			saved.lease=if release then nil else {token=profile.token,expires=os.time()+leaseDuration}
+		end
 		if table.find(saved.applied,transaction.id) then return saved end
+		if transaction.gameplay then saved.gameplay=transaction.gameplay end
+		Profile.mergeProjects(saved.projects,transaction.projects)
+		if transaction.world then saved.world=transaction.world end
 		saved.coins += transaction.refinery + milestoneCredit(saved,transaction.milestones)
 		for id in transaction.milestones do saved.milestones[id]=true end
 		addFinds(saved.collection,transaction.scrap)
@@ -201,12 +279,16 @@ local function flush(profile, item, claim, archive)
 	else
 		ok,result=true,apply(profile.saved)
 	end
-	if ok then
+	if ok and result then
 		profile.saved=record(result)
 		profile.transaction=nil
 	end
+	if store then
+		profile.status=if ok and result then "saved" else "unavailable"
+		if ok and not result then profile.ready=false end
+	end
 	profile.writing=false
-	return ok
+	return ok and result~=nil
 end
 
 function Profile.buy(profile,item)
@@ -235,7 +317,30 @@ function Profile.claimArchive(profile)
 end
 
 function Profile.save(profile)
+	if profile.closing then return false end
+	if profile.transaction and not flush(profile) then return false end
 	return flush(profile)
+end
+
+function Profile.close(profile, deadline)
+	profile.closing=true
+	while os.clock()<deadline do
+		if not profile.loading and not profile.writing then
+			if not profile.ready then return end
+			if profile.transaction then
+				flush(profile)
+			elseif flush(profile,nil,nil,nil,true) then
+				return
+			end
+		end
+		task.wait(1)
+	end
+end
+
+function Profile.arrive(profile,id)
+	Profile.unlock(profile,Route.rank[id])
+	Profile.chooseDestination(profile,id)
+	profile.pendingWorld=id
 end
 
 function Profile.yardContracts(profile, day)
