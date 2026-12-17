@@ -49,6 +49,8 @@ local closingProfiles={}
 
 local world = workspace:WaitForChild("ScrapWorld")
 local mars=workspace:WaitForChild("Mars Outpost")
+local SurfaceLayout=require(script.Parent:WaitForChild("SurfaceLayout"))
+local earthSpawn=world:WaitForChild("PlayerRoute"):WaitForChild("Start")
 local function configurePrompt(instance)
 	if instance:IsA("ProximityPrompt") then
 		instance.HoldDuration=0
@@ -58,6 +60,10 @@ end
 workspace.DescendantAdded:Connect(configurePrompt)
 for _, instance in workspace:GetDescendants() do configurePrompt(instance) end
 local marsSpawn=mars:WaitForChild("Habitat Spawn")
+SurfaceLayout.fitRoads(world,"earth")
+SurfaceLayout.fitRoads(mars,"mars")
+local earthFallY=SurfaceLayout.protect(world,"earth",earthSpawn)
+local marsFallY=SurfaceLayout.protect(mars,"mars",marsSpawn)
 local marsPreview=RunService:IsStudio() and script.Parent:WaitForChild("MarsPreviewStart").Value
 local Animation=require(script.Parent:WaitForChild("OutpostMotion"))
 local outer=require(script.Parent:WaitForChild("OtherDestinations")).new(workspace:FindFirstChild("Other Destinations"))
@@ -559,6 +565,19 @@ local function setSurfaceGravity(root,biome)
 	buoyancy.Force=Vector3.new(0,(workspace.Gravity or 196.2)*(root.AssemblyMass or 0)*.43,0)
 end
 
+local function surfaceSpawn(biome)
+	local site=outer.sites[biome]
+	if site then return site.spawn,site.fallY end
+	if biome=="mars" then return marsSpawn,marsFallY end
+	return earthSpawn,earthFallY
+end
+
+local function moveToBase(root,start)
+	root.CFrame=start.CFrame+Vector3.new(0,start.Size.Y/2+3.1,0)
+	root.AssemblyLinearVelocity=Vector3.zero
+	root.AssemblyAngularVelocity=Vector3.zero
+end
+
 local function setupCharacter(character,player)
 	local root = character:WaitForChild("HumanoidRootPart")
 	local humanoid = character:WaitForChild("Humanoid")
@@ -568,9 +587,7 @@ local function setupCharacter(character,player)
 	humanoid.JumpPower = 50
 	local state=states[player]
 	setSurfaceGravity(root,if state then state.biome else "earth")
-	local site=state and outer.sites[state.biome]
-	local start=if site then site.spawn elseif state and state.biome=="mars" then marsSpawn else world:WaitForChild("PlayerRoute"):WaitForChild("Start")
-	root.CFrame=start.CFrame+Vector3.new(0,start.Size.Y/2+3.1,0)
+	moveToBase(root,surfaceSpawn(if state then state.biome else "earth"))
 	print("[Magnet] персонаж готов: " .. character.Name)
 end
 
@@ -834,9 +851,15 @@ RunService.Heartbeat:Connect(function(dt)
 	for player, state in states do
 		if player.Parent ~= Players then continue end
 		playerCount += 1
-		if not state.initialized or not state.profile.ready or state.travelling then continue end
+		if state.travelling then continue end
 		local root = livingRoot(player)
 		if not root then continue end
+		local base, fallY = surfaceSpawn(state.biome)
+		if not root.Anchored and root.Position.Y < fallY then
+			moveToBase(root,base)
+			continue
+		end
+		if not state.initialized or not state.profile.ready then continue end
 		count += 1
 		local candidate = collectors[count]
 		if not candidate then

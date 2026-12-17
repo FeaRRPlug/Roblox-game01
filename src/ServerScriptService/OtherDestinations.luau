@@ -1,4 +1,5 @@
 local RunService = game:GetService("RunService")
+local SurfaceLayout = require(script.Parent:WaitForChild("SurfaceLayout"))
 
 local Outposts = {}
 Outposts.__index = Outposts
@@ -13,10 +14,13 @@ function Outposts.new(folder)
 		local stock = Instance.new("Folder")
 		stock.Name = "Loose Expedition Salvage"
 		stock.Parent = region
+		local spawn = region:WaitForChild("Habitat Spawn")
+		SurfaceLayout.fitRoads(region, id)
 		self.sites[id] = {
 			root=region,
 			spawns=region:WaitForChild("Scrap Spawns"):GetChildren(),
-			spawn=region:WaitForChild("Habitat Spawn"),
+			spawn=spawn,
+			fallY=SurfaceLayout.protect(region, id, spawn),
 			exit=region:WaitForChild("Exterior Exit"),
 			stock=stock,
 		}
