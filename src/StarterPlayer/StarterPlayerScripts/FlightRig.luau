@@ -9,7 +9,7 @@ local Rig = {}
 local stageOffset = Vector3.new(2340, 810, -2270)
 local down = Vector3.new(0, -15, 0)
 
-function Rig.hideLocalCharacter()
+local function hideLocalCharacter()
 	local player = Players.LocalPlayer
 	local saved = {}
 	local added
@@ -31,6 +31,23 @@ function Rig.hideLocalCharacter()
 		if added then added:Disconnect() end
 		for part,alpha in saved do
 			if part.Parent then part.Transparency = alpha end
+		end
+	end
+end
+
+local hideCount=0
+local revealLocalCharacter
+function Rig.hideLocalCharacter()
+	if hideCount==0 then revealLocalCharacter=hideLocalCharacter() end
+	hideCount+=1
+	local released=false
+	return function()
+		if released then return end
+		released=true
+		hideCount-=1
+		if hideCount==0 then
+			revealLocalCharacter()
+			revealLocalCharacter=nil
 		end
 	end
 end

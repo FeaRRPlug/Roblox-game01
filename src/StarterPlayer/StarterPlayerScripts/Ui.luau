@@ -225,11 +225,13 @@ function Ui.fade(group)
 end
 
 function Ui.modal(parent, name, w,h,adaptive)
-	local cover = Instance.new("CanvasGroup")
+	local cover = Instance.new("Frame")
 	cover.Name = name
 	cover.Size = UDim2.fromScale(1,1)
-	cover.BackgroundColor3 = Ui.dark
 	cover.BackgroundTransparency = 1
+	cover.BorderSizePixel = 0
+	cover.Active = true
+	cover.Visible = false
 	cover.Parent = parent
 
 	local box = Ui.frame(cover,0,0,w,h,Ui.paper)
@@ -259,9 +261,8 @@ function Ui.modal(parent, name, w,h,adaptive)
 	close.Activated:Connect(function()
 		UiSession.show(nil)
 	end)
-	local setVisible = Ui.fade(cover)
 	local function visibility()
-		setVisible(UiSession.started and UiSession.modal == name)
+		cover.Visible = UiSession.started and UiSession.modal == name
 	end
 	UiSession.Changed:Connect(visibility)
 	visibility()

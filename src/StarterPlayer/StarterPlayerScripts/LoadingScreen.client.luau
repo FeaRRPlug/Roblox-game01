@@ -69,11 +69,6 @@ local preloadProperties = {
 }
 
 local fonts = {UITheme.Heading, UITheme.Body, Enum.Font.Gotham, Enum.Font.GothamBold, Enum.Font.GothamMedium}
-local families = {}
-for _, font in fonts do
-	local family = Font.fromEnum(font).Family
-	if not table.find(families,family) then table.insert(families,family) end
-end
 
 local function collectTargets(roots)
 	local targets, seen = {}, {}
@@ -147,11 +142,23 @@ task.spawn(function()
 		end
 	end
 	local targets = collectTargets(roots)
-	total = #families+#targets
+	total = #fonts+#targets
 	stage = "load.content"
 	render()
 
-	if total>0 then
+	-- GetTextBoundsAsync loads the exact face, including its weight.
+	local sample = Instance.new("GetTextBoundsParams")
+	sample.Text = "Магнит Magnet 0123456789"
+	for index, font in fonts do
+		sample.Font = Font.fromEnum(font)
+		local ok = pcall(TextService.GetTextBoundsAsync,TextService,sample)
+		incomplete = incomplete or not ok
+		done = index
+		render()
+	end
+	sample:Destroy()
+
+	if #targets>0 then
 		local finished = false
 		task.spawn(function()
 			local function report(loaded,failed)
@@ -160,19 +167,8 @@ task.spawn(function()
 				render()
 			end
 			local function loading() return not ready end
-			preloadBatches(families,report,loading)
-			-- Measure both alphabets to load the actual weight of each font family.
-			local sample = Instance.new("GetTextBoundsParams")
-			sample.Text = "Магнит Magnet 0123456789"
-			for _, font in fonts do
-				if ready then break end
-				sample.Font = Font.fromEnum(font)
-				local ok = pcall(TextService.GetTextBoundsAsync,TextService,sample)
-				if not ready and not ok then incomplete = true end
-			end
-			sample:Destroy()
 			preloadBatches(targets,function(loaded,failed)
-				report(#families+loaded,failed)
+				report(#fonts+loaded,failed)
 			end,loading)
 			finished = true
 		end)

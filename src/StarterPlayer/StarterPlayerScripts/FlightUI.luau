@@ -223,6 +223,7 @@ local function evaluate()
 	end
 end
 
+local travelRemote=ReplicatedStorage.Remotes:WaitForChild("MarsTravel")
 ReplicatedStorage.Remotes:WaitForChild("CampaignAction").OnClientEvent:Connect(function(action)
 	if action=="endOrbit" then Flight.close() end
 end)
@@ -251,6 +252,7 @@ function Flight.close()
 end
 
 skip.Activated:Connect(function()
+	if state and state.onFlightCrew then travelRemote:FireServer("skip") end
 	if mode=="orbit" then Flight.close(); return end
 	skipped=true
 	stopShot()

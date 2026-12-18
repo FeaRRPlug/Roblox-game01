@@ -94,15 +94,13 @@ local depositPrompt = depositPoint:WaitForChild("DepositPrompt")
 local RocketStation = require(script.Parent:WaitForChild("RocketStation"))
 local testSwitch=script.Parent:FindFirstChild("QuickRocketTest")
 local quickTest=testSwitch~=nil and testSwitch.Value==true
-local function unitsPerBlock(tier)
-	return if quickTest and tier==1 then 1 else Config.Economy.UnitsPerBlock
-end
 pressStation:SetAttribute("QuickRocketTest",quickTest)
 local launchModel=stations:WaitForChild("LaunchStation")
 local station = RocketStation.new(launchModel,quickTest)
 local activeTrial=0
 local milestoneContributors = {}
 local crewIds,crew={},{}
+local skipFlight={}
 
 local scrapField = Instance.new("Folder")
 scrapField.Name = "LooseScrap"
@@ -266,7 +264,7 @@ local function sendState(player, message, messageArg, event)
 		waypoint=scrapWaypoint(player,state),
 		holdingIce=state.frozenSample,
 		towing=state.towing,
-		unitsPerBlock=if quickTest and state.biome~="earth" then 1 else unitsPerBlock(station.state.tier),
+		unitsPerBlock=Config.Economy.UnitsPerBlock,
 		refinery=refineryQuote(state),
 		biome=state.biome,
 		campaign=campaign and campaign:snapshot(state),
@@ -620,6 +618,7 @@ Players.PlayerRemoving:Connect(function(player)
 	local state=states[player]
 	states[player]=nil
 	crew[player]=nil
+	skipFlight[player]=nil
 	if state then closeProfile(state.profile) end
 end)
 
@@ -953,10 +952,10 @@ depositPrompt.Triggered:Connect(function(player)
 	end
 
 	local state = stateFor(player)
-	local batch=unitsPerBlock(station.state.tier)
+	local batch=Config.Economy.UnitsPerBlock
 	local blocks = math.floor(state.load / batch)
 	if blocks <= 0 then
-		sendState(player,if batch==1 then "message.loadTest" else "message.load")
+		sendState(player,"message.load")
 		return
 	end
 
@@ -983,6 +982,16 @@ depositPrompt.Triggered:Connect(function(player)
 end)
 
 local travel
+travelRemote.OnServerEvent:Connect(function(player, action)
+	local state=states[player]
+	local skip=skipFlight[player]
+	if action~="skip" or not state or not state.travelling or not skip then return end
+	local now=os.clock()
+	if now-(state.lastFlightSkip or -math.huge)<.25 then return end
+	state.lastFlightSkip=now
+	skip()
+end)
+
 local function launchRocket(player, showDistance)
 	local state=states[player]
 	if not state or not state.initialized or not state.profile.ready or state.biome~="earth" or state.travelling then return end
@@ -1011,6 +1020,13 @@ local function launchRocket(player, showDistance)
 		if b==player then return false end
 		return a.UserId<b.UserId
 	end)
+	local skipping=false
+	local depart
+	local function skipLaunch()
+		if skipping then return end
+		skipping=true
+		if depart then depart() end
+	end
 	for _,member in candidates do
 		if #crewIds==FlightData.SeatCount then break end
 		local other=states[member]
@@ -1019,6 +1035,7 @@ local function launchRocket(player, showDistance)
 			and memberRoot and (memberRoot.Position-station.launchPoint.Position).Magnitude<=24 then
 			crew[member]=other
 			other.travelling=true
+			skipFlight[member]=skipLaunch
 			table.insert(crewIds,member.UserId)
 		end
 	end
@@ -1039,11 +1056,15 @@ local function launchRocket(player, showDistance)
 				sendState(participant)
 			end
 		end
-		task.delay(2.6,function()
+		local landings={}
+		depart=function()
+			if not depart then return end
+			depart=nil
 			for participant,other in boarded do
 				if states[participant]~=other then continue end
+				skipFlight[participant]=nil
 				other.travelling=false
-				if tier==1 and not travel(participant,"mars","earth") then
+				if tier==1 and not travel(participant,"mars","earth",landings,skipping) then
 					campaignRemote:FireClient(participant,"endOrbit")
 				elseif tier==2 then
 					campaignRemote:FireClient(participant,"endOrbit")
@@ -1052,8 +1073,9 @@ local function launchRocket(player, showDistance)
 				sendState(participant)
 			end
 			if crewIds==launchCrewIds then crewIds={} end
-		end)
-	end)
+		end
+		if skipping then depart() else task.delay(2.6,depart) end
+	end,function() return skipping end)
 end
 
 station.launchPrompt.Triggered:Connect(function(player) launchRocket(player,false) end)
@@ -1088,10 +1110,9 @@ Animation.crane(mars:WaitForChild("Quarry crane"))
 
 local function pressLocal(player,state)
 	if not state.initialized or not state.profile.ready then return end
-	local batch=if quickTest then 1 else Config.Economy.UnitsPerBlock
+	local batch=Config.Economy.UnitsPerBlock
 	local blocks=math.floor(state.load/batch)
 	if blocks<=0 then sendState(player,"message.load"); return end
-	if quickTest then blocks=1; batch=state.load end
 	local consumed=blocks*batch
 	unload(state,consumed)
 	blocks=applyProduction(state,blocks)
@@ -1145,7 +1166,7 @@ local function changeSurface(state,id)
 	state.frozenSample=false
 	state.biome=id
 end
-travel=function(player,action,origin)
+travel=function(player,action,origin,landings,skipping)
 	local state=states[player]
 	if not state or not state.initialized or not state.profile.ready or state.travelling
 		or not FlightData.isDestination(action) or origin~=state.biome
@@ -1153,31 +1174,39 @@ travel=function(player,action,origin)
 	local site=outer.sites[action]
 	if action~="mars" and not site then return false end
 	local characterRoot=livingRoot(player)
-	if not characterRoot then return false end
-	prepareLanding(player,if site then site.exit else mars:WaitForChild("Exterior Exit"),16)
+	local exit=if site then site.exit else mars:WaitForChild("Exterior Exit")
+	prepareLanding(player,exit,16)
 	state.travelling=true
-	characterRoot.Anchored=true
-	travelRemote:FireClient(player,"begin",workspace:GetServerTimeNow(),action)
-	task.delay(12.6,function()
+	if characterRoot then characterRoot.Anchored=true end
+	travelRemote:FireClient(player,"begin",workspace:GetServerTimeNow(),action,skipping)
+	local function finish(skipped)
+		if not landings[player] then return end
+		landings[player]=nil
 		if states[player]~=state then
-			if characterRoot.Parent then characterRoot.Anchored=false end
+			if characterRoot and characterRoot.Parent then characterRoot.Anchored=false end
 			return
 		end
+		skipFlight[player]=nil
+		if skipped and not skipping then travelRemote:FireClient(player,"skipping") end
 		state.travelling=false
 		changeSurface(state,action)
 		Profile.arrive(state.profile,action)
 		task.spawn(Profile.save,state.profile)
 		local rootPart=livingRoot(player)
 		if rootPart then
-			local exit=if site then site.exit else mars:WaitForChild("Exterior Exit")
-			rootPart.CFrame=exit.CFrame+Vector3.new(0,3.2,0)
+			moveToBase(rootPart,exit)
 			rootPart.Anchored=false
 			setSurfaceGravity(rootPart,action)
 		end
-		if characterRoot.Parent and characterRoot~=rootPart then characterRoot.Anchored=false end
+		if characterRoot and characterRoot.Parent and characterRoot~=rootPart then characterRoot.Anchored=false end
 		sendState(player,if site then "world.landed."..action else "mars.landed")
 		travelRemote:FireClient(player,"landed",nil,action)
-	end)
+	end
+	landings[player]=finish
+	skipFlight[player]=function()
+		for _,land in table.clone(landings) do land(true) end
+	end
+	if skipping then finish(true) else task.delay(12.6,finish) end
 	return true
 end
 
@@ -1195,7 +1224,7 @@ end
 
 campaign=Campaign.new({
 	states=states,outer=outer,mars=mars,marsPress=marsDeposit,preview=previewId,quick=quickTest,
-	near=isNearby,root=livingRoot,send=sendState,remote=campaignRemote,travel=travel,
+	near=isNearby,root=livingRoot,send=sendState,remote=campaignRemote,travel=travel,skipFlight=skipFlight,
 })
 
 local function bindContractDesk(id, region, fallback, entrance)

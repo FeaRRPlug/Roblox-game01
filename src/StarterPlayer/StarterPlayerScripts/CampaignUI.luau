@@ -357,7 +357,11 @@ local function receiveSignal(at)
 	finish.Visible=false
 end
 finish.Activated:Connect(function() restore() end)
-skip.Activated:Connect(function() restore(true) end)
+skip.Activated:Connect(function()
+	if not shot then return end
+	travel:FireServer("skip")
+	restore(true)
+end)
 remote.OnClientEvent:Connect(function(action,world,at,pos,ids)
 	if action=="close" then restore()
 	elseif action=="open" and id==world and not shot and not signal then Session.show("expedition")

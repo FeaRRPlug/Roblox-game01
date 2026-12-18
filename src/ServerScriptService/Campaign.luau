@@ -135,21 +135,19 @@ function Campaign:launch(player,id,job)
 	for _,seat in crew do if seat.player~=player then table.insert(ids,seat.player.UserId) end end
 	job.flying=true
 	job.revision+=1
-	for _,seat in crew do
-		seat.state.travelling=true
-		seat.root.Anchored=true
-		api.remote:FireClient(seat.player,"ascent",id,at,job.ship:GetPivot().Position,ids)
-	end
-	self:update(id)
-	task.delay(FlightData.BoardingTime+FlightData.CabinHoldTime+6.6,function()
+	local function finish(skipping)
+		if not job.flying then return end
+		job.flying=false
 		job.launched=true
+		local landings={}
 		for _,seat in crew do
 			local member,state=seat.player,seat.state
 			if api.states[member]~=state then continue end
+			api.skipFlight[member]=nil
 			if seat.root.Parent then seat.root.Anchored=false end
 			state.travelling=false
 			if target then
-				if not api.travel(member,target,id) then api.remote:FireClient(member,"close") end
+				if not api.travel(member,target,id,landings,skipping) then api.remote:FireClient(member,"close") end
 			else
 				Profile.unlock(state.profile,rank)
 				task.spawn(Profile.save,state.profile)
@@ -157,9 +155,20 @@ function Campaign:launch(player,id,job)
 			end
 			api.send(member)
 		end
-		job.flying=false
 		self:update(id)
-	end)
+	end
+	local timer=task.delay(FlightData.BoardingTime+FlightData.CabinHoldTime+6.6,finish)
+	local function skip()
+		task.cancel(timer)
+		finish(true)
+	end
+	for _,seat in crew do
+		seat.state.travelling=true
+		api.skipFlight[seat.player]=skip
+		seat.root.Anchored=true
+		api.remote:FireClient(seat.player,"ascent",id,at,job.ship:GetPivot().Position,ids)
+	end
+	self:update(id)
 end
 
 function Campaign.new(api)

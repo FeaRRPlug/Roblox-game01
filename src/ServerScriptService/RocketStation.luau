@@ -156,7 +156,7 @@ function RocketStation.new(model,quickTest)
 		return state.phase == "ready" and not draining and state.programCompleted == #RocketProgress.Milestones
 	end
 
-	local function launch(onChange, onLaunched)
+	local function launch(onChange, onLaunched, isSkipping)
 		if not canLaunch() then
 			return
 		end
@@ -169,14 +169,14 @@ function RocketStation.new(model,quickTest)
 		state.phaseAt = workspace:GetServerTimeNow()
 		render()
 		onChange()
-		repeat
+		while not isSkipping() do
 			local elapsed = workspace:GetServerTimeNow() - state.phaseAt
 			local raise, swing = FlightData.boarding(elapsed)
 			lift:PivotTo(home:Lerp(dock, raise))
 			hatch:PivotTo(FlightData.hatchPose(shut, swing))
 			if elapsed >= FlightData.BoardingTime then break end
 			RunService.Heartbeat:Wait()
-		until false
+		end
 		hatch:PivotTo(shut)
 
 		state.phase = "countdown"
@@ -184,12 +184,19 @@ function RocketStation.new(model,quickTest)
 		state.countdown = 0
 		render()
 		onChange()
-		task.wait(FlightData.CabinHoldTime)
+		local function hold(seconds)
+			local deadline=workspace:GetServerTimeNow()+seconds
+			while not isSkipping() and workspace:GetServerTimeNow()<deadline do
+				RunService.Heartbeat:Wait()
+			end
+		end
+		hold(FlightData.CabinHoldTime)
 		for remaining = 3, 1, -1 do
+			if isSkipping() then break end
 			state.countdown = remaining
 			render()
 			onChange()
-			task.wait(1)
+			hold(1)
 		end
 
 		state.phase = "flying"
@@ -225,7 +232,7 @@ function RocketStation.new(model,quickTest)
 
 		local origin = rocket:GetPivot()
 		local elapsed = 0
-		while elapsed < FlightData.AscentTime do
+		while elapsed < FlightData.AscentTime and not isSkipping() do
 			elapsed += RunService.Heartbeat:Wait()
 			local t = math.min(elapsed / FlightData.AscentTime, 1)
 			rocket:PivotTo(origin + Vector3.new(0, 164 * t ^ 2, 0))
