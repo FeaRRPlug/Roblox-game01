@@ -1,5 +1,6 @@
 local RunService = game:GetService("RunService")
 local SurfaceLayout = require(script.Parent:WaitForChild("SurfaceLayout"))
+local SurfaceStations = require(script.Parent:WaitForChild("SurfaceStations"))
 
 local Outposts = {}
 Outposts.__index = Outposts
@@ -18,6 +19,7 @@ function Outposts.new(folder)
 		SurfaceLayout.fitRoads(region, id)
 		self.sites[id] = {
 			root=region,
+			contractPrompt=SurfaceStations.outpost(region, id),
 			spawns=region:WaitForChild("Scrap Spawns"):GetChildren(),
 			spawn=spawn,
 			fallY=SurfaceLayout.protect(region, id, spawn),

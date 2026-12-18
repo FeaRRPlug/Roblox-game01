@@ -80,6 +80,12 @@ local stations = world:WaitForChild("Stations")
 local yardActivities=world:WaitForChild("Yard Activities")
 local contractPoint=yardActivities:WaitForChild("Contracts"):WaitForChild("Contract Desk")
 local contractStations={earth={point=contractPoint,prompt=contractPoint:WaitForChild("Contract Desk Prompt")}}
+local marsContract=require(script.Parent:WaitForChild("SurfaceStations")).mars(mars)
+contractStations.mars={point=marsContract.Parent,prompt=marsContract}
+for id,site in outer.sites do
+	local prompt=site.contractPrompt
+	contractStations[id]={point=prompt.Parent,prompt=prompt}
+end
 local dronePoint=yardActivities:WaitForChild("Capsules"):WaitForChild("Drone Terminal")
 local sortPoint=yardActivities:WaitForChild("Sorting Intake"):WaitForChild("Sorting Terminal")
 local sortPrompt=sortPoint:WaitForChild("Sorting Terminal Prompt")
@@ -1226,38 +1232,6 @@ campaign=Campaign.new({
 	states=states,outer=outer,mars=mars,marsPress=marsDeposit,preview=previewId,quick=quickTest,
 	near=isNearby,root=livingRoot,send=sendState,remote=campaignRemote,travel=travel,skipFlight=skipFlight,
 })
-
-local function bindContractDesk(id, region, fallback, entrance)
-	local prompt=region:FindFirstChild("Contract Desk Prompt",true)
-	if prompt and not prompt:IsA("ProximityPrompt") then
-		prompt=nil
-	end
-	local point=region:FindFirstChild("Contract Desk",true) or (prompt and prompt.Parent)
-	if not point or point==fallback or point:IsDescendantOf(fallback)
-		or not (point:IsA("BasePart") or point:IsA("Attachment")) then
-		point=Instance.new("Attachment")
-		point.Name="Contract Desk"
-		point.Parent=fallback
-		local toward=(entrance.Position-fallback.Position)*Vector3.new(1,0,1)
-		local offset=if toward.Magnitude>1 then toward.Unit else Vector3.zAxis
-		point.WorldPosition=fallback.Position+offset*24+Vector3.yAxis
-	end
-	if not prompt then
-		prompt=Instance.new("ProximityPrompt")
-		prompt.Name="Contract Desk Prompt"
-		prompt.KeyboardKeyCode=Enum.KeyCode.F
-		prompt.ActionText="Contracts"
-		prompt.MaxActivationDistance=10
-	end
-	prompt:SetAttribute("ContractWorld",id)
-	configurePrompt(prompt)
-	prompt.Parent=point
-	contractStations[id]={point=point,prompt=prompt}
-end
-bindContractDesk("mars",mars,marsDeposit,marsSpawn)
-for id,site in outer.sites do
-	bindContractDesk(id,site.root,site.root:WaitForChild("Outer Press"),site.exit)
-end
 
 local function finite(value,default)
 	return if type(value)=="number" and value==value and math.abs(value)<math.huge then math.max(0,value) else default

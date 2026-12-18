@@ -2,6 +2,9 @@
 
 local SurfaceLayout = {}
 
+local EARTH_PATH_TOP = -15.96
+local OUTPOST_ROAD_TOP = .215
+
 local function part(parent: Instance?, name: string): BasePart?
 	local child = parent and parent:FindFirstChild(name)
 	return if child and child:IsA("BasePart") then child else nil
@@ -16,6 +19,25 @@ end
 local function extend(slab: BasePart, extent: Vector3)
 	slab.Size += Vector3.new(math.abs(extent.X), 0, math.abs(extent.Z))
 	slab.CFrame *= CFrame.new(extent / 2)
+end
+
+local function setTop(slab: BasePart, height: number)
+	local delta = height - (slab.Position.Y + slab.Size.Y / 2)
+	slab.Size += Vector3.yAxis * delta
+	slab.Position += Vector3.yAxis * (delta / 2)
+end
+
+local function ramp(slab: BasePart, start: Vector3, finish: Vector3, width: number)
+	slab.Size = Vector3.new(width, slab.Size.Y, (finish - start).Magnitude)
+	slab.CFrame = CFrame.lookAt((start + finish) / 2, finish) * CFrame.new(0, -slab.Size.Y / 2, 0)
+end
+
+local function landingEdge(deck: BasePart, start: Vector3, forward: Vector3, width: number): Vector3
+	local toDeck = deck.Position - start
+	local farSide = math.abs(toDeck:Dot(Vector3.yAxis:Cross(forward))) + width / 2
+	local chord = math.sqrt(math.max(0, (deck.Size.Y / 2)^2 - farSide^2))
+	local finish = start + forward * (toDeck:Dot(forward) - chord + .12)
+	return Vector3.new(finish.X, deck.Position.Y + deck.Size.X / 2, finish.Z)
 end
 
 local function triangle(source: BasePart, a: Vector3, b: Vector3, c: Vector3, depth: number)
@@ -39,7 +61,8 @@ local function triangle(source: BasePart, a: Vector3, b: Vector3, c: Vector3, de
 		local wedge = Instance.new("WedgePart")
 		wedge.Name = source.Name
 		wedge.Size = Vector3.new(depth, height, length)
-		wedge.CFrame = CFrame.fromMatrix((a + corner) / 2 - Vector3.yAxis * (depth / 2), right * side, up, back * side)
+		local down = -right * math.sign(right.Y)
+		wedge.CFrame = CFrame.fromMatrix((a + corner) / 2 + down * (depth / 2), right * side, up, back * side)
 		wedge.Color = source.Color
 		wedge.Material = source.Material
 		wedge.MaterialVariant = source.MaterialVariant
@@ -50,17 +73,17 @@ local function triangle(source: BasePart, a: Vector3, b: Vector3, c: Vector3, de
 	end
 end
 
-local function fitCurve(route: Instance, name: string, depth: number)
-	local slabs: {BasePart} = {}
-	local top = 0
+local function fitCurve(route: Instance, name: string, depth: number, straight: {BasePart}?, height: number?)
+	local slabs: {BasePart} = straight or {}
 	for _, child in route:GetChildren() do
 		if child:IsA("Part") and child.Name == name and child.CFrame.UpVector.Y > .999 then
 			table.insert(slabs, child)
-			top += child.Position.Y + child.Size.Y / 2
 		end
 	end
 	if #slabs < 2 then return end
-	top /= #slabs
+	local top = 0
+	for _, slab in slabs do top += slab.Position.Y + slab.Size.Y / 2 end
+	top = height or top / #slabs
 
 	local function edge(slab: BasePart, sign: number): (Vector3, Vector3)
 		local axis = -slab.CFrame.LookVector * sign
@@ -85,6 +108,11 @@ local function fitCurve(route: Instance, name: string, depth: number)
 			bestScore = score
 			join = (endpoint + otherEnd) / 2
 			seam = bisector * (slab.Size.X / (2 * bisector:Dot(across)))
+		end
+		if route.Name == "South footpath" then
+			-- The short S-bend has less than one full-width lane of inside radius.
+			local taper = math.clamp(math.min((104 - join.Z) / 3, (join.Z - 90) / 3), 0, 1)
+			seam *= 1 - .5 * taper
 		end
 		join += Vector3.yAxis * top
 		return join - seam, join + seam
@@ -116,15 +144,32 @@ function SurfaceLayout.fitRoads(world: Instance, id: string)
 		local paths = world:FindFirstChild("Gate Roads and Footpaths")
 		if paths then
 			for _, route in paths:GetChildren() do
-				fitCurve(route, "Footpath bed", .62)
+				fitCurve(route, "Footpath bed", .62, nil, EARTH_PATH_TOP)
+			end
+			local entrances = paths:FindFirstChild("Industrial Yard Entrances")
+			local yards = world:FindFirstChild("IndustrialYards")
+			for _, entry in {
+				{path = "West storage approach", yard = "StorageYard", floor = "Archive floor", towardRoad = Vector3.xAxis, joinAt = -103},
+				{path = "South workshop approach", yard = "ServiceBay", floor = "Maintenance apron", towardRoad = -Vector3.zAxis, joinAt = 49.77},
+			} do
+				local towardRoad = entry.towardRoad
+				local approach = part(entrances and entrances:FindFirstChild(entry.path), "Footpath bed")
+				local floor = part(yards and yards:FindFirstChild(entry.yard), entry.floor)
+				if not approach or not floor then continue end
+				local distance = math.abs(towardRoad:Dot(floor.Size)) / 2
+				local start = if towardRoad.X ~= 0 then Vector3.new(entry.joinAt, EARTH_PATH_TOP, approach.Position.Z)
+					else Vector3.new(approach.Position.X, EARTH_PATH_TOP, entry.joinAt)
+				local edge = floor.Position + towardRoad * distance
+				local finish = if towardRoad.X ~= 0 then Vector3.new(edge.X, edge.Y, start.Z)
+					else Vector3.new(start.X, edge.Y, edge.Z)
+				bed(approach, .28)
+				ramp(approach, start, finish + Vector3.yAxis * (floor.Size.Y / 2), approach.Size.X)
 			end
 		end
 		local route = world:FindFirstChild("PlayerRoute")
 		local pad = part(route, "Pad approach")
 		local press = part(route, "Press approach")
 		if pad and press then
-			extend(pad, Vector3.new(.14, 0, 0))
-			extend(press, Vector3.new(-.14, 0, 0))
 			bed(pad, .16)
 			bed(press, .16)
 		end
@@ -134,28 +179,55 @@ function SurfaceLayout.fitRoads(world: Instance, id: string)
 	if id == "mars" then
 		local roads = world:FindFirstChild("Transport network")
 		if not roads then return end
-		for _, route in roads:GetChildren() do
-			if route.Name:match("connection$") or route.Name:match("walkway$") then
-				for _, piece in route:GetChildren() do
-					-- The triangular asphalt segments are extruded along local X.
-					if piece:IsA("WedgePart") and piece.Name == "Jointed asphalt deck" then
-						local direction = math.sign(piece.CFrame.RightVector.Y)
-						piece.Size += Vector3.new(.42, 0, 0)
-						piece.CFrame *= CFrame.new(-direction * .21, 0, 0)
-					end
-				end
+		for _, piece in roads:GetDescendants() do
+			-- The triangles already share vertices. Deepen their foundations along
+			-- the extrusion axis so their authored slopes and top seams stay put.
+			if piece:IsA("WedgePart") and piece.Name == "Jointed asphalt deck" then
+				local direction = math.sign(piece.CFrame.RightVector.Y)
+				piece.Size += Vector3.new(.42, 0, 0)
+				piece.CFrame *= CFrame.new(-direction * .21, 0, 0)
 			end
+		end
+		local buildings = world:FindFirstChild("Interior buildings")
+		local gallery = buildings and buildings:FindFirstChild("Sample gallery")
+		local floor = part(gallery, "Museum slab")
+		if floor then
+			-- The authored 6.4-stud road ends .05 studs inside the gallery sill.
+			local sill = floor.CFrame * Vector3.new(0, .265, floor.Size.Z / 2 - .05)
+			local inside = floor.CFrame * Vector3.new(0, floor.Size.Y / 2, floor.Size.Z / 2 - 2)
+			local threshold = Instance.new("Part")
+			threshold.Name = "Gallery approach"
+			threshold.Anchored = true
+			threshold.Color = floor.Color
+			threshold.Material = floor.Material
+			threshold.Size = Vector3.new(6.4, .18, 1)
+			ramp(threshold, sill, inside, 6.4)
+			threshold.Parent = gallery
 		end
 		return
 	end
 
 	local roads = world:FindFirstChild("Roads and walkways")
 	if not roads then return end
+	for _, slab in roads:GetDescendants() do
+		if slab:IsA("Part") and slab.Name == "Transit slab" and slab.CFrame.UpVector.Y > .999 then
+			setTop(slab, OUTPOST_ROAD_TOP)
+		end
+	end
+	local function joinBends(curveName: string, segmentName: string, straightNames: {string})
+		local curve = roads:FindFirstChild(curveName)
+		if not curve then return end
+		local straight = {}
+		for _, name in straightNames do
+			local slab = part(roads:FindFirstChild(name), "Transit slab")
+			if slab then table.insert(straight, slab) end
+		end
+		fitCurve(curve, segmentName, .56, straight, OUTPOST_ROAD_TOP)
+	end
 	if id == "venus" then
+		joinBends("Loop bend", "Curved deck", {"North loop", "Survey loop", "West service lane", "East service lane"})
 		for _, route in roads:GetChildren() do
-			if route.Name == "Loop bend" then
-				fitCurve(route, "Curved deck", .56)
-			elseif route.Name == "Rover bay entry" or route.Name == "Cooling walk" then
+			if route.Name == "Rover bay entry" or route.Name == "Cooling walk" then
 				local slab = part(route, "Transit slab")
 				if slab then
 					extend(slab, Vector3.new(0, 0, .18))
@@ -164,21 +236,29 @@ function SurfaceLayout.fitRoads(world: Instance, id: string)
 			end
 		end
 	elseif id == "ceres" then
-		local curve = roads:FindFirstChild("Curved link")
-		if curve then fitCurve(curve, "Curve", .56) end
-		for _, name in {"Communications walk", "South curve approach", "North curve approach"} do
-			local slab = part(roads:FindFirstChild(name), "Transit slab")
-			if slab then
-				slab.Size += Vector3.new(0, 0, .22)
-				bed(slab, .22)
-			end
+		joinBends("Curved link", "Curve", {"Hangar route", "Ore return", "South curve approach", "North curve approach"})
+		local slab = part(roads:FindFirstChild("Communications walk"), "Transit slab")
+		if slab then
+			slab.Size += Vector3.new(0, 0, .22)
+			bed(slab, .22)
+		end
+		local landmarks = world:FindFirstChild("Stations and landmarks")
+		local platform = landmarks and landmarks:FindFirstChild("Ceres assembly platform")
+		local landing = part(platform, "Bolted vacuum landing pad")
+		local access = part(roads:FindFirstChild("Control access"), "Transit slab")
+		if landing and access then
+			local start = access.CFrame * Vector3.new(0, access.Size.Y / 2, access.Size.Z / 2)
+			local finish = landingEdge(landing, start, access.CFrame.LookVector, access.Size.X)
+			ramp(access, start, finish, access.Size.X)
+			local step = part(platform, "Landing step")
+			if step then step:Destroy() end
 		end
 	elseif id == "europa" then
 		local landmarks = world:FindFirstChild("Stations and landmarks")
 		for _, name in {"North gallery", "South transit span"} do
 			local span = part(landmarks and landmarks:FindFirstChild(name), "Span")
 			if span then
-				span.Size += Vector3.new(0, 0, .24)
+				setTop(span, OUTPOST_ROAD_TOP)
 			end
 		end
 	elseif id == "titan" then
@@ -191,33 +271,36 @@ function SurfaceLayout.fitRoads(world: Instance, id: string)
 			end
 		end
 		local path = part(roads:FindFirstChild("Flight access"), "Transit slab")
+		local quay = part(roads:FindFirstChild("East quay"), "Transit slab")
 		local landmarks = world:FindFirstChild("Stations and landmarks")
 		local island = landmarks and landmarks:FindFirstChild("Titan launch island")
 		local gangway = part(island, "Adjustable island gangway")
 		local deck = part(island, "Raised offshore launch deck")
-		if bottom and top and path and gangway and deck then
+		if bottom and top and path and quay and island and gangway and deck then
 			local forward = (top.Position - bottom.Position) * Vector3.new(1, 0, 1)
 			if forward.Magnitude < 1 then return end
 			forward = forward.Unit
-			local lowerEdge = bottom.Position - forward * (bottom.Size.Z / 2 - .12)
-			local startLeft = path.CFrame:PointToWorldSpace(Vector3.new(-path.Size.X / 2, path.Size.Y / 2, -path.Size.Z / 2))
-			local startRight = path.CFrame:PointToWorldSpace(Vector3.new(path.Size.X / 2, path.Size.Y / 2, -path.Size.Z / 2))
+			local lowerEdge = bottom.Position - forward * (bottom.Size.Z / 2)
+			local startLeft = quay.CFrame * Vector3.new(-quay.Size.X / 2, quay.Size.Y / 2, quay.Size.Z / 2)
+			local startRight = quay.CFrame * Vector3.new(quay.Size.X / 2, quay.Size.Y / 2, quay.Size.Z / 2)
 			local pathEnd = Vector3.new(lowerEdge.X, startLeft.Y, lowerEdge.Z)
 			local across = Vector3.yAxis:Cross(forward) * (bottom.Size.X / 2)
 			triangle(path, startLeft, startRight, pathEnd + across, .46)
 			triangle(path, startLeft, pathEnd + across, pathEnd - across, .46)
 			path:Destroy()
 
-			-- Run the gangway straight from the last tread onto the circular deck.
-			local topEdge = top.Position + forward * (top.Size.Z / 2 - .12)
-			local toDeck = (deck.Position - topEdge) * Vector3.new(1, 0, 1)
-			local endInset = math.sqrt(math.max(0, (deck.Size.Y / 2 - 1.4)^2
-				- (toDeck - forward * toDeck:Dot(forward)).Magnitude^2))
-			local finish = topEdge + forward * (toDeck:Dot(forward) - endInset)
-			local start = Vector3.new(topEdge.X, top.Position.Y + top.Size.Y / 2, topEdge.Z)
-			finish = Vector3.new(finish.X, deck.Position.Y + deck.Size.X / 2 + .02, finish.Z)
-			gangway.Size = Vector3.new(top.Size.X, gangway.Size.Y, (finish - start).Magnitude)
-			gangway.CFrame = CFrame.lookAt((start + finish) / 2, finish) * CFrame.new(0, -gangway.Size.Y / 2, 0)
+			-- Land the full-width ramp inside the circular deck, including its corners.
+			local finish = landingEdge(deck, pathEnd, forward, bottom.Size.X)
+			ramp(gangway, pathEnd, finish, bottom.Size.X)
+			if steps then steps:Destroy() end
+			local side = -1
+			for _, child in island:GetChildren() do
+				if child:IsA("BasePart") and child.Name == "Dock approach rail" then
+					child.Size = Vector3.new(child.Size.X, child.Size.Y, gangway.Size.Z)
+					child.CFrame = gangway.CFrame * CFrame.new(side * (gangway.Size.X - child.Size.X) / 2, 1, 0)
+					side = -side
+				end
+			end
 		end
 	end
 end

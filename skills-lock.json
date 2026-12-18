@@ -37,6 +37,12 @@
       "skillPath": "skills/other-engines/roblox-ui/SKILL.md",
       "computedHash": "f763412d674170d8f0c18481b2e184b0b6aecd21231597a78a83e7c62cb1b13e"
     },
+    "roblox-world-building": {
+      "source": "EL4CTEO/roblox-skills",
+      "sourceType": "github",
+      "skillPath": "skills/roblox-world-building/SKILL.md",
+      "computedHash": "6e5dad883407c3baa19037160311fcaff8e0b30b04375b92a59dc9c0d180126c"
+    },
     "systematic-debugging": {
       "source": "obra/superpowers",
       "sourceType": "github",
