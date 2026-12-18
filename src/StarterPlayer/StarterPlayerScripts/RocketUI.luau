@@ -9,7 +9,17 @@ local I18n=require(script.Parent:WaitForChild("I18n"))
 local RocketUI={}
 local colors=UITheme.Colors
 local gui=Ui.screen("RocketBlueprint",36)
-local card=Ui.modal(gui,"rocket",310,384)
+local card=Ui.modal(gui,"rocket",310,384,function(box)
+	box.AnchorPoint=Vector2.new(1,0)
+end)
+card.Parent.Active=false
+local scale=Instance.new("UIScale")
+scale.Parent=card
+
+function RocketUI.dock(top,width,height)
+	card.Position=UDim2.new(1,-10,0,top)
+	scale.Scale=math.max(.01,math.min(1,width/310,height/384))
+end
 
 local title=Ui.label(card,16,10,240,30,"",{heading=true,size=24})
 local diagram=Ui.frame(card,14,53,282,207,colors.Track)

@@ -155,7 +155,7 @@ end
 local lander, ramp, rampHome, plumes
 local start
 local savedCamera
-local transitionAt
+local transitioning
 local revealCharacter
 local surface=false
 
@@ -270,7 +270,7 @@ local function restoreCamera()
 end
 local function sceneFinish()
 	start=nil
-	transitionAt=nil
+	transitioning=false
 	gui.Enabled=false
 	restoreCamera()
 	if revealCharacter then revealCharacter(); revealCharacter=nil end
@@ -284,16 +284,16 @@ local function sceneFinish()
 	tweenRamp(1)
 end
 local function showTransition()
-	if transitionAt then return end
-	transitionAt=os.clock()
-	skip.Visible=false
-	approachView.Visible=false
-	shade.BackgroundTransparency=0
-	title.Text=locationTitle()
-	subtitle.Text=I18n.t("save.loading")
+	if transitioning then return end
+	transitioning=true
+	Flight.showLoading(current)
+	gui.Enabled=false
+	restoreCamera()
+	if revealCharacter then revealCharacter(); revealCharacter=nil end
+	if UiSession.modal=="marsFlight" then UiSession.show(nil) end
 end
 skip.Activated:Connect(function()
-	if not start or transitionAt then return end
+	if not start or transitioning then return end
 	showTransition()
 	remote:FireServer("skip")
 end)
@@ -304,23 +304,51 @@ end
 
 remote.OnClientEvent:Connect(function(action,at,id,fast)
 	if action=="begin" then
-		UiSession.show("marsFlight")
+		if not fast then UiSession.show("marsFlight") end
 		Flight.close()
 		selectMap(id or "mars")
 		start=at
 		skip.Visible=true
 		skip.Text=I18n.t("flight.skip")
-		revealCharacter=Rig.hideLocalCharacter()
-		gui.Enabled=true
 		surface=false
-		if fast then showTransition() else mount() end
+		if fast then
+			showTransition()
+		else
+			revealCharacter=Rig.hideLocalCharacter()
+			gui.Enabled=true
+			mount()
+		end
 	elseif action=="skipping" and start then
 		showTransition()
-	elseif action=="landed" then
-		local remaining=transitionAt and 1.75-(os.clock()-transitionAt)
-		if remaining and remaining>0 then task.wait(remaining) end
+	elseif action=="landed" and start and id==current then
+		local arrival=start
+		local skipped=transitioning
+		if skipped then
+			Flight.showLoading(id,true)
+			local ground=RaycastParams.new()
+			ground.RespectCanCollide=true
+			ground.FilterType=Enum.RaycastFilterType.Include
+			while start==arrival do
+				local maps=workspace:FindFirstChild("Other Destinations")
+				local area=if id=="mars" then workspace:FindFirstChild("Mars Outpost") else maps and maps:FindFirstChild(id)
+				local exit=area and area:FindFirstChild("Exterior Exit")
+				local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+				if exit and root and not root.Anchored and (root.Position-exit.Position).Magnitude<96 then
+					ground.FilterDescendantsInstances={area,workspace.Terrain}
+					if workspace:Raycast(exit.Position+Vector3.yAxis*4,-Vector3.yAxis*20,ground) then break end
+				end
+				RunService.Heartbeat:Wait()
+			end
+			if start~=arrival then return end
+		end
 		sceneFinish()
+		if skipped then Flight.finishLoading() end
 	elseif action=="return" then
+		if transitioning then
+			start=nil
+			transitioning=false
+			Flight.finishLoading()
+		end
 		surface=false
 		if not start then removeLander(); surfaceLighting("earth") end
 	end
@@ -372,7 +400,7 @@ RunService.RenderStepped:Connect(function()
 	if current=="mars" and (start or surface) and workspace.CurrentCamera then
 		updateGrapple(workspace:GetServerTimeNow(),workspace.CurrentCamera)
 	end
-	if not start or transitionAt then return end
+	if not start or transitioning then return end
 	local t=math.clamp(workspace:GetServerTimeNow()-start,0,13)
 	local at=pad.Position
 	title.Text=locationTitle()

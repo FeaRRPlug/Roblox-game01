@@ -104,6 +104,7 @@ local earthRefinery
 local marsCount=0
 local stations = world:WaitForChild("Stations")
 local yardActivities=world:WaitForChild("Yard Activities")
+SurfaceStations.earth(world,yardActivities)
 local contractPoint=yardActivities:WaitForChild("Contracts"):WaitForChild("Contract Desk")
 local contractStations={earth={point=contractPoint,prompt=contractPoint:WaitForChild("Contract Desk Prompt")}}
 local dronePoint=yardActivities:WaitForChild("Capsules"):WaitForChild("Drone Terminal")

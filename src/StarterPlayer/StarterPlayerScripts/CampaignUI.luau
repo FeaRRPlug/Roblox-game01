@@ -9,6 +9,7 @@ local remote=Storage:WaitForChild("Remotes"):WaitForChild("CampaignAction")
 local travel=Storage.Remotes:WaitForChild("MarsTravel")
 local Ui=require(script.Parent:WaitForChild("Ui"))
 local FlightPanel=require(script.Parent:WaitForChild("FlightPanel"))
+local Flight=require(script.Parent:WaitForChild("FlightUI"))
 local Session=require(script.Parent:WaitForChild("UiSession"))
 local I18n=require(script.Parent:WaitForChild("I18n"))
 local CampaignUI={}
@@ -73,23 +74,28 @@ pin.Anchored=true
 pin.Parent=workspace
 local marker=Instance.new("BillboardGui")
 marker.Adornee=pin
-marker.Size=UDim2.fromOffset(168,49)
+marker.Size=UDim2.fromOffset(30,23)
 marker.AlwaysOnTop=true
 marker.ResetOnSpawn=false
 marker.Enabled=false
 marker.Parent=player:WaitForChild("PlayerGui")
-local board=Ui.plate(marker,0,0,168,28)
-board.BackgroundTransparency=.12
-Ui.outline(board)
-local markerText=label(board,3,1,162,25,14)
-local arrow=label(marker,0,26,168,23,17)
+local markerText
+local arrow=label(marker,0,0,30,23,17)
 arrow.Text="▼"
 local retryUntil=0
 local near=false
 local tracked=true
+function CampaignUI.bindWaypointLabel(text)
+	markerText=text
+end
+
 local function refresh()
 	local part=root()
-	if not planet or not job or not job.price or not part then marker.Enabled=false; return end
+	if not planet or not job or not job.price or not part then
+		marker.Enabled=false
+		if markerText then markerText.Parent.Visible=false end
+		return
+	end
 	local done=job.built>=job.price
 	local target=if done then job.pad else job.press
 	local tag=if done then tr("Пульт","Console") else tr("Пресс","Press")
@@ -117,12 +123,19 @@ local function refresh()
 	end
 	local distance=(target-part.Position).Magnitude
 	near=done and distance<=11
-	marker.Enabled=tracked and Session.started and not Session.modal and distance>(if tag==tr("Лом","Scrap") then 4 else 6) and not job.busy
+	local showMarker=tracked and Session.started and (not Session.modal or Session.modal=="rocket")
+		and distance>(if tag==tr("Лом","Scrap") then 4 else 6) and not job.busy
+	marker.Enabled=showMarker
 	local color=Ui.amber
-	if marker.Enabled then
+	if markerText then
+		markerText.Parent.Visible=showMarker
+		if showMarker then
+			markerText.Text=tag.."   ·   "..math.ceil(distance)
+			markerText.TextColor3=tint()
+		end
+	end
+	if showMarker then
 		pin.Position=target+Vector3.new(0,5,0)
-		markerText.Text=tag.."   ·   "..math.ceil(distance)
-		markerText.TextColor3=tint()
 		arrow.TextColor3=color
 	end
 	if Session.modal~="expedition" then return end
@@ -249,7 +262,7 @@ local function releaseCabin(prior)
 	if prior.cabin then prior.cabin:Destroy();prior.cabin=nil end
 	if prior.crew then Rig.clearSnapshot(prior.crew);prior.crew=nil end
 end
-local function restore(keepModal)
+local function restore()
 	if shot then
 		local prior=shot
 		shot=nil
@@ -267,7 +280,7 @@ local function restore(keepModal)
 	end
 	signal=nil
 	cinema.Enabled=false
-	if not keepModal and (Session.modal=="campaignFlight" or Session.modal=="signal") then Session.show(nil) end
+	if Session.modal=="campaignFlight" or Session.modal=="signal" then Session.show(nil) end
 end
 local function ascend(world,at,pos,ids)
 	restore()
@@ -355,15 +368,18 @@ local function receiveSignal(at)
 	message.Text=""
 	finish.Text=tr("Вернуться на базу Титана","Return to Titan base")
 	finish.Visible=false
+	Flight.finishLoading()
 end
 finish.Activated:Connect(function() restore() end)
 skip.Activated:Connect(function()
 	if not shot then return end
+	local destination=Route.order[Route.rank[shot.world]+1]
+	Flight.showLoading(destination or shot.world)
+	restore()
 	travel:FireServer("skip")
-	restore(true)
 end)
 remote.OnClientEvent:Connect(function(action,world,at,pos,ids)
-	if action=="close" then restore()
+	if action=="close" then restore(); Flight.finishLoading()
 	elseif action=="open" and id==world and not shot and not signal then Session.show("expedition")
 	elseif action=="retry" then retryUntil=os.clock()+1.3;refresh()
 	elseif action=="ice" and id=="europa" and not shot then

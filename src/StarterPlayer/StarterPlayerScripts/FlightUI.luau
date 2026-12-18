@@ -3,6 +3,7 @@ local RunService=game:GetService("RunService")
 local TweenService=game:GetService("TweenService")
 local Shared=ReplicatedStorage:WaitForChild("Shared")
 local FlightData=require(Shared:WaitForChild("FlightData"))
+local Route=require(Shared:WaitForChild("CampaignData"))
 local Ui=require(script.Parent:WaitForChild("Ui"))
 local UITheme=require(script.Parent:WaitForChild("UITheme"))
 local UiSession=require(script.Parent:WaitForChild("UiSession"))
@@ -69,6 +70,26 @@ local phaseStarted=0
 local skipped=false
 local orbitShown=false
 local revealCharacter
+local finishLoading
+local loadingTitle
+local updateLoading
+
+function Flight.showLoading(destination,landed)
+	if not finishLoading then
+		local _,title,status,progress,finish=Ui.loading("PlanetLoading",98,164)
+		loadingTitle,updateLoading,finishLoading=title,progress,finish
+		status.Text=I18n.t("save.loading")
+	end
+	loadingTitle.Text=I18n.t(if destination then "flight."..destination else "flight.orbit")
+	updateLoading(if landed then .85 else .35)
+end
+
+function Flight.finishLoading()
+	if finishLoading then
+		finishLoading()
+		finishLoading,loadingTitle,updateLoading=nil,nil,nil
+	end
+end
 
 local function station()
 	if not launchStation then
@@ -225,7 +246,7 @@ end
 
 local travelRemote=ReplicatedStorage.Remotes:WaitForChild("MarsTravel")
 ReplicatedStorage.Remotes:WaitForChild("CampaignAction").OnClientEvent:Connect(function(action)
-	if action=="endOrbit" then Flight.close() end
+	if action=="endOrbit" then Flight.close(); Flight.finishLoading() end
 end)
 function Flight.setState(nextState)
 	state=nextState
@@ -252,10 +273,13 @@ function Flight.close()
 end
 
 skip.Activated:Connect(function()
-	if state and state.onFlightCrew then travelRemote:FireServer("skip") end
-	if mode=="orbit" then Flight.close(); return end
+	if mode=="orbit" and (not state or not state.onFlightCrew) then Flight.close(); return end
+	if not state or not state.onFlightCrew or skipped then return end
+	Flight.showLoading(if state.rocketTier==1 then Route.order[2] else nil)
 	skipped=true
 	stopShot()
+	if UiSession.modal=="flight" then UiSession.show(nil) end
+	travelRemote:FireServer("skip")
 end)
 
 I18n.Changed:Connect(function()

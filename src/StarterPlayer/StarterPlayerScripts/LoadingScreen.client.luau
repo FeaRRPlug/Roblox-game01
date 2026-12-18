@@ -9,27 +9,11 @@ local UITheme = require(script.Parent:WaitForChild("UITheme"))
 local I18n = require(script.Parent:WaitForChild("I18n"))
 local UiSession = require(script.Parent:WaitForChild("UiSession"))
 
-local screen = Ui.screen("Entrance",100)
-local bg = Instance.new("Frame")
-bg.Size = UDim2.fromScale(1,1)
-bg.BackgroundColor3 = Ui.dark
-bg.BackgroundTransparency = .55
-bg.BorderSizePixel = 0
-bg.Parent = Ui.backdrop(screen)
-
-local box = UITheme.CreateWindow(screen,"Loading",UDim2.fromOffset(410,313))
-box.AnchorPoint = Vector2.new(.5,.5)
-box.Position = UDim2.fromScale(.5,.5)
-Ui.scaleWithViewport(box,410,313)
-local gold = Ui.frame(box,27,28,30,3,Ui.amber)
-Ui.corner(gold,2)
-local title = Ui.label(box,27,45,356,42,"",{heading=true,size=36})
-local zone = Ui.label(box,28,89,354,19,"",{color=Ui.muted})
-local status = Ui.label(box,27,135,356,23,"")
-local progress = Ui.bar(box,27,161,356,6)
-local choose = Ui.label(box,27,185,356,20,"",{color=Ui.muted})
-Ui.languagePicker(box,27,211,356)
-local continue = Ui.button(box,27,261,356,36,"",{skin="orange"})
+local box,title,status,progress,finish=Ui.loading("Entrance",100,294)
+local zone = Ui.label(box,23,78,356,17,"",{color=Ui.muted})
+local choose = Ui.label(box,23,153,356,20,"",{color=Ui.muted})
+Ui.languagePicker(box,23,179,356)
+local continue = Ui.button(box,23,229,356,36,"",{skin="orange"})
 ReplicatedFirst:RemoveDefaultLoadingScreen()
 
 local ready, incomplete = false,false
@@ -44,9 +28,9 @@ local function render()
 	continue.Active = ready
 	continue.Interactable = ready
 	continue.Selectable = ready
-	progress.Size = UDim2.fromScale(if ready then 1 elseif total > 0 then done/total else 0, 1)
+	progress(if ready then 1 elseif total > 0 then done/total else .08)
 end
-I18n.Changed:Connect(render)
+local languageChanged=I18n.Changed:Connect(render)
 render()
 
 continue.Activated:Connect(function()
@@ -55,7 +39,8 @@ continue.Activated:Connect(function()
 	end
 	I18n.save()
 	UiSession.start()
-	screen:Destroy()
+	languageChanged:Disconnect()
+	finish()
 end)
 
 -- ContentProvider reads the asset type from the instance and its content property.

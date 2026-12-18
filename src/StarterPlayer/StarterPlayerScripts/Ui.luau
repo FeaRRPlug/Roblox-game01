@@ -224,6 +224,42 @@ function Ui.fade(group)
 	end
 end
 
+function Ui.loading(name, order, height)
+	local screen=Ui.screen(name,order)
+	local background=Ui.frame(Ui.backdrop(screen),0,0,0,0,colors.Track)
+	background.Size=UDim2.fromScale(1,1)
+	local group=Instance.new("CanvasGroup")
+	group.Size=UDim2.fromOffset(410,height)
+	group.AnchorPoint=Vector2.new(.5,.5)
+	group.Position=UDim2.fromScale(.5,.5)
+	group.BackgroundTransparency=1
+	group.Parent=screen
+	Ui.scaleWithViewport(group,410,height)
+	local card=UITheme.CreateWindow(group,"Loading",UDim2.new(1,-8,1,-8))
+	card.Position=UDim2.fromOffset(4,4)
+	Ui.frame(card,23,24,30,3,colors.Mint)
+	local title=Ui.label(card,23,40,356,36,"",{heading=true,size=32})
+	local status=Ui.label(card,23,96,356,23,"",{color=colors.Muted})
+	local fill=Ui.bar(card,23,125,356,8)
+	local progressTween
+	local function progress(amount)
+		if progressTween then progressTween:Cancel() end
+		progressTween=TweenService:Create(fill,TweenInfo.new(.3,Enum.EasingStyle.Quad),{Size=UDim2.fromScale(amount,1)})
+		progressTween:Play()
+	end
+	local function finish()
+		if progressTween then progressTween:Cancel() end
+		fill.Size=UDim2.fromScale(1,1)
+		group.Interactable=false
+		local fade=TweenInfo.new(.32,Enum.EasingStyle.Quad)
+		TweenService:Create(background,fade,{BackgroundTransparency=1}):Play()
+		local tween=TweenService:Create(group,fade,{GroupTransparency=1})
+		tween.Completed:Once(function() screen:Destroy() end)
+		tween:Play()
+	end
+	return card,title,status,progress,finish
+end
+
 function Ui.modal(parent, name, w,h,adaptive)
 	local cover = Instance.new("Frame")
 	cover.Name = name

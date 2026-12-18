@@ -79,8 +79,19 @@ end
 local coinsLabel, coins = readout("Coins", 1, colors.Yellow)
 local incomeLabel, income = readout("Income", 2, colors.Mint)
 
+local topStack = Ui.frame(root, 0, 0, 0, 0)
+topStack.Name = "RocketReadouts"
+topStack.BackgroundTransparency = 1
+topStack.AnchorPoint = Vector2.new(.5, 0)
+topStack.Size = UDim2.fromOffset(280, 98)
+list(topStack, Enum.FillDirection.Vertical, 6).HorizontalAlignment = Enum.HorizontalAlignment.Center
 local objective = window("RocketProgress", 280, 62)
-objective.AnchorPoint = Vector2.new(.5, 0)
+objective.Parent = topStack
+local waypoint = window("RouteWaypoint", 168, 28)
+waypoint.LayoutOrder = 1
+waypoint.Parent = topStack
+waypoint.Visible = false
+CampaignUI.bindWaypointLabel(label(waypoint, "Distance", UDim2.fromScale(1, 1), 14, colors.Text, true))
 local progressButton = UITheme.CreateMetalButton(objective, "RocketProgressShortcut", UDim2.new(1, -20, 0, 32), "")
 progressButton.Position = UDim2.fromOffset(10, 8)
 progressButton.TextScaled = true
@@ -134,7 +145,7 @@ upgrades.Activated:Connect(TreeUI.toggle)
 local shopButton = shortcut(navigation, "ProgramShortcut")
 shopButton.LayoutOrder = 1
 shopButton.Activated:Connect(function()
-	if Hud.state and Hud.state.biome ~= "earth" then CampaignUI.toggle() else ProgramUI.toggle() end
+	if Hud.state and Hud.state.biome ~= "earth" then RocketUI.toggle() else ProgramUI.toggle() end
 end)
 local collectionButton = shortcut(navigation, "CollectionShortcut")
 collectionButton.LayoutOrder = 2
@@ -220,67 +231,71 @@ local function layoutHud()
 	local touch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
 	local compactNav = narrow and short and width >= 500
 	local portrait = narrow and not compactNav
+	local dockOpen = UiSession.modal=="rocket"
+	local dockWidth = if compactNav then math.min(240,width - 370) elseif portrait then math.floor(width * .48) else 300
+	local compactHudWidth = if compactNav and dockOpen then width - dockWidth - 10 else width
 	local settingsWidth = if narrow then 96 else 124
 	utility.Size = UDim2.fromOffset(settingsWidth, 44)
 	stats.Position = UDim2.fromOffset(10, 10)
 	stats.Size = UDim2.fromOffset(if narrow then math.min(224, width - settingsWidth - 28) else 224, 62)
-	local objectiveY = if narrow then 80 else 10
-	local centerOffset = if narrow then 0 else 90
-	objective.AnchorPoint = if narrow then Vector2.zero else Vector2.new(.5, 0)
-	objective.Position = if narrow then UDim2.fromOffset(10, objectiveY)
-		else UDim2.new(.5, centerOffset, 0, objectiveY)
-	objective.Size = UDim2.fromOffset(if portrait then math.min(280,math.floor((width-26)*.57)) else 280, 62)
+	topStack.Position = UDim2.new(.5, 0, 0, if narrow then 72 else 10)
+	local objectiveWidth = if compactNav and dockOpen then width - 2 * (dockWidth + 18) else width - 20
+	objective.Size = UDim2.fromOffset(math.min(280, objectiveWidth), 62)
 	local columns = if compactNav then 4 elseif portrait then 2 else 1
-	local cellWidth = if compactNav then math.min(146,math.floor((width - 38) / 4))
+	local cellWidth = if compactNav then math.min(146,math.floor((compactHudWidth - 38) / 4))
 		elseif portrait then math.min(146, math.floor((width - 32) / 3)) else 146
 	navLayout.FillDirectionMaxCells = columns
 	navLayout.CellSize = UDim2.fromOffset(cellWidth, 44)
 	navigation.Size = UDim2.fromOffset(columns * (cellWidth + 6) - 6, math.ceil(4 / columns) * 50 - 6)
-	local navY = if narrow then 148 elseif short then 84 else math.max(106, math.floor(height * .28))
+	local navY = if narrow then 174 elseif short then 112 else math.max(112, math.floor(height * .28))
 	navigation.Position = UDim2.fromOffset(10, navY)
 
 	local trackerWidth = if portrait then math.min(224, width - cellWidth - 26) else 224
+	tracker.AnchorPoint = Vector2.new(1,0)
 	tracker.Size = UDim2.fromOffset(trackerWidth, tracker.Size.Y.Offset)
-	tracker.Position = UDim2.new(1, -10, 0, if compactNav then 199 elseif portrait then 248 else 84)
+	tracker.Position = UDim2.new(1, -10, 0, if compactNav then 224 elseif portrait then 296 else 84)
 	if compactNav then
 		toastBox.AnchorPoint = Vector2.new(0, 0)
-		toastBox.Position = UDim2.fromOffset(10, 199)
-		toastBox.Size = UDim2.fromOffset(math.min(340, width - trackerWidth - 28), 42)
+		toastBox.Position = UDim2.fromOffset(10, 294)
+		toastBox.Size = UDim2.fromOffset(122, 42)
 	elseif portrait then
 		toastBox.AnchorPoint = Vector2.new(0, 0)
-		toastBox.Position = UDim2.fromOffset(10, 378)
+		toastBox.Position = UDim2.fromOffset(10, 426)
 		toastBox.Size = UDim2.fromOffset(math.min(340, width - 20), 42)
 	else
 		local left, right = 164, width - trackerWidth - 18
 		toastBox.AnchorPoint = Vector2.new(.5, 0)
-		toastBox.Position = UDim2.fromOffset((left + right) / 2, 78)
+		toastBox.Position = UDim2.fromOffset((left + right) / 2, 114)
 		toastBox.Size = UDim2.fromOffset(math.min(340, right - left), 42)
 	end
 
 	local bottomGap = if touch then (if short then 82 else 126) else 10
 	if compactNav then
-		cargoBox.AnchorPoint = Vector2.new(1, 0)
-		cargoBox.Position = UDim2.new(1, -10, 0, 79)
-		cargoBox.Size = UDim2.fromOffset(math.min(188, width - 310), 64)
+		cargoBox.AnchorPoint = Vector2.zero
+		cargoBox.Position = UDim2.fromOffset(10, 224)
+		cargoBox.Size = UDim2.fromOffset(122, 64)
+		tracker.Position = UDim2.fromOffset(352, 224)
+		tracker.Size = UDim2.fromOffset(212, tracker.Size.Y.Offset)
 		pulse.AnchorPoint = Vector2.new(1, 0)
 		pulse.Position = UDim2.new(1, -settingsWidth - 18, 0, 10)
 		pulse.Size = UDim2.fromOffset(math.min(126, width - stats.Size.X.Offset - settingsWidth - 36), 46)
 	elseif portrait then
 		cargoBox.AnchorPoint = Vector2.new(1,0)
-		cargoBox.Position = UDim2.new(1,-10,0,79)
-		cargoBox.Size = UDim2.fromOffset(width-26-objective.Size.X.Offset,64)
+		cargoBox.Position = UDim2.new(1,-10,0,226)
+		cargoBox.Size = UDim2.fromOffset(math.min(188,width-34-2*cellWidth),64)
 		pulse.AnchorPoint = Vector2.new(1,0)
-		pulse.Position = UDim2.new(1,-10,0,148)
-		pulse.Size = UDim2.fromOffset(math.min(146,width-26-2*cellWidth),44)
+		pulse.Position = UDim2.new(1,-10,0,174)
+		pulse.Size = UDim2.fromOffset(math.min(146,width-34-2*cellWidth),44)
 	elseif short and touch then
-		local middle = (310 + width - trackerWidth) / 2
+		local middle = if dockOpen then 450 else (310 + width - trackerWidth) / 2
 		cargoBox.AnchorPoint = Vector2.new(.5, 0)
-		cargoBox.Position = UDim2.fromOffset(middle, 132)
-		cargoBox.Size = UDim2.fromOffset(math.min(188, width - trackerWidth - 330), 64)
+		cargoBox.Position = UDim2.fromOffset(middle, 166)
+		cargoBox.Size = UDim2.fromOffset(if dockOpen then 116 else math.min(188, width - trackerWidth - 330), 64)
 		pulse.AnchorPoint = Vector2.new(.5, 0)
-		pulse.Position = UDim2.fromOffset(middle, 80)
-		pulse.Size = UDim2.fromOffset(126, 46)
-		toastBox.Position = UDim2.fromOffset(middle, 204)
+		pulse.Position = UDim2.fromOffset(middle, 114)
+		pulse.Size = UDim2.fromOffset(if dockOpen then 116 else 126, 46)
+		toastBox.Position = UDim2.fromOffset(middle, 238)
+		if dockOpen then toastBox.Size = UDim2.fromOffset(116, 42) end
 	else
 		local pulseWidth = math.min(126, math.floor((width - 20) * .42))
 		cargoBox.AnchorPoint = Vector2.new(0, 1)
@@ -290,6 +305,21 @@ local function layoutHud()
 		pulse.Position = UDim2.new(1, -10, 1, -bottomGap)
 		pulse.Size = UDim2.fromOffset(pulseWidth, 46)
 	end
+	local dockTop = if compactNav then 72 elseif portrait then 296 else 212
+	if dockOpen then
+		if short and not narrow then
+			dockTop = 64
+			tracker.Position = UDim2.fromOffset(388, if touch then 114 else 162)
+		elseif portrait then
+			tracker.AnchorPoint = Vector2.zero
+			tracker.Position = UDim2.fromOffset(10, 274)
+			tracker.Size = UDim2.fromOffset(math.floor(width * .48), tracker.Size.Y.Offset)
+			toastBox.Position = UDim2.fromOffset(10, 406)
+			toastBox.Size = UDim2.fromOffset(tracker.Size.X.Offset,42)
+		end
+	end
+	local dockBottom = if narrow then 16 else bottomGap + 48
+	RocketUI.dock(dockTop, dockWidth, height - dockTop - dockBottom)
 	hintStrip.Visible = UserInputService.PreferredInput == Enum.PreferredInput.KeyboardAndMouse
 		and width >= 820 and not short
 	fitHudOverlays()
@@ -398,7 +428,7 @@ local function refresh()
 	local load, capacity = state.load or 0, state.capacity or 10
 	local built, total = state.rocketBlocks or 0,state.rocketTotal or RocketProgress.TotalBlocks
 	local cool = math.ceil(state.impulseCooldown or 0)
-	gui.Enabled = UiSession.started and UiSession.modal==nil
+	gui.Enabled = UiSession.started and (UiSession.modal==nil or UiSession.modal=="rocket")
 	coinsLabel.Text = I18n.t("money")
 	coins.Text = tostring(math.floor(state.coins or 0))
 	incomeLabel.Text = I18n.t("income")
@@ -488,6 +518,9 @@ UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(function()
 	refreshPulse(math.ceil(Hud.state and Hud.state.impulseCooldown or 0))
 end)
 I18n.Changed:Connect(refresh)
-UiSession.Changed:Connect(refresh)
+UiSession.Changed:Connect(function()
+	layoutHud()
+	refresh()
+end)
 refresh()
 return Hud
