@@ -46,6 +46,7 @@ end
 Profile.ArchiveReward=650
 local sandbox=script.Parent:FindFirstChild("QuickRocketTest")
 local store = if RunService:IsStudio() or (sandbox and sandbox.Value) then nil else DataStoreService:GetDataStore("MagnetRebirthV1")
+Profile.persistent=store~=nil
 
 local function record(value)
 	local saved = if type(value)=="table" then value else {}
@@ -80,6 +81,11 @@ local function record(value)
 	end
 	return {
 		milestones=milestones,
+		passes=if type(saved.passes)=="table" then saved.passes else {},
+		receipts=if type(saved.receipts)=="table" then saved.receipts else {},
+		moduleIntent=if type(saved.moduleIntent)=="table" then saved.moduleIntent else nil,
+		lastBoost=if type(saved.lastBoost)=="table" then saved.lastBoost else nil,
+		lastModuleReceipt=saved.lastModuleReceipt,
 		frontier=math.clamp(math.floor(tonumber(saved.frontier) or 1),1,7),
 		archiveMedal=saved.archiveMedal==true,
 		coins=if type(saved.coins)=="number" then math.max(0,math.floor(saved.coins)) else 0,
@@ -199,14 +205,14 @@ function Profile.unlock(profile,rank)
 	if rank>Profile.frontier(profile) then profile.pendingFrontier=math.min(rank,7) end
 end
 
-local function flush(profile, item, claim, archive, release)
+local function flush(profile, item, claim, archive, release, commerce)
 	if not profile.ready or profile.writing then return false end
 	local transaction = profile.transaction
 	if not transaction then
 		local gameplay, projects
 		if profile.capture then gameplay,projects=profile.capture() end
 		transaction={id=HttpService:GenerateGUID(false),scrap=profile.pendingScrap,item=item,
-			gameplay=gameplay,projects=projects,world=profile.pendingWorld,
+			gameplay=gameplay,projects=projects,world=profile.pendingWorld,commerce=commerce,
 			milestones=profile.pendingMilestones,refinery=profile.pendingRefinery,archive=archive,
 			frontier=profile.pendingFrontier,orbit=profile.pendingOrbit,destination=profile.pendingDestination,
 			yardContracts=profile.pendingContracts,yardDrone=profile.pendingDrone,tutorial=profile.pendingTutorial,claim=claim}
@@ -233,6 +239,21 @@ local function flush(profile, item, claim, archive, release)
 		if table.find(saved.applied,transaction.id) then return saved end
 		if transaction.gameplay then saved.gameplay=transaction.gameplay end
 		Profile.mergeProjects(saved.projects,transaction.projects)
+		local purchase=transaction.commerce
+		if purchase then
+			if purchase.pass then saved.passes[purchase.pass]=true end
+			if purchase.intent~=nil then saved.moduleIntent=purchase.intent or nil end
+			if purchase.receipt and not saved.receipts[purchase.receipt] then
+				if purchase.project then
+					Profile.mergeProjects(saved.projects,{[purchase.project.id]={blocks=purchase.project.blocks}})
+					saved.moduleIntent=nil
+					saved.lastModuleReceipt=purchase.receipt
+				end
+				saved.coins+=purchase.coins or 0
+				saved.receipts[purchase.receipt]=true
+				if purchase.boost then saved.lastBoost=purchase.boost end
+			end
+		end
 		if transaction.world then saved.world=transaction.world end
 		saved.coins += transaction.refinery + milestoneCredit(saved,transaction.milestones)
 		for id in transaction.milestones do saved.milestones[id]=true end
@@ -299,6 +320,18 @@ function Profile.buy(profile,item)
 	if not flush(profile,item) then return false,"rebirth.sync" end
 	if not profile.saved.owned[item.id] then return false,"rebirth.poor" end
 	return true
+end
+
+function Profile.commerce(profile, purchase)
+	if profile.closing or profile.writing or not profile.ready then return false end
+	local pending=profile.transaction
+	if pending then
+		if not flush(profile) then return false end
+		if pending.commerce==purchase then return true end
+	end
+	if profile.closing then return false end
+	if purchase.receipt and profile.saved.receipts[purchase.receipt] then return true end
+	return flush(profile,nil,nil,nil,nil,purchase)
 end
 
 function Profile.creditRefinery(profile,amount)

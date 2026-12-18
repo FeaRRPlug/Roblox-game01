@@ -9,7 +9,7 @@ end
 local function spin(y,a)
 	return CFrame.new(0,y,0)*CFrame.Angles(a,0,0)*CFrame.new(0,-y,0)
 end
-local function play(id,key)
+local function play(id,key,cycleScale)
 	local area=if id=="mars" then workspace:FindFirstChild("Mars Outpost") else workspace:FindFirstChild("Other Destinations")
 	if area and id~="mars" then area=area:FindFirstChild(id) end
 	local model=area and area:FindFirstChild(key,true)
@@ -24,7 +24,7 @@ local function play(id,key)
 		end
 	end
 	local start=os.clock()
-	local duration=if key=="Local Thaw" or key=="Local Breakdown" then 3.2 else 2.15
+	local duration=(if key=="Local Thaw" or key=="Local Breakdown" then 3.2 else 2.15)*(cycleScale or 1)
 	while model.Parent do
 		local t=(os.clock()-start)/duration
 		if t>=1 then break end
@@ -84,7 +84,7 @@ local function play(id,key)
 	end
 	active[model]=nil
 end
-remote.OnClientEvent:Connect(function(action,id,key)
-	if action=="machine" then play(id,key) end
+remote.OnClientEvent:Connect(function(action,id,key,cycleScale)
+	if action=="machine" then play(id,key,cycleScale) end
 end)
 return {}

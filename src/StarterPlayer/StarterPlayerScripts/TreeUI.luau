@@ -112,18 +112,11 @@ unlocked.Color=colors.Mint
 unlocked.Thickness=2
 unlocked.Parent=action
 
-local directions={"radius","cap","force","income","press","luck","impulse","drone"}
-local branchNumber={}
-for index,branch in directions do branchNumber[branch]=index end
-local function rank(node)
-	return tonumber(node.id:match("%d+$")) or 1
-end
 local locations={root=centerPoint}
 for _,node in TreeData.Nodes do
-	if node.id~="root" then
-		local branch=node.id:gsub("%d+$","")
-		local theta=(branchNumber[branch]-1)*math.pi/4-math.pi/2
-		locations[node.id]=centerPoint+Vector2.new(math.cos(theta),math.sin(theta))*102*rank(node)
+	if node.branch then
+		local theta=(node.direction-1)*2*math.pi/#TreeData.Branches-math.pi/2
+		locations[node.id]=centerPoint+Vector2.new(math.cos(theta),math.sin(theta))*(192+98*(node.level-1))
 	end
 end
 
@@ -151,15 +144,14 @@ local function hex(parent,size,color)
 	return plates
 end
 
-local accessible=colors.Yellow
 local locked=colors.Steel
 local ownedColor=colors.Mint
 local selected
 local data
 local function textFor(node)
-	local name=if node.id=="root" then I18n.t("research.root") else I18n.t("branch."..node.id:gsub("%d+$",""))
+	local name=if node.id=="root" then I18n.t("research.root") else I18n.t("branch."..node.branch.id)
 	if node.id=="root" then return name end
-	return name.." "..rank(node)
+	return name.." "..node.level
 end
 
 local function refresh()
@@ -167,30 +159,34 @@ local function refresh()
 	center.Text=I18n.t("research.center")
 	local coins=if data then math.floor(data.coins) else 0
 	local owned=if data then data.purchased else {root=true}
-	local fraction=if data then data.earthResearchProgress or 0 else 0
 	balance.Text=I18n.t("money").."  "..coins
 	for _,view in views do
 		local node=view.node
 		local bought=owned[node.id]==true
-		local open=node.parent and owned[node.parent]==true and TreeData.available(node,fraction,data and data.campaign and data.campaign.frontier)
+		local open=node.parent and owned[node.parent]==true and TreeData.available(node,data and data.campaign and data.campaign.frontier)
 		local focused=selected==node
-		local edge=if focused then Ui.ink elseif bought then ownedColor elseif open then accessible else locked
+		local edge=if focused then Ui.ink elseif bought then ownedColor elseif open then view.accent else locked
 		local fill=if bought or open then colors.Metal else colors.Inset
 		for _,p in view.border do p.BackgroundColor3=edge end
 		for _,p in view.fill do p.BackgroundColor3=fill end
-		if connections[node.id] then connections[node.id].BackgroundColor3=if bought then ownedColor elseif open then accessible else locked end
-		view.name.Text=if bought or open or node.afterOrbit then textFor(node) else "?"
-		view.name.TextColor3=if bought then ownedColor elseif open then Ui.ink else Ui.muted
+		if connections[node.id] then connections[node.id].BackgroundColor3=if bought then ownedColor elseif open then view.accent else locked end
+		view.name.Text=if node.branch then tostring(node.level) else textFor(node)
+		view.name.TextColor3=if bought then ownedColor else view.accent
 		view.price.Text=if bought then "✓" elseif open then tostring(node.cost) else ""
 	end
 	local node=selected
 	selectedName.Text=if node then textFor(node) else I18n.t("research.choose")
 	local canBuy=false
 	if node and node.id~="root" then
-		local stat,value=next(node.effect)
-		if stat=="luck" then value*=100 elseif stat=="impulse" then value*=.15 end
-		detail.Text=I18n.t(if node.id=="drone2" then "effect.drone.fast" else "effect."..stat,if stat=="income" then value*100 else value)
-		local available=TreeData.available(node,fraction,data and data.campaign and data.campaign.frontier)
+		local effects={}
+		if node.overload then
+			table.insert(effects,I18n.t("effect.overload",node.overload.rate*100,node.overload.limit))
+		end
+		for stat,value in node.effect do
+			table.insert(effects,I18n.t("research.effect."..stat,if stat=="radius" then value else value*100))
+		end
+		detail.Text=table.concat(effects," · ")
+		local available=TreeData.available(node,data and data.campaign and data.campaign.frontier)
 		canBuy=available and owned[node.parent] and not owned[node.id] and coins>=node.cost
 		local lockKey,lockArg=TreeData.lockReason(node)
 		action.Text=if owned[node.id] then I18n.t("upgrade.owned")
@@ -226,9 +222,11 @@ for _,node in TreeData.Nodes do
 	Ui.press(button,surface)
 	local view={
 		node=node, surface=surface, border=hex(surface,83,locked), fill=hex(surface,77,Ui.dark),
-		name=Ui.label(surface,5,21,74,20,"",{center=true,heading=true,size=13}),
-		price=Ui.label(surface,6,40,72,17,"",{center=true,color=Ui.amber,size=12}),
+		accent=if node.branch then Color3.fromHex(string.format("%06X",node.branch.accent)) else colors.Yellow,
+		name=Ui.label(surface,5,if node.branch then 39 else 21,74,17,"",{center=true,heading=true,size=13}),
+		price=Ui.label(surface,6,if node.branch then 54 else 40,72,15,"",{center=true,color=Ui.amber,size=12}),
 	}
+	if node.branch then UITheme.BranchIcon(surface,node.branch.id,view.accent) end
 	views[node.id]=view
 	button.Activated:Connect(function(input)
 		if dragged and input and (input.UserInputType==inputTypes.MouseButton1 or input.UserInputType==inputTypes.Touch) then return end

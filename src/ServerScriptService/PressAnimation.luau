@@ -101,7 +101,10 @@ function PressAnimation:feed(target,info)
 	tween.Completed:Wait()
 end
 
-function PressAnimation:cycle()
+function PressAnimation:cycle(scale)
+	local function scaled(info)
+		return TweenInfo.new(info.Time*scale,info.EasingStyle,info.EasingDirection)
+	end
 	self.lamp.Color=GOLD
 	self.billet.Size=self.cubeSize
 	self.billet.CFrame=self.cubeFrame
@@ -110,37 +113,38 @@ function PressAnimation:cycle()
 		piece.part.Size=piece.size
 		piece.part.Transparency=0
 	end
-	self:feed("start",load)
-	self:feed("throat",convey)
-	self:feed("pose",transfer)
+	self:feed("start",scaled(load))
+	self:feed("throat",scaled(convey))
+	self:feed("pose",scaled(transfer))
 
 	for _,piece in self.pieces do
-		animate(piece.part,strokeDown,{
+		animate(piece.part,scaled(strokeDown),{
 			Size=piece.size*.46,
 			CFrame=self.cubeFrame:Lerp(piece.pose,.33),
 		})
 	end
-	self:moveRam(self.travel,strokeDown).Completed:Wait()
+	self:moveRam(self.travel,scaled(strokeDown)).Completed:Wait()
 	local impact = self.platen:FindFirstChild("Press impact")
 	if impact then impact:Play() end
 	for _,piece in self.pieces do piece.part.Transparency=1 end
 	self.billet.Transparency=0
-	task.wait(.15)
-	self:moveRam(0,strokeUp).Completed:Wait()
-	animate(self.billet,output,{CFrame=self.exit}).Completed:Wait()
+	task.wait(.15*scale)
+	self:moveRam(0,scaled(strokeUp)).Completed:Wait()
+	animate(self.billet,scaled(output),{CFrame=self.exit}).Completed:Wait()
 	self.lamp.Color=self.lampIdle
-	task.wait(.33)
-	animate(self.billet,fade,{Transparency=1}).Completed:Wait()
+	task.wait(.33*scale)
+	animate(self.billet,scaled(fade),{Transparency=1}).Completed:Wait()
 end
 
-function PressAnimation:enqueue()
-	self.pending=true
+function PressAnimation:enqueue(scale)
+	self.pending=scale
 	if self.running then return end
 	self.running=true
 	task.spawn(function()
 		while self.pending do
-			self.pending=false
-			self:cycle()
+			local nextScale=self.pending
+			self.pending=nil
+			self:cycle(nextScale)
 		end
 		self.running=false
 	end)

@@ -153,6 +153,10 @@ collectionButton.Activated:Connect(CollectionUI.toggle)
 local inviteButton = shortcut(navigation, "InviteShortcut")
 inviteButton.LayoutOrder = 3
 inviteButton.Activated:Connect(InviteUI.toggle)
+local premium=shortcut(navigation,"PremiumShortcut")
+premium.LayoutOrder=4
+local bindPremium=require(script.Parent:WaitForChild("PassShopUI"))
+bindPremium(premium)
 
 local cargoBox = window("Cargo", 188, 64, 21)
 cargoBox.AnchorPoint = Vector2.new(0, 1)
@@ -241,12 +245,12 @@ local function layoutHud()
 	topStack.Position = UDim2.new(.5, 0, 0, if narrow then 72 else 10)
 	local objectiveWidth = if compactNav and dockOpen then width - 2 * (dockWidth + 18) else width - 20
 	objective.Size = UDim2.fromOffset(math.min(280, objectiveWidth), 62)
-	local columns = if compactNav then 4 elseif portrait then 2 else 1
-	local cellWidth = if compactNav then math.min(146,math.floor((compactHudWidth - 38) / 4))
+	local columns = if compactNav then 5 elseif portrait then 2 else 1
+	local cellWidth = if compactNav then math.min(146,math.floor((compactHudWidth - 38) / 5))
 		elseif portrait then math.min(146, math.floor((width - 32) / 3)) else 146
 	navLayout.FillDirectionMaxCells = columns
 	navLayout.CellSize = UDim2.fromOffset(cellWidth, 44)
-	navigation.Size = UDim2.fromOffset(columns * (cellWidth + 6) - 6, math.ceil(4 / columns) * 50 - 6)
+	navigation.Size = UDim2.fromOffset(columns * (cellWidth + 6) - 6, math.ceil(5 / columns) * 50 - 6)
 	local navY = if narrow then 174 elseif short then 112 else math.max(112, math.floor(height * .28))
 	navigation.Position = UDim2.fromOffset(10, navY)
 

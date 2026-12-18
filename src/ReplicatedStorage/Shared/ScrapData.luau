@@ -66,8 +66,9 @@ function ScrapData.Roll(random,luck,rarity)
 	else
 		local total=0
 		local weights={}
+		local shift=math.clamp(luck or 0,0,.30)*100
 		for i=1,5 do
-			local weight=tiers[i][2]*(if i>=3 then 1+(luck or 0) else 1)
+			local weight=tiers[i][2]+(if i==1 then -shift elseif i==2 then shift else 0)
 			weights[i]=weight
 			total+=weight
 		end

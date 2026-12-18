@@ -216,4 +216,38 @@ function UITheme.CreateProgressBar(parent, name, size)
 	return track, fill
 end
 
+local branchIcons = {
+	radius={"..#..",".###.","##.##",".###.","..#.."},
+	cap={".###.","#####","##.##","#####","#####"},
+	force={"#...#","##.##",".###.","..#..","..#.."},
+	income={".###.","##.##",".###.","##.##",".###."},
+	press={"#####","..#..","#####",".###.","#####"},
+	luck={"..#..","#.#.#",".###.","##.##","#...#"},
+	impulse={"...##","..##.",".###.","..#..",".#..."},
+	drone={"#...#",".###.","#####",".###.","#...#"},
+	dismantle={"##..#",".##.#","..##.","..###","...##"},
+	automation={".#.#.","#####","#.#.#","#####",".#.#."},
+	overload={"..#..",".###.","#####",".###.","#.#.#"},
+	pressEngineering={"##.##","##.##",".....","#####",".###."},
+	movement={"...##","..##.","#####","..##.","...##"},
+}
+
+function UITheme.BranchIcon(parent, branch, accent)
+	local icon=frame(parent,"BranchIcon",UDim2.fromOffset(40,40),colors.Track)
+	icon.AnchorPoint=Vector2.new(.5,0)
+	icon.Position=UDim2.new(.5,0,0,1)
+	corner(icon,UDim.new(0,5))
+	stroke(icon,accent,1)
+	for row,line in branchIcons[branch] do
+		for column=1,5 do
+			if line:sub(column,column)=="#" then
+				local pixel=frame(icon,"Pixel",UDim2.fromOffset(5,5),accent)
+				pixel.Position=UDim2.fromOffset(5+(column-1)*6,5+(row-1)*6)
+				corner(pixel,UDim.new(0,1))
+			end
+		end
+	end
+	return icon
+end
+
 return UITheme

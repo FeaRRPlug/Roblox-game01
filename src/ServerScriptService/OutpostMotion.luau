@@ -15,14 +15,14 @@ function Motion.refinery(model)
 	local busy=false
 	local active=true
 	local tween
-	local function run()
+	local function run(scale)
 		if not active or busy then return false end
 		busy=true
 		task.defer(function()
 			if not active then return end
 			light.Color=Color3.fromRGB(130,238,172)
 			for _,angle in {-25,0,25,0} do
-				tween=move(diverter,.38,{CFrame=center*CFrame.Angles(0,math.rad(angle),0)})
+				tween=move(diverter,.38*(scale or 1),{CFrame=center*CFrame.Angles(0,math.rad(angle),0)})
 				tween.Completed:Wait()
 				if not active then return end
 			end

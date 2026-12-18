@@ -174,12 +174,14 @@ UserInputService.InputBegan:Connect(function(input, processed)
 end)
 
 remotes:WaitForChild("EconomyTick").OnClientEvent:Connect(Hud.setEconomy)
-local medal
+local ringStyle
 remotes.StateUpdate.OnClientEvent:Connect(function(state)
 	radius(state.radius or Config.Magnet.BaseRadius)
-	if medal ~= state.archiveMedal then
-		medal = state.archiveMedal
-		local tint = if medal then ColorSequence.new(Color3.fromRGB(247,195,94),Color3.fromRGB(185,118,241))
+	local style = if player:GetAttribute("VIP") then "vip" elseif state.archiveMedal then "collector" else "default"
+	if ringStyle ~= style then
+		ringStyle = style
+		local tint = if style=="vip" then ColorSequence.new(Color3.fromRGB(255,235,120),Color3.fromRGB(255,132,88))
+			elseif style=="collector" then ColorSequence.new(Color3.fromRGB(247,195,94),Color3.fromRGB(185,118,241))
 			else ColorSequence.new(Color3.fromRGB(105,212,206))
 		for _, beam in arcs do beam.Color = tint end
 	end
