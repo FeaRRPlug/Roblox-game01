@@ -13,18 +13,28 @@ function Motion.refinery(model)
 	local light=model:WaitForChild("Refinery Lamp")
 	local center=diverter.CFrame
 	local busy=false
-	return function()
-		if busy then return false end
+	local active=true
+	local tween
+	local function run()
+		if not active or busy then return false end
 		busy=true
 		task.defer(function()
+			if not active then return end
 			light.Color=Color3.fromRGB(130,238,172)
 			for _,angle in {-25,0,25,0} do
-				move(diverter,.38,{CFrame=center*CFrame.Angles(0,math.rad(angle),0)}).Completed:Wait()
+				tween=move(diverter,.38,{CFrame=center*CFrame.Angles(0,math.rad(angle),0)})
+				tween.Completed:Wait()
+				if not active then return end
 			end
+			tween=nil
 			light.Color=Color3.fromRGB(220,154,63)
 			busy=false
 		end)
 		return true
+	end
+	return run,function()
+		active=false
+		if tween then tween:Cancel() end
 	end
 end
 
@@ -39,8 +49,9 @@ function Motion.airlock(habitat,players)
 	center/=math.max(1,#doors)
 	local open=false
 	local lastNear=-math.huge
+	local active=true
 	task.spawn(function()
-		while true do
+		while active do
 			local now=os.clock()
 			for _,player in players:GetPlayers() do
 				local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
@@ -56,7 +67,7 @@ function Motion.airlock(habitat,players)
 				end
 				if not open then
 					task.delay(.8,function()
-						if not open and os.clock()-lastNear>=1.6 then
+						if active and not open and os.clock()-lastNear>=1.6 then
 							for _,item in doors do item.door.CanCollide=true end
 						end
 					end)
@@ -65,6 +76,7 @@ function Motion.airlock(habitat,players)
 			task.wait(.20)
 		end
 	end)
+	return function() active=false end
 end
 
 function Motion.crane(model)

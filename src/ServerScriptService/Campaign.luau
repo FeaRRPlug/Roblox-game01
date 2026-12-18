@@ -31,13 +31,14 @@ local function draw(job)
 	end
 end
 
-local function makeJob(id,region,press,quick)
+function Campaign:attach(id,region,press)
 	local complex=region:WaitForChild("Flight Complex")
 	local control=complex:WaitForChild("Ignition control"):WaitForChild("Ignition")
 	local ship=if id=="mars" then region:WaitForChild("Exterior launch complex"):WaitForChild("Mars expedition rocket")
 		else complex:WaitForChild("Orbiter")
-	local job={pad=control,prompt=control:WaitForChild("Ignition Prompt"),ship=ship,press=press,
-		paid=0,launched=false,total=if quick then 1 else Route.worlds[id].price,round=1,revision=0,parts={},flying=false}
+	local job=self.jobs[id]
+	job.pad,job.prompt,job.ship,job.press=control,control:WaitForChild("Ignition Prompt"),ship,press
+	job.parts={}
 	for _,section in ship:GetChildren() do
 		local threshold=RocketProgress.ExpeditionThresholds[section.Name]
 		if not threshold then continue end
@@ -48,7 +49,23 @@ local function makeJob(id,region,press,quick)
 		end
 	end
 	draw(job)
-	return job
+	local api=self.api
+	local prompt=job.prompt
+	prompt.Triggered:Connect(function(player)
+		local state=api.states[player]
+		if job.pad==control and state and state.biome==id and not state.travelling and api.near(player,control,prompt) then
+			api.send(player)
+			api.remote:FireClient(player,"open",id)
+		end
+	end)
+end
+
+function Campaign:detach(id)
+	local job=self.jobs[id]
+	if job.timer then task.cancel(job.timer) end
+	job.timer,job.flying=nil,false
+	job.pad,job.prompt,job.ship,job.press,job.parts=nil,nil,nil,nil,nil
+	job.revision+=1
 end
 
 function Campaign:frontier(state)
@@ -58,7 +75,7 @@ end
 function Campaign:snapshot(state)
 	local job=self.jobs[state.biome]
 	local summary={frontier=self:frontier(state)}
-	if job then
+	if job and job.pad then
 		summary.built=job.paid
 		summary.price=job.total
 		summary.pad=job.pad.Position
@@ -97,7 +114,7 @@ function Campaign:merge(projects)
 		job.revision+=1
 		job.puzzle,job.answer=nil,nil
 		if paid==job.total and round<=3 then job.puzzle,job.answer=problem(id,round,self.random) end
-		draw(job)
+		if job.parts then draw(job) end
 		self:update(id)
 	end
 end
@@ -137,6 +154,7 @@ function Campaign:launch(player,id,job)
 	job.revision+=1
 	local function finish(skipping)
 		if not job.flying then return end
+		job.timer=nil
 		job.flying=false
 		job.launched=true
 		local landings={}
@@ -157,9 +175,10 @@ function Campaign:launch(player,id,job)
 		end
 		self:update(id)
 	end
-	local timer=task.delay(FlightData.BoardingTime+FlightData.CabinHoldTime+6.6,finish)
+	job.timer=task.delay(FlightData.BoardingTime+FlightData.CabinHoldTime+6.6,finish)
 	local function skip()
-		task.cancel(timer)
+		if not job.timer then return end
+		task.cancel(job.timer)
 		finish(true)
 	end
 	for _,seat in crew do
@@ -175,23 +194,14 @@ function Campaign.new(api)
 	local self=setmetatable({jobs={},api=api,random=Random.new(),quick=api.quick,
 		preview=Route.rank[api.preview] or 1},Campaign)
 	for id in Route.worlds do
-		local site=api.outer.sites[id]
-		local job=if site then makeJob(id,site.root,site.root:WaitForChild("Outer Press"),api.quick)
-			else makeJob(id,api.mars,api.marsPress,api.quick)
-		self.jobs[id]=job
-		job.prompt.Triggered:Connect(function(player)
-			local state=api.states[player]
-			if state and state.biome==id and not state.travelling and api.near(player,job.pad,job.prompt) then
-				api.send(player)
-				api.remote:FireClient(player,"open",id)
-			end
-		end)
+		self.jobs[id]={paid=0,launched=false,total=if api.quick then 1 else Route.worlds[id].price,
+			round=1,revision=0,flying=false}
 	end
 	api.remote.OnServerEvent:Connect(function(player,id,rev,choice)
 		local state=api.states[player]
 		if not state or not state.initialized or state.travelling or id~=state.biome or not state.profile.ready then return end
 		local job=self.jobs[id]
-		if not job or job.flying or job.revision~=rev or job.paid<job.total then return end
+		if not job or not job.pad or job.flying or job.revision~=rev or job.paid<job.total then return end
 		if not Route.allowed(self:frontier(state),id) or not api.near(player,job.pad,job.prompt) then return end
 		local now=os.clock()
 		if now-(state.lastCommand or -math.huge)<.25 then return end

@@ -83,30 +83,37 @@ local atmosphere=Lighting:FindFirstChildOfClass("Atmosphere") or Instance.new("A
 atmosphere.Parent=Lighting
 local activeLighting
 local ventEffects={}
+local function addVent(vent,id)
+	if not vent:IsA("BasePart") or vent.Name~="Atmosphere Vent" or vent:FindFirstChild("Local steam") then return end
+	local fx=Instance.new("ParticleEmitter")
+	fx.Name="Local steam"
+	fx.Texture="rbxasset://textures/particles/smoke_main.dds"
+	fx.Color=ColorSequence.new(rgb(skies[id].air))
+	fx.Lifetime=NumberRange.new(2.4,4.1)
+	fx.Speed=NumberRange.new(1.7,3.8)
+	fx.Rate=5
+	fx.Acceleration=Vector3.new(.45,1.3,0)
+	fx.Size=NumberSequence.new({NumberSequenceKeypoint.new(0,.35),NumberSequenceKeypoint.new(1,4.3)})
+	fx.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,.44),NumberSequenceKeypoint.new(1,1)})
+	fx.SpreadAngle=Vector2.new(13,24)
+	fx.Parent=vent
+	table.insert(ventEffects,fx)
+end
+
 local function setVents(id)
 	for _,fx in ventEffects do fx:Destroy() end
 	table.clear(ventEffects)
 	local maps=workspace:FindFirstChild("Other Destinations")
 	local area=maps and maps:FindFirstChild(id)
 	if not area then return end
-	for _,vent in area:GetChildren() do
-		if vent.Name=="Atmosphere Vent" then
-			local fx=Instance.new("ParticleEmitter")
-			fx.Name="Local steam"
-			fx.Texture="rbxasset://textures/particles/smoke_main.dds"
-			fx.Color=ColorSequence.new(rgb(skies[id].air))
-			fx.Lifetime=NumberRange.new(2.4,4.1)
-			fx.Speed=NumberRange.new(1.7,3.8)
-			fx.Rate=5
-			fx.Acceleration=Vector3.new(.45,1.3,0)
-			fx.Size=NumberSequence.new({NumberSequenceKeypoint.new(0,.35),NumberSequenceKeypoint.new(1,4.3)})
-			fx.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,.44),NumberSequenceKeypoint.new(1,1)})
-			fx.SpreadAngle=Vector2.new(13,24)
-			fx.Parent=vent
-			table.insert(ventEffects,fx)
-		end
-	end
+	for _,vent in area:GetChildren() do addVent(vent,id) end
 end
+
+workspace.DescendantAdded:Connect(function(vent)
+	if vent.Name~="Atmosphere Vent" or not activeLighting then return end
+	local maps=workspace:FindFirstChild("Other Destinations")
+	if maps and vent.Parent==maps:FindFirstChild(activeLighting) then addVent(vent,activeLighting) end
+end)
 
 local function surfaceLighting(id)
 	if activeLighting==id then return end

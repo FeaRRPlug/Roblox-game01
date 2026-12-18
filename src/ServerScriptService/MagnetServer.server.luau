@@ -3,6 +3,27 @@
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerStorage = game:GetService("ServerStorage")
+
+local templates=ServerStorage:FindFirstChild("WorldTemplates")
+if not templates then
+	templates=Instance.new("Folder")
+	templates.Name="WorldTemplates"
+	templates.Parent=ServerStorage
+end
+local function storeTemplate(region)
+	-- Workspace takes precedence for places that still ship the maps there.
+	local previous=templates:FindFirstChild(region.Name)
+	if previous then previous:Destroy() end
+	region.Archivable=true
+	region.Parent=templates
+end
+local authoredMars=workspace:FindFirstChild("Mars Outpost")
+if authoredMars then storeTemplate(authoredMars) end
+local destinations=workspace:FindFirstChild("Other Destinations") or Instance.new("Folder")
+destinations.Name="Other Destinations"
+for _,region in destinations:GetChildren() do storeTemplate(region) end
+destinations.Parent=workspace
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
@@ -48,7 +69,20 @@ local earthProjects={}
 local closingProfiles={}
 
 local world = workspace:WaitForChild("ScrapWorld")
-local mars=workspace:WaitForChild("Mars Outpost")
+local loaded,sites={},{}
+local maps,cleanedTerrain={},{}
+local loadSurface,unloadSurface
+local Outposts=require(script.Parent:WaitForChild("OtherDestinations"))
+local SurfaceStations=require(script.Parent:WaitForChild("SurfaceStations"))
+for _,id in FlightData.Destinations do
+	maps[id]=templates:FindFirstChild(if id=="mars" then "Mars Outpost" else id)
+	if maps[id] then
+		maps[id].Archivable=true
+	else
+		warn("[Magnet] Missing world template: "..id)
+	end
+end
+local marsSpawn,marsFallY,marsSort,marsSortPrompt,marsDrones,marsRefinery,marsScrapField,marsSpots
 local SurfaceLayout=require(script.Parent:WaitForChild("SurfaceLayout"))
 local earthSpawn=world:WaitForChild("PlayerRoute"):WaitForChild("Start")
 local function configurePrompt(instance)
@@ -59,39 +93,23 @@ local function configurePrompt(instance)
 end
 workspace.DescendantAdded:Connect(configurePrompt)
 for _, instance in workspace:GetDescendants() do configurePrompt(instance) end
-local marsSpawn=mars:WaitForChild("Habitat Spawn")
 SurfaceLayout.fitRoads(world,"earth")
-SurfaceLayout.fitRoads(mars,"mars")
 local earthFallY=SurfaceLayout.protect(world,"earth",earthSpawn)
-local marsFallY=SurfaceLayout.protect(mars,"mars",marsSpawn)
 local marsPreview=RunService:IsStudio() and script.Parent:WaitForChild("MarsPreviewStart").Value
 local Animation=require(script.Parent:WaitForChild("OutpostMotion"))
-local outer=require(script.Parent:WaitForChild("OtherDestinations")).new(workspace:FindFirstChild("Other Destinations"))
 local previewSelection=script.Parent:FindFirstChild("OutpostPreviewStart")
-local previewId=if RunService:IsStudio() and previewSelection and outer.sites[previewSelection.Value] then previewSelection.Value
-	elseif marsPreview then "mars" else "earth"
-local marsStations=mars:WaitForChild("Interior buildings")
-local marsSort=marsStations:WaitForChild("Sorting and metallurgy"):WaitForChild("Mars Sorting")
-local marsDrones=marsStations:WaitForChild("Drone service shelter"):WaitForChild("Mars Drones")
+local previewId=if RunService:IsStudio() and previewSelection and maps[previewSelection.Value] then previewSelection.Value
+	elseif marsPreview and maps.mars then "mars" else "earth"
 local earthRefinery
-local marsRefinery
 local marsCount=0
 local stations = world:WaitForChild("Stations")
 local yardActivities=world:WaitForChild("Yard Activities")
 local contractPoint=yardActivities:WaitForChild("Contracts"):WaitForChild("Contract Desk")
 local contractStations={earth={point=contractPoint,prompt=contractPoint:WaitForChild("Contract Desk Prompt")}}
-local marsContract=require(script.Parent:WaitForChild("SurfaceStations")).mars(mars)
-contractStations.mars={point=marsContract.Parent,prompt=marsContract}
-for id,site in outer.sites do
-	local prompt=site.contractPrompt
-	contractStations[id]={point=prompt.Parent,prompt=prompt}
-end
 local dronePoint=yardActivities:WaitForChild("Capsules"):WaitForChild("Drone Terminal")
 local sortPoint=yardActivities:WaitForChild("Sorting Intake"):WaitForChild("Sorting Terminal")
 local sortPrompt=sortPoint:WaitForChild("Sorting Terminal Prompt")
 earthRefinery=Animation.refinery(yardActivities:WaitForChild("Sorting Intake"):WaitForChild("Material Recovery Unit"))
-marsRefinery=Animation.refinery(marsStations:WaitForChild("Sorting and metallurgy"):WaitForChild("Material Recovery Unit"))
-local marsSortPrompt=marsSort:WaitForChild("Mars Sorting Prompt")
 local pressStation=stations:WaitForChild("PressStation")
 local depositPoint=pressStation:WaitForChild("DepositPoint")
 local PressAnimation=require(script.Parent:WaitForChild("PressAnimation"))
@@ -111,10 +129,6 @@ local skipFlight={}
 local scrapField = Instance.new("Folder")
 scrapField.Name = "LooseScrap"
 scrapField.Parent = world
-local marsScrapField=Instance.new("Folder")
-marsScrapField.Name="Mars Loose Salvage"
-marsScrapField.Parent=mars
-
 local spots = world:WaitForChild("ScrapSpawns"):GetChildren()
 table.sort(spots, function(a, b)
 	return a.Name < b.Name
@@ -217,7 +231,7 @@ local function refineryQuote(state)
 end
 
 local function scrapWaypoint(player,state)
-	if not outer.sites[state.biome] then return nil end
+	if not sites[state.biome] then return nil end
 	local character=player.Character
 	local root=character and character:FindFirstChild("HumanoidRootPart")
 	if not root then return nil end
@@ -446,7 +460,7 @@ end
 
 local function makeScrap(spot, id, isMars)
 	local biome=if isMars==true then "mars" elseif type(isMars)=="string" then isMars else "earth"
-	local site=outer.sites[biome]
+	local site=sites[biome]
 	spot = spot or chooseSpot()
 	if not spot or occupied[spot] or (biome~="earth" and biome~="mars" and not site) then return end
 	id = id or ScrapData.Roll(random,maxLuck())
@@ -495,7 +509,7 @@ local function removeScrap(model, entry)
 	if relicLive[entry.id]==model then relicLive[entry.id]=nil end
 	occupied[entry.spot] = nil
 	lastCleared[entry.spot] = os.clock()
-	local site=outer.sites[entry.biome]
+	local site=sites[entry.biome]
 	if site then site.count-=1 elseif entry.mars then marsCount-=1 else fieldCount-=1 end
 	scrapParts[model] = nil
 	model:Destroy()
@@ -570,7 +584,7 @@ local function setSurfaceGravity(root,biome)
 end
 
 local function surfaceSpawn(biome)
-	local site=outer.sites[biome]
+	local site=sites[biome]
 	if site then return site.spawn,site.fallY end
 	if biome=="mars" then return marsSpawn,marsFallY end
 	return earthSpawn,earthFallY
@@ -585,13 +599,14 @@ end
 local function setupCharacter(character,player)
 	local root = character:WaitForChild("HumanoidRootPart")
 	local humanoid = character:WaitForChild("Humanoid")
+	local state=states[player]
+	if not state or player.Character~=character then return end
 
 	root.Anchored = false
 	humanoid.WalkSpeed = 16
 	humanoid.JumpPower = 50
-	local state=states[player]
-	setSurfaceGravity(root,if state then state.biome else "earth")
-	moveToBase(root,surfaceSpawn(if state then state.biome else "earth"))
+	setSurfaceGravity(root,state.biome)
+	moveToBase(root,surfaceSpawn(state.biome))
 	print("[Magnet] персонаж готов: " .. character.Name)
 end
 
@@ -601,16 +616,20 @@ local function trackPlayer(player)
 		player:Kick("Island full / Остров заполнен (4/4)")
 		return
 	end
+	loadSurface(previewId)
 	stateFor(player)
 	player.CharacterAdded:Connect(function(character) setupCharacter(character,player) end)
 	if player.Character then
-		setupCharacter(player.Character,player)
+		task.spawn(setupCharacter,player.Character,player)
 	end
 end
 
-Players.PlayerAdded:Connect(trackPlayer)
-for _, player in ipairs(Players:GetPlayers()) do
-	trackPlayer(player)
+local function releaseFocus(player,state)
+	local focus=state.landingFocus
+	if not focus then return end
+	state.landingFocus=nil
+	player:RemoveReplicationFocus(focus.point)
+	focus.point=nil
 end
 
 local function closeProfile(profile)
@@ -625,7 +644,13 @@ Players.PlayerRemoving:Connect(function(player)
 	states[player]=nil
 	crew[player]=nil
 	skipFlight[player]=nil
-	if state then closeProfile(state.profile) end
+	if state then
+		releaseFocus(player,state)
+		if state.cancelLanding then state.cancelLanding() end
+		unloadSurface(state.biome)
+		if state.inbound then unloadSurface(state.inbound) end
+		closeProfile(state.profile)
+	end
 end)
 
 game:BindToClose(function()
@@ -693,7 +718,7 @@ YardRequest.OnServerEvent:Connect(function(player, verb, id)
 			point = marsDrones
 			prompt = point:FindFirstChild("Mars Drones Prompt")
 		else
-			local site = outer.sites[state.biome]
+			local site = sites[state.biome]
 			local pad = site and site.root:FindFirstChild("Drone service pad")
 			point = pad and pad:FindFirstChild("Drone Terminal")
 			prompt = point and point:FindFirstChild("Outpost Drones Prompt")
@@ -731,7 +756,7 @@ end
 local function refineryFor(player)
 	local state=states[player]
 	if not state or not state.initialized or state.travelling then return nil end
-	local site=outer.sites[state.biome]
+	local site=sites[state.biome]
 	if site then
 		local device=site.root:WaitForChild("Outer Sorting")
 		if isNearby(player,device,device:WaitForChild("Outer Sorting Prompt")) then return function() return true end end
@@ -748,10 +773,6 @@ local function openRefinery(player)
 	refineryRemote:FireClient(player,"open")
 end
 sortPrompt.Triggered:Connect(openRefinery)
-marsSortPrompt.Triggered:Connect(openRefinery)
-for _,site in outer.sites do
-	site.root:WaitForChild("Outer Sorting"):WaitForChild("Outer Sorting Prompt").Triggered:Connect(openRefinery)
-end
 refineryRemote.OnServerEvent:Connect(function(player,action)
 	local state=states[player]
 	if action~="process" or not state or not state.profile.ready then return end
@@ -762,7 +783,7 @@ refineryRemote.OnServerEvent:Connect(function(player,action)
 	if not machine or state.load==0 then return end
 	local quote=refineryQuote(state)
 	if quote.reward==0 or not machine() then return end
-	if outer.sites[state.biome] then motion(state.biome,"Local Sorter") end
+	if sites[state.biome] then motion(state.biome,"Local Sorter") end
 	unload(state,state.load)
 	Profile.creditRefinery(state.profile,quote.reward)
 	task.spawn(Profile.save,state.profile)
@@ -1101,19 +1122,6 @@ expeditionRequest.OnServerEvent:Connect(function(player)
 	restoreEarth()
 end)
 
-local habitat=marsStations:WaitForChild("Habitat and airlock")
-local marsPress=marsStations:WaitForChild("Press building")
-local marsDeposit=marsPress:WaitForChild("Mars Press")
-local marsDepositPrompt=marsDeposit:WaitForChild("Mars Press Prompt")
-local help=mars:WaitForChild("Exterior arrival court"):WaitForChild("Mars Arrival Help")
-help:WaitForChild("Mars Arrival Help Prompt").Triggered:Connect(function(player)
-	if states[player] and states[player].biome=="mars" and isNearby(player,help,help:WaitForChild("Mars Arrival Help Prompt")) then
-		sendState(player,"mars.entryHint")
-	end
-end)
-Animation.airlock(habitat,Players)
-Animation.crane(mars:WaitForChild("Quarry crane"))
-
 local function pressLocal(player,state)
 	if not state.initialized or not state.profile.ready then return end
 	local batch=Config.Economy.UnitsPerBlock
@@ -1130,17 +1138,12 @@ local function pressLocal(player,state)
 	sendState(player,"world.pressResult",blocks)
 end
 
-marsDepositPrompt.Triggered:Connect(function(player)
-	local state=states[player]
-	if not state or state.biome~="mars" or state.travelling or not isNearby(player,marsDeposit,marsDepositPrompt) then return end
-	pressLocal(player,state)
-end)
-
 -- Camera cues are available before the distant map streams in.
 local approach = Instance.new("Folder")
 approach.Name = "Mars Camera Cues"
 for _,id in FlightData.Destinations do
-	local area=if id=="mars" then mars else outer.sites[id].root
+	local area=maps[id]
+	if not area then continue end
 	local folder=Instance.new("Folder")
 	folder.Name=id
 	for _,name in {"Landing Datum","Dome Look"} do
@@ -1155,12 +1158,17 @@ approach.Parent = ReplicatedStorage
 
 local function prepareLanding(player, point, duration)
 	if not workspace.StreamingEnabled then return end
+	local state=states[player]
+	releaseFocus(player,state)
+	local focus={point=point}
+	state.landingFocus=focus
 	player:AddReplicationFocus(point)
 	task.delay(duration, function()
-		if player.Parent == Players then player:RemoveReplicationFocus(point) end
+		if states[player]==state and state.landingFocus==focus then releaseFocus(player,state) end
 	end)
+	local position=point.Position
 	task.spawn(function()
-		pcall(function() player:RequestStreamAroundAsync(point.Position, 6) end)
+		pcall(function() player:RequestStreamAroundAsync(position,6) end)
 	end)
 end
 
@@ -1177,24 +1185,29 @@ travel=function(player,action,origin,landings,skipping)
 	if not state or not state.initialized or not state.profile.ready or state.travelling
 		or not FlightData.isDestination(action) or origin~=state.biome
 		or Route.order[Route.rank[origin]+1]~=action then return false end
-	local site=outer.sites[action]
-	if action~="mars" and not site then return false end
+	if not maps[action] then return false end
+	state.inbound=action
+	local destination=loadSurface(action)
 	local characterRoot=livingRoot(player)
-	local exit=if site then site.exit else mars:WaitForChild("Exterior Exit")
+	local exit=destination.exit
 	prepareLanding(player,exit,16)
 	state.travelling=true
 	if characterRoot then characterRoot.Anchored=true end
 	travelRemote:FireClient(player,"begin",workspace:GetServerTimeNow(),action,skipping)
+	local timer
+	local function cancelLanding()
+		if timer then task.cancel(timer); timer=nil end
+		landings[player]=nil
+		state.cancelLanding=nil
+		if characterRoot and characterRoot.Parent then characterRoot.Anchored=false end
+	end
 	local function finish(skipped)
 		if not landings[player] then return end
-		landings[player]=nil
-		if states[player]~=state then
-			if characterRoot and characterRoot.Parent then characterRoot.Anchored=false end
-			return
-		end
+		cancelLanding()
 		skipFlight[player]=nil
 		if skipped and not skipping then travelRemote:FireClient(player,"skipping") end
 		state.travelling=false
+		state.inbound=nil
 		changeSurface(state,action)
 		Profile.arrive(state.profile,action)
 		task.spawn(Profile.save,state.profile)
@@ -1204,15 +1217,23 @@ travel=function(player,action,origin,landings,skipping)
 			rootPart.Anchored=false
 			setSurfaceGravity(rootPart,action)
 		end
-		if characterRoot and characterRoot.Parent and characterRoot~=rootPart then characterRoot.Anchored=false end
-		sendState(player,if site then "world.landed."..action else "mars.landed")
+		unloadSurface(origin)
+		sendState(player,if action=="mars" then "mars.landed" else "world.landed."..action)
 		travelRemote:FireClient(player,"landed",nil,action)
 	end
 	landings[player]=finish
+	state.cancelLanding=cancelLanding
 	skipFlight[player]=function()
 		for _,land in table.clone(landings) do land(true) end
 	end
-	if skipping then finish(true) else task.delay(12.6,finish) end
+	if skipping then
+		finish(true)
+	else
+		timer=task.delay(12.6,function()
+			timer=nil
+			finish(false)
+		end)
+	end
 	return true
 end
 
@@ -1229,7 +1250,7 @@ local function grantExpeditionScrap(player,point,rarity)
 end
 
 campaign=Campaign.new({
-	states=states,outer=outer,mars=mars,marsPress=marsDeposit,preview=previewId,quick=quickTest,
+	states=states,preview=previewId,quick=quickTest,
 	near=isNearby,root=livingRoot,send=sendState,remote=campaignRemote,travel=travel,skipFlight=skipFlight,
 })
 
@@ -1263,8 +1284,10 @@ local function initializePlayer(player,state)
 	end
 
 	local worldId=saved.world or saved.destination
-	if previewId=="earth" and worldId and Route.allowed(Profile.frontier(profile),worldId) then
+	if previewId=="earth" and worldId and maps[worldId] and Route.allowed(Profile.frontier(profile),worldId) then
+		loadSurface(worldId)
 		state.biome=worldId
+		prepareLanding(player,surfaceSpawn(worldId),16)
 		if player.Character then task.spawn(setupCharacter,player.Character,player) end
 	end
 	profile.capture=function()
@@ -1282,7 +1305,7 @@ local function initializePlayer(player,state)
 	sendState(player)
 end
 
-outer:bind({
+local outpostActions={
 	state=function(player)
 		local state=states[player]
 		return if state and state.initialized and state.profile.ready then state else nil
@@ -1293,7 +1316,7 @@ outer:bind({
 	grant=grantExpeditionScrap,
 	press=pressLocal,
 	remote=campaignRemote,fx=motion,
-})
+}
 
 -- Дрон собирает подходящий лом в том же радиусе.
 task.spawn(function()
@@ -1333,7 +1356,6 @@ local function localScrap(id,rarity,first)
 	return ScrapData.Roll(random,0,"gold")
 end
 
-local marsSpots=mars:WaitForChild("Mars Scrap Spawns"):GetChildren()
 local function spawnMarsScrap()
 	local available={}
 	for _,spot in marsSpots do
@@ -1346,14 +1368,6 @@ local function spawnMarsScrap()
 	local rarity=if roll<.57 then "rare" elseif roll<.84 then "gold" elseif roll<.95 then "obsidian" else "common"
 	makeScrap(available[random:NextInteger(1,#available)],localScrap("mars",rarity,marsCount==0),true)
 end
-
-for _=1,10 do spawnMarsScrap() end
-task.spawn(function()
-	while true do
-		task.wait(5)
-		if marsCount<12 then spawnMarsScrap() end
-	end
-end)
 
 local fieldRarity={venus=.44,ceres=.34,europa=.38,titan=.35}
 local function spawnExpeditionScrap(id, site)
@@ -1368,21 +1382,103 @@ local function spawnExpeditionScrap(id, site)
 	local rarity=if roll<.07 then "gold" elseif roll<fieldRarity[id] then "rare" else "common"
 	makeScrap(ready[random:NextInteger(1,#ready)],localScrap(id,rarity,(site.count or 0)==0),id)
 end
-if next(outer.sites) then
-	for id,site in outer.sites do
+loadSurface=function(id)
+	if id=="earth" then return end
+	if loaded[id] then return loaded[id] end
+	local template=maps[id]
+	if not cleanedTerrain[id] then
+		SurfaceLayout.cleanTerrain(template,id)
+		cleanedTerrain[id]=true
+	end
+	local region=template:Clone()
+	local surface={root=region,exit=region:WaitForChild("Exterior Exit")}
+	local pressPoint, contract
+	if id=="mars" then
+		for _,child in region:GetChildren() do
+			if child.Name=="Mars Loose Salvage" then child:Destroy() end
+		end
+		SurfaceLayout.fitRoads(region,id)
+		marsSpawn=region:WaitForChild("Habitat Spawn")
+		marsFallY=SurfaceLayout.protect(region,id,marsSpawn)
+		marsSpots=region:WaitForChild("Mars Scrap Spawns"):GetChildren()
+		marsScrapField=Instance.new("Folder")
+		marsScrapField.Name="Mars Loose Salvage"
+		marsScrapField.Parent=region
+		local buildings=region:WaitForChild("Interior buildings")
+		local sorting=buildings:WaitForChild("Sorting and metallurgy")
+		marsSort=sorting:WaitForChild("Mars Sorting")
+		marsSortPrompt=marsSort:WaitForChild("Mars Sorting Prompt")
+		marsSortPrompt.Triggered:Connect(openRefinery)
+		local stopRefinery
+		marsRefinery,stopRefinery=Animation.refinery(sorting:WaitForChild("Material Recovery Unit"))
+		marsDrones=buildings:WaitForChild("Drone service shelter"):WaitForChild("Mars Drones")
+		pressPoint=buildings:WaitForChild("Press building"):WaitForChild("Mars Press")
+		local pressPrompt=pressPoint:WaitForChild("Mars Press Prompt")
+		pressPrompt.Triggered:Connect(function(player)
+			local state=states[player]
+			if state and state.biome==id and not state.travelling and isNearby(player,pressPoint,pressPrompt) then
+				pressLocal(player,state)
+			end
+		end)
+		local help=region:WaitForChild("Exterior arrival court"):WaitForChild("Mars Arrival Help")
+		local helpPrompt=help:WaitForChild("Mars Arrival Help Prompt")
+		helpPrompt.Triggered:Connect(function(player)
+			if states[player] and states[player].biome==id and isNearby(player,help,helpPrompt) then
+				sendState(player,"mars.entryHint")
+			end
+		end)
+		local stopAirlock=Animation.airlock(buildings:WaitForChild("Habitat and airlock"),Players)
+		surface.stop=function()
+			stopAirlock()
+			stopRefinery()
+		end
+		Animation.crane(region:WaitForChild("Quarry crane"))
+		contract=SurfaceStations.mars(region)
+		for _=1,10 do spawnMarsScrap() end
+	else
+		local site=Outposts.create(region,id)
+		sites[id]=site
+		region:WaitForChild("Outer Sorting"):WaitForChild("Outer Sorting Prompt").Triggered:Connect(openRefinery)
+		surface.stop=Outposts.bind(id,region,outpostActions)
+		contract=site.contractPrompt
+		pressPoint=region:WaitForChild("Outer Press")
 		for _=1,7 do spawnExpeditionScrap(id,site) end
 	end
-	task.spawn(function()
-		while true do
-			task.wait(5)
-			for id,site in outer.sites do
-				for _,state in states do
-					if state.biome==id then spawnExpeditionScrap(id,site); break end
-				end
-			end
-		end
-	end)
+	contractStations[id]={point=contract.Parent,prompt=contract}
+	campaign:attach(id,region,pressPoint)
+	loaded[id]=surface
+	region.Parent=if id=="mars" then workspace else destinations
+	return surface
 end
+
+unloadSurface=function(id)
+	local surface=loaded[id]
+	if not surface then return end
+	for _,state in states do
+		if state.biome==id or state.inbound==id then return end
+	end
+	surface.stop()
+	campaign:detach(id)
+	for model,entry in scrapParts do
+		if entry.biome==id then removeScrap(model,entry) end
+	end
+	for spot in lastCleared do
+		if spot:IsDescendantOf(surface.root) then lastCleared[spot]=nil end
+	end
+	loaded[id],sites[id],contractStations[id]=nil,nil,nil
+	if id=="mars" then
+		marsSpawn,marsFallY,marsSort,marsSortPrompt,marsDrones,marsRefinery,marsScrapField,marsSpots=nil,nil,nil,nil,nil,nil,nil,nil
+	end
+	surface.root:Destroy()
+end
+
+task.spawn(function()
+	while true do
+		task.wait(5)
+		if loaded.mars and marsCount<12 then spawnMarsScrap() end
+		for id,site in sites do spawnExpeditionScrap(id,site) end
+	end
+end)
 
 -- A named trophy enters the yard at most once per island server.
 task.spawn(function()
@@ -1433,6 +1529,9 @@ task.spawn(function()
 		end
 	end
 end)
+
+Players.PlayerAdded:Connect(trackPlayer)
+for _,player in Players:GetPlayers() do trackPlayer(player) end
 
 local worldReady = Instance.new("BoolValue")
 worldReady.Name = "WorldReady"

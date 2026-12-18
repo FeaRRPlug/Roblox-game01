@@ -2,6 +2,12 @@
   "name": "Roblox-game",
   "tree": {
     "$className": "DataModel",
+    "Workspace": {
+      "$ignoreUnknownInstances": true,
+      "$properties": {
+        "StreamingEnabled": true
+      }
+    },
     "ReplicatedStorage": {
       "$properties": {
         "SerializedOverrides": {

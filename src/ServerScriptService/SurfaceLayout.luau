@@ -5,6 +5,50 @@ local SurfaceLayout = {}
 local EARTH_PATH_TOP = -15.96
 local OUTPOST_ROAD_TOP = .215
 
+function SurfaceLayout.cleanTerrain(world: Instance, id: string)
+	local terrain = world:FindFirstChild(if id == "mars" then "Mars terrain models" else "Terrain")
+	if not terrain then return end
+	local seen: {[Instance]: {[string]: {Part | WedgePart}}} = {}
+	for _, piece in terrain:GetDescendants() do
+		if not (piece:IsA("Part") or piece:IsA("WedgePart")) or not piece.Anchored or not piece.Parent
+			or #piece:GetChildren() > 0 or #piece:GetTags() > 0 or next(piece:GetAttributes()) then continue end
+		if piece:IsA("WedgePart") and piece.Transparency == 1 and not piece.CastShadow
+			and not (piece.CanCollide or piece.CanTouch or piece.CanQuery) then
+			piece:Destroy()
+			continue
+		end
+		local siblings = seen[piece.Parent]
+		if not siblings then
+			siblings = {}
+			seen[piece.Parent] = siblings
+		end
+		-- Use the string only to narrow the candidates. Compare the exact transforms below.
+		local key = piece.ClassName .. ":" .. piece.Name .. ":" .. tostring(piece.CFrame) .. ":" .. tostring(piece.Size)
+		local matches = siblings[key]
+		if not matches then
+			matches = {}
+			siblings[key] = matches
+		end
+		local duplicate = false
+		for _, other in matches do
+			if piece.CFrame == other.CFrame and piece.Size == other.Size
+				and (not piece:IsA("Part") or (other:IsA("Part") and piece.Shape == other.Shape))
+				and piece.Color == other.Color and piece.Material == other.Material and piece.MaterialVariant == other.MaterialVariant
+				and piece.Transparency == other.Transparency and piece.Reflectance == other.Reflectance
+				and piece.CastShadow == other.CastShadow and piece.CanCollide == other.CanCollide
+				and piece.CanTouch == other.CanTouch and piece.CanQuery == other.CanQuery
+				and piece.CollisionGroup == other.CollisionGroup and piece.CustomPhysicalProperties == other.CustomPhysicalProperties
+				and piece.TopSurface == other.TopSurface and piece.BottomSurface == other.BottomSurface
+				and piece.LeftSurface == other.LeftSurface and piece.RightSurface == other.RightSurface
+				and piece.FrontSurface == other.FrontSurface and piece.BackSurface == other.BackSurface then
+				duplicate = true
+				break
+			end
+		end
+		if duplicate then piece:Destroy() else table.insert(matches, piece) end
+	end
+end
+
 local function part(parent: Instance?, name: string): BasePart?
 	local child = parent and parent:FindFirstChild(name)
 	return if child and child:IsA("BasePart") then child else nil
@@ -140,6 +184,7 @@ local function fitCurve(route: Instance, name: string, depth: number, straight: 
 end
 
 function SurfaceLayout.fitRoads(world: Instance, id: string)
+	if world:GetAttribute("SurfaceRoadsFitted") then return end
 	if id == "earth" then
 		local paths = world:FindFirstChild("Gate Roads and Footpaths")
 		if paths then
@@ -173,6 +218,7 @@ function SurfaceLayout.fitRoads(world: Instance, id: string)
 			bed(pad, .16)
 			bed(press, .16)
 		end
+		world:SetAttribute("SurfaceRoadsFitted", true)
 		return
 	end
 
@@ -192,6 +238,9 @@ function SurfaceLayout.fitRoads(world: Instance, id: string)
 		local gallery = buildings and buildings:FindFirstChild("Sample gallery")
 		local floor = part(gallery, "Museum slab")
 		if floor then
+			for _, child in gallery:GetChildren() do
+				if child.Name == "Gallery approach" and child:IsA("Part") then child:Destroy() end
+			end
 			-- The authored 6.4-stud road ends .05 studs inside the gallery sill.
 			local sill = floor.CFrame * Vector3.new(0, .265, floor.Size.Z / 2 - .05)
 			local inside = floor.CFrame * Vector3.new(0, floor.Size.Y / 2, floor.Size.Z / 2 - 2)
@@ -204,6 +253,7 @@ function SurfaceLayout.fitRoads(world: Instance, id: string)
 			ramp(threshold, sill, inside, 6.4)
 			threshold.Parent = gallery
 		end
+		world:SetAttribute("SurfaceRoadsFitted", true)
 		return
 	end
 
@@ -303,9 +353,13 @@ function SurfaceLayout.fitRoads(world: Instance, id: string)
 			end
 		end
 	end
+	world:SetAttribute("SurfaceRoadsFitted", true)
 end
 
 function SurfaceLayout.protect(world: Instance, id: string, spawn: BasePart): number
+	for _, child in world:GetChildren() do
+		if child.Name == "Surface Boundary" and child:IsA("Folder") then child:Destroy() end
+	end
 	local border = Instance.new("Folder")
 	border.Name = "Surface Boundary"
 

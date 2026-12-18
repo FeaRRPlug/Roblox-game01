@@ -25,6 +25,13 @@ end
 
 local function terminal(parent, cf, id, contracts)
 	local name = if contracts then "Contract Desk" else "Collection Terminal"
+	local key = if contracts then "ContractWorld" else "CollectionWorld"
+	for _, child in parent:GetChildren() do
+		local prompt = child:FindFirstChild(name .. " Prompt")
+		if child:IsA("Attachment") and child.Name == name and prompt and prompt:GetAttribute(key) == id then
+			child:Destroy()
+		end
+	end
 	local point = Instance.new("Attachment")
 	point.Name = name
 	point.CFrame = cf
@@ -35,13 +42,18 @@ local function terminal(parent, cf, id, contracts)
 	prompt.KeyboardKeyCode = Enum.KeyCode.F
 	prompt.HoldDuration = 0
 	prompt.MaxActivationDistance = 10
-	prompt:SetAttribute(if contracts then "ContractWorld" else "CollectionWorld", id)
+	prompt:SetAttribute(key, id)
 	prompt.Parent = point
 	point.Parent = parent
 	return prompt
 end
 
 local function sign(parent, cf, text, accent)
+	for _, child in parent:GetChildren() do
+		local gui = child:FindFirstChildOfClass("SurfaceGui")
+		local label = gui and gui:FindFirstChildOfClass("TextLabel")
+		if child.Name == "Station board" and label and label.Text == text then child:Destroy() end
+	end
 	local board = block(parent, "Station board", Vector3.new(9, 1.8, .18), cf, Color3.fromRGB(24, 31, 39), Enum.Material.Metal)
 	board.CanCollide = false
 	board.CanQuery = false
@@ -67,6 +79,14 @@ local function roadside(region, id, road, plot, accent, contracts)
 	local cf = CFrame.lookAt(front, edge)
 	local model = Instance.new("Model")
 	model.Name = if contracts then "Contract dispatch" else "Sample gallery"
+	local key = if contracts then "ContractWorld" else "CollectionWorld"
+	for _, child in region:GetChildren() do
+		if child.Name ~= model.Name then continue end
+		local point = child:FindFirstChild("Floor")
+		local marker = point and point:FindFirstChild(if contracts then "Contract Desk" else "Collection Terminal")
+		local prompt = marker and marker:FindFirstChildOfClass("ProximityPrompt")
+		if prompt and prompt:GetAttribute(key) == id then child:Destroy() end
+	end
 	local shell = Color3.fromRGB(57, 66, 76)
 	local metal = Enum.Material.Metal
 	local floor = block(model, "Floor", Vector3.new(14, .4, 12), cf * CFrame.new(0, -.2, 6), shell, metal)
