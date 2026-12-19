@@ -104,39 +104,18 @@ function Ui.label(parent, x,y,w,h, content, options)
 end
 
 function Ui.press(button, surface)
-	local target=surface or button
-	local scale=target:FindFirstChildOfClass("UIScale")
-	if not scale then
-		scale=Instance.new("UIScale")
-		scale.Parent=target
+	if not surface then
+		surface = Ui.frame(button,0,0,0,0)
+		surface.Name = "KeyFace"
+		surface.Size = UDim2.fromScale(1,1)
+		surface.BackgroundTransparency = 1
+		local function attach(child)
+			if child.Parent == button and child ~= surface and child:IsA("GuiObject") then child.Parent = surface end
+		end
+		for _, child in button:GetChildren() do attach(child) end
+		button.ChildAdded:Connect(attach)
 	end
-	local tween
-	local function move(value,seconds)
-		if tween then tween:Cancel() end
-		local base = scale:GetAttribute("BaseScale") or 1
-		if GuiService.ReducedMotionEnabled or not UiSession.effects then
-			scale.Scale = base
-			return
-		end
-		tween=TweenService:Create(scale,TweenInfo.new(seconds,Enum.EasingStyle.Quad,
-			Enum.EasingDirection.Out),{Scale=value*base})
-		tween:Play()
-	end
-	button.InputBegan:Connect(function(input)
-		if button.Active and (input.UserInputType==Enum.UserInputType.MouseButton1
-			or input.UserInputType==Enum.UserInputType.Touch or input.KeyCode==Enum.KeyCode.ButtonA) then
-			move(.95,.075)
-		end
-	end)
-	button.InputEnded:Connect(function(input)
-		if input.UserInputType==Enum.UserInputType.MouseButton1
-			or input.UserInputType==Enum.UserInputType.Touch or input.KeyCode==Enum.KeyCode.ButtonA then
-			move(1,.15)
-		end
-	end)
-	button.MouseLeave:Connect(function() move(1,.12) end)
-	button.Activated:Connect(function() move(1,.15) end)
-	target.Destroying:Once(function() if tween then tween:Cancel() end end)
+	UITheme.BindPress(button, surface)
 end
 
 function Ui.flash(frame)
@@ -172,6 +151,103 @@ function Ui.button(parent,x,y,w,h,content,options)
 	cap.Parent = button
 	return button
 end
+
+local function capsule(control)
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(1, 0)
+	corner.Parent = control
+end
+
+local function knob(track, size)
+	local ring = Ui.frame(track,0,0,size,size,colors.Outline)
+	ring.AnchorPoint = Vector2.new(.5,.5)
+	ring.ZIndex = track.ZIndex + 1
+	capsule(ring)
+	Ui.outline(ring,colors.Steel)
+	local dot = Ui.frame(ring,0,0,size-8,size-8,colors.Mint)
+	dot.AnchorPoint = Vector2.new(.5,.5)
+	dot.Position = UDim2.fromScale(.5,.5)
+	dot.ZIndex = ring.ZIndex + 1
+	capsule(dot)
+	return ring, dot
+end
+
+function Ui.toggle(parent,x,y,w,h)
+	local off = Color3.fromRGB(105, 75, 80)
+	local track = Instance.new("TextButton")
+	track.Name = "Toggle"
+	track.Position = UDim2.fromOffset(x,y)
+	track.Size = UDim2.fromOffset(w,h)
+	track.AutoButtonColor = false
+	track.BorderSizePixel = 0
+	track.Text = ""
+	track.TextTransparency = 1
+	capsule(track)
+	track.Parent = parent
+
+	local inset = h / 2
+	local caption = Ui.label(track,9,0,w-18,h,"",{size=12,heading=true})
+	local ring, dot = knob(track,h-6)
+	local motion = TweenInfo.new(.15,Enum.EasingStyle.Quad,Enum.EasingDirection.Out)
+	local current
+	local tweens = {}
+	local function set(active, text)
+		track.Text, caption.Text = text, text
+		if current == active then return end
+		local animate = current ~= nil and UiSession.effects and not GuiService.ReducedMotionEnabled
+		current = active
+		caption.TextColor3 = if active then colors.DarkText else colors.Text
+		caption.TextXAlignment = if active then align.Left else align.Right
+		local position = if active then UDim2.new(1,-inset,.5,0) else UDim2.new(0,inset,.5,0)
+		local function update(target, goal)
+			if tweens[target] then tweens[target]:Cancel() end
+			if animate then
+				tweens[target] = TweenService:Create(target,motion,goal)
+				tweens[target]:Play()
+			else
+				for property, value in goal do target[property] = value end
+			end
+		end
+		update(track,{BackgroundColor3 = if active then colors.Mint else colors.Metal})
+		update(ring,{Position = position})
+		update(dot,{BackgroundColor3 = if active then colors.Mint else off})
+	end
+	track.Destroying:Once(function()
+		for _, tween in tweens do tween:Cancel() end
+	end)
+	return track, set
+end
+
+local red = colors.Close
+local amber = Color3.fromRGB(255,185,45)
+local lime = Color3.fromRGB(115,225,95)
+
+function Ui.slider(parent,x,y,w,h)
+	local track = Ui.frame(parent,x,y,w,h,colors.Track)
+	track.Name = "Slider"
+	track.Active = true
+	capsule(track)
+	local fill = Ui.frame(track,0,0,0,h,red)
+	capsule(fill)
+	local radius = h / 2
+	local rail = Ui.frame(track,radius,0,0,h,colors.Track)
+	rail.Size = UDim2.new(1,-h,1,0)
+	rail.BackgroundTransparency = 1
+	local ring, dot = knob(rail,h)
+	local function set(value)
+		local alpha = math.clamp(value,0,1)
+		local color = if alpha <= .25 then red:Lerp(amber,alpha/.25)
+			elseif alpha <= .6 then amber:Lerp(lime,(alpha-.25)/.35)
+			else lime:Lerp(colors.Mint,(alpha-.6)/.4)
+		ring.Position = UDim2.fromScale(alpha,.5)
+		fill.Size = UDim2.new(alpha,h*(1-alpha),1,0)
+		fill.BackgroundColor3, dot.BackgroundColor3 = color, color
+		fill.Visible = alpha > 0
+	end
+	set(0)
+	return track, set
+end
+
 function Ui.followSafeArea(element, callback)
 	local screen = element:FindFirstAncestorWhichIsA("ScreenGui")
 	local function update()

@@ -349,18 +349,16 @@ for i,key in {"sound","music","effects"} do
 	local y = 149+(i-1)*44
 	local row = Ui.plate(settings,21,y,358,36)
 	local label = Ui.label(row,10,1,250,34,"")
-	local button = Ui.button(row,280,4,69,28,"",{size=12})
+	local button, set = Ui.toggle(row,280,4,69,28)
 	UITheme.RegisterElement("settings." .. key, button)
 	button.Activated:Connect(function() UiSession.set(key,not UiSession[key]) end)
-	toggles[key] = {label=label,button=button}
+	toggles[key] = {label=label,set=set}
 end
 
 local mouse = Ui.label(settings,21,288,275,19,"",{size=13})
 local amount = Ui.label(settings,310,288,66,19,"",{size=13,right=true})
-local slider = Ui.button(settings,21,322,358,18,"")
+local slider, setSlider = Ui.slider(settings,21,322,358,18)
 UITheme.RegisterElement("settings.sensitivity", slider)
-local sliderFill = Ui.frame(slider,0,0,1,18,Ui.amber)
-Ui.corner(sliderFill,6)
 local tutorialButton = Ui.button(settings,21,366,358,43,"",{size=17,skin="orange"})
 UITheme.RegisterElement("settings.tutorial", tutorialButton)
 tutorialButton.Activated:Connect(function()
@@ -394,7 +392,8 @@ promo.FocusLost:Connect(function(enterPressed)
 end)
 local changing
 local function slide(input)
-	local alpha = math.clamp((input.Position.X-slider.AbsolutePosition.X)/slider.AbsoluteSize.X,0,1)
+	local size = slider.AbsoluteSize
+	local alpha = math.clamp((input.Position.X-slider.AbsolutePosition.X-size.Y/2)/math.max(1,size.X-size.Y),0,1)
 	UiSession.set("sensitivity",math.round((.25+alpha*1.50)*100)/100)
 end
 slider.InputBegan:Connect(function(input)
@@ -404,7 +403,8 @@ slider.InputBegan:Connect(function(input)
 	end
 end)
 UserInputService.InputChanged:Connect(function(input)
-	if changing and (input==changing or input.UserInputType==Enum.UserInputType.MouseMovement) then
+	if changing and (input==changing or (changing.UserInputType==Enum.UserInputType.MouseButton1
+		and input.UserInputType==Enum.UserInputType.MouseMovement)) then
 		slide(input)
 	end
 end)
@@ -433,13 +433,11 @@ local function refreshModal()
 		for key, control in toggles do
 			control.label.Text = I18n.t("settings."..key)
 			local active = UiSession[key]
-			control.button.Text = I18n.t(if active then "settings.on" else "settings.off")
-			control.button.BackgroundColor3 = if active then colors.Mint else colors.Metal
-			control.button.TextColor3 = if active then colors.DarkText else colors.Text
+			control.set(active,I18n.t(if active then "settings.on" else "settings.off"))
 		end
 		mouse.Text = I18n.t("settings.mouse")
 		amount.Text = string.format("%d%%",math.round(UiSession.sensitivity*100))
-		sliderFill.Size = UDim2.fromScale((UiSession.sensitivity-.25)/1.50,1)
+		setSlider((UiSession.sensitivity-.25)/1.50)
 	end
 end
 

@@ -1,5 +1,6 @@
 local GuiService = game:GetService("GuiService")
 local TweenService = game:GetService("TweenService")
+local UiSession = require(script.Parent:WaitForChild("UiSession"))
 
 local UITheme = {}
 UITheme.Colors = table.freeze({
@@ -91,6 +92,81 @@ function UITheme.CreateWindow(parent, name, size, headerHeight)
 	return window
 end
 
+local hoverMotion = TweenInfo.new(.1, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+local pressMotion = TweenInfo.new(.06, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+local releaseMotion = TweenInfo.new(.1, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+
+function UITheme.BindPress(control, face, color, glyph)
+	local rest = face.Position
+	local hovered, held = false, nil
+	local offset = 0
+	local releaseConnection
+	local faceTween, glyphTween
+	local function update(motion, targetOffset)
+		offset = targetOffset
+		if faceTween then faceTween:Cancel() end
+		if glyphTween then glyphTween:Cancel() end
+		local animate = UiSession.effects and not GuiService.ReducedMotionEnabled
+		local enabled = control.Active and control.Interactable
+		local bright = enabled and hovered and not held
+		local position = rest + UDim2.fromOffset(0, if animate and enabled then offset else 0)
+		local tint = color and color(bright)
+		local scale = if bright and animate then .86 else 1
+		if animate then
+			faceTween = TweenService:Create(face, motion, {Position = position, BackgroundColor3 = tint})
+			faceTween:Play()
+			if glyph then
+				glyphTween = TweenService:Create(glyph, motion, {Scale = scale})
+				glyphTween:Play()
+			end
+		else
+			face.Position = position
+			if tint then face.BackgroundColor3 = tint end
+			if glyph then glyph.Scale = scale end
+		end
+	end
+	local function release()
+		if releaseConnection then releaseConnection:Disconnect() end
+		releaseConnection, held = nil, nil
+		update(releaseMotion, 0)
+	end
+	control.MouseEnter:Connect(function()
+		hovered = true
+		if not held then update(hoverMotion, -1) end
+	end)
+	control.MouseLeave:Connect(function()
+		hovered = false
+		release()
+	end)
+	control.InputBegan:Connect(function(input)
+		local kind = input.UserInputType
+		if held or not control.Active or not control.Interactable then return end
+		if kind ~= Enum.UserInputType.MouseButton1 and kind ~= Enum.UserInputType.Touch
+			and input.KeyCode ~= Enum.KeyCode.ButtonA then return end
+		held = input
+		releaseConnection = input:GetPropertyChangedSignal("UserInputState"):Connect(function()
+			if held == input and (input.UserInputState == Enum.UserInputState.End
+				or input.UserInputState == Enum.UserInputState.Cancel) then
+				release()
+			end
+		end)
+		update(pressMotion, 4)
+	end)
+	control.InputEnded:Connect(function(input)
+		if input == held then release() end
+	end)
+	control:GetPropertyChangedSignal("Active"):Connect(release)
+	control:GetPropertyChangedSignal("Interactable"):Connect(release)
+	control.Destroying:Once(function()
+		if releaseConnection then releaseConnection:Disconnect() end
+		if faceTween then faceTween:Cancel() end
+		if glyphTween then glyphTween:Cancel() end
+	end)
+	return function()
+		update(hoverMotion, offset)
+	end
+end
+
 local function button(parent, name, size, content, hazard, tint)
 	tint = tint or colors.Metal
 	local control = Instance.new("TextButton")
@@ -100,34 +176,31 @@ local function button(parent, name, size, content, hazard, tint)
 	control.Font = UITheme.Heading
 	control.TextSize = 16
 	control.BorderSizePixel = 0
+	control.BackgroundTransparency = 1
+	control.TextTransparency = 1
 	control.AutoButtonColor = false
 	control.Selectable = true
-	control.Parent = parent
 	local radius = UDim.new(0, 8)
-	corner(control, radius)
-	stroke(control, colors.Outline, 1.5)
+	local base = frame(control, "KeyBase", UDim2.new(1, 0, 1, -4), colors.Outline)
+	base.Position = UDim2.fromOffset(0, 4)
+	corner(base, radius)
+	local face = frame(control, "KeyFace", base.Size, tint)
+	corner(face, radius)
+	stroke(face, colors.Outline, 1.5)
 
 	local gradient
 	local stripes
 	if hazard then
 		local edgeWidth = 12
-		local textInset = edgeWidth + 4
-		local padding = Instance.new("UIPadding")
-		padding.PaddingLeft = UDim.new(0, textInset)
-		padding.PaddingRight = UDim.new(0, textInset)
-		padding.Parent = control
-		control.ClipsDescendants = true
-		gradient = UITheme.Gradient(control, colors.Yellow, colors.Orange, 90)
-		-- UICorner on a TextButton rounds its background. CanvasGroup masks the stripes.
+		gradient = UITheme.Gradient(face, colors.Yellow, colors.Orange, 90)
 		stripes = Instance.new("CanvasGroup")
 		stripes.Name = "SafetyStripes"
-		stripes.Size = UDim2.new(1, textInset * 2, 1, 0)
-		stripes.Position = UDim2.fromOffset(-textInset, 0)
+		stripes.Size = UDim2.fromScale(1, 1)
 		stripes.BackgroundTransparency = 1
 		stripes.BorderSizePixel = 0
 		stripes.Interactable = false
 		corner(stripes, radius)
-		stripes.Parent = control
+		stripes.Parent = face
 		for side = 0, 1 do
 			local edge = frame(stripes, if side == 0 then "Left" else "Right", UDim2.new(0, edgeWidth, 1, 0), Color3.new())
 			edge.BackgroundTransparency = 1
@@ -143,60 +216,66 @@ local function button(parent, name, size, content, hazard, tint)
 			end
 		end
 	end
-	local scale = Instance.new("UIScale")
-	scale.Parent = control
-	local tween
-	local hovered, pressed = false, false
+	local label = Instance.new("TextLabel")
+	label.Name = "KeyLabel"
+	label.BackgroundTransparency = 1
+	label.AnchorPoint = Vector2.new(.5, .5)
+	label.Position = UDim2.fromScale(.5, .5)
+	label.Size = if hazard then UDim2.new(1, -32, 1, 0) else UDim2.fromScale(1, 1)
+	label.Parent = face
+	local glyph
+	if content == "×" then
+		glyph = Instance.new("UIScale")
+		glyph.Parent = label
+	end
+	for _, property in {"Text", "TextColor3", "TextSize", "TextScaled", "TextWrapped",
+		"FontFace", "TextXAlignment", "TextYAlignment", "RichText", "AutoLocalize"} do
+		local function sync() label[property] = control[property] end
+		control:GetPropertyChangedSignal(property):Connect(sync)
+		sync()
+	end
+	control.ChildAdded:Connect(function(child)
+		if child.Parent ~= control then return end
+		if child:IsA("UIPadding") or child:IsA("UITextSizeConstraint") then
+			child.Parent = label
+		elseif child:IsA("GuiObject") then
+			child.Parent = face
+		end
+	end)
+	local function syncLayer()
+		base.ZIndex = control.ZIndex
+		face.ZIndex = control.ZIndex
+		label.ZIndex = face.ZIndex + 1
+	end
+	control:GetPropertyChangedSignal("ZIndex"):Connect(syncLayer)
+	syncLayer()
+
+	local function keyColor(hovered)
+		if gradient and gradient.Enabled then
+			local shade = if hovered then 1 else 1 / 1.08
+			return Color3.new(shade, shade, shade)
+		end
+		return if hovered then control.BackgroundColor3:Lerp(Color3.new(1, 1, 1), .08) else control.BackgroundColor3
+	end
 	local function updateStyle()
-		local enabled = control.Interactable
+		local enabled = control.Active and control.Interactable
 		local bright = hazard and enabled
 		control.BackgroundColor3 = if bright then Color3.new(1, 1, 1) elseif enabled then tint else colors.Metal
 		control.TextColor3 = if bright then colors.DarkText elseif enabled then colors.Text else colors.Muted
 		if gradient then gradient.Enabled = bright end
 		if stripes then stripes.Visible = bright end
 	end
-	local function update()
-		local enabled = control.Interactable
-		if tween then tween:Cancel() end
-		local target = if not enabled then 1 elseif pressed then .96 elseif hovered then 1.035 else 1
-		if GuiService.ReducedMotionEnabled then
-			scale.Scale = 1
-		else
-			tween = TweenService:Create(scale, TweenInfo.new(.12), {Scale = target})
-			tween:Play()
-		end
-	end
-	local function isActivation(input)
-		return input.UserInputType == Enum.UserInputType.MouseButton1
-			or input.UserInputType == Enum.UserInputType.Touch or input.KeyCode == Enum.KeyCode.ButtonA
-	end
-	control.MouseEnter:Connect(function()
-		hovered = true
-		update()
-	end)
-	control.MouseLeave:Connect(function()
-		hovered, pressed = false, false
-		update()
-	end)
-	control.InputBegan:Connect(function(input)
-		if isActivation(input) then
-			pressed = true
-			update()
-		end
-	end)
-	control.InputEnded:Connect(function(input)
-		if isActivation(input) then
-			pressed = false
-			update()
-		end
-	end)
-	control:GetPropertyChangedSignal("Interactable"):Connect(function()
-		pressed = false
-		updateStyle()
-		update()
-	end)
-	control.Destroying:Once(function() if tween then tween:Cancel() end end)
 	updateStyle()
+	face.BackgroundColor3 = keyColor(false)
+	local refresh = UITheme.BindPress(control, face, keyColor, glyph)
+	control:GetPropertyChangedSignal("BackgroundColor3"):Connect(refresh)
+	local function refreshStyle()
+		updateStyle()
+		refresh()
+	end
+	control:GetPropertyChangedSignal("Active"):Connect(refreshStyle)
+	control:GetPropertyChangedSignal("Interactable"):Connect(refreshStyle)
+	control.Parent = parent
 	return control
 end
 

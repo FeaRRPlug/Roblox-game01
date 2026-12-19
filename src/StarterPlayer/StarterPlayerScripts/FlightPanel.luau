@@ -5,7 +5,7 @@ local FlightPanel={}
 function FlightPanel.symbol(button,kind,lit,kg)
 	if button:GetAttribute("Icon")==kind..tostring(lit)..kg then return end
 	button:SetAttribute("Icon",kind..tostring(lit)..kg)
-	local old=button:FindFirstChild("Glyph")
+	local old=button:FindFirstChild("Glyph",true)
 	if old then old:Destroy() end
 	local icon=Ui.frame(button,0,0,48,48)
 	icon.Name="Glyph"
