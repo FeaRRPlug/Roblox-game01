@@ -1,4 +1,5 @@
 local ContextActionService = game:GetService("ContextActionService")
+local Debris = game:GetService("Debris")
 local ProximityPromptService = game:GetService("ProximityPromptService")
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -113,6 +114,42 @@ for _, root in {SoundService, playerGui, yard:WaitForChild("Stations"), yard:Wai
 end
 for _, root in {SoundService, playerGui, workspace} do root.DescendantAdded:Connect(routeSound) end
 
+local function playSound(parent, asset, pitch, volume)
+	if not UiSession.sound then return end
+	local sound = Instance.new("Sound")
+	sound.SoundId = "rbxasset://sounds/"..asset
+	sound.SoundGroup = soundGroups.sound
+	sound.PlaybackSpeed = pitch
+	sound.Volume = volume
+	sound.Parent = parent
+	sound:Play()
+	Debris:AddItem(sound,3)
+end
+
+remotes.CampaignAction.OnClientEvent:Connect(function(action,kind,position)
+	if action~="stationFeedback" or not (UiSession.sound or UiSession.effects) then return end
+	local press=kind=="press"
+	local origin=Instance.new("Attachment")
+	origin.Parent=workspace.Terrain
+	origin.WorldPosition=position+Vector3.yAxis
+	playSound(origin,if press then "SWITCH3.wav" else "switch.wav",if press then .75 else 1.15,.45)
+	if UiSession.effects then
+		local sparks=Instance.new("ParticleEmitter")
+		sparks.Enabled=false
+		sparks.Texture="rbxasset://textures/particles/sparkles_main.dds"
+		sparks.Color=ColorSequence.new(if press then Color3.fromRGB(255,179,76) else Color3.fromRGB(105,212,206))
+		sparks.Lifetime=NumberRange.new(.2,.45)
+		sparks.Speed=NumberRange.new(4,8)
+		sparks.Acceleration=Vector3.new(0,-16,0)
+		sparks.SpreadAngle=Vector2.new(65,65)
+		sparks.Size=NumberSequence.new(.24)
+		sparks.LightEmission=.55
+		sparks.Parent=origin
+		sparks:Emit(14)
+	end
+	Debris:AddItem(origin,3)
+end)
+
 local controls
 task.spawn(function()
 	local playerModule = player:WaitForChild("PlayerScripts"):WaitForChild("PlayerModule",10)
@@ -176,6 +213,10 @@ end)
 remotes:WaitForChild("EconomyTick").OnClientEvent:Connect(Hud.setEconomy)
 local ringStyle
 remotes.StateUpdate.OnClientEvent:Connect(function(state)
+	if state.scrapPickup then
+		local fill=math.clamp(state.load/math.max(1,state.capacity),0,1)
+		playSound(SoundService,"electronicpingshort.wav",.85+.65*fill,.22)
+	end
 	radius(state.radius or Config.Magnet.BaseRadius)
 	local style = if player:GetAttribute("VIP") then "vip" elseif state.archiveMedal then "collector" else "default"
 	if ringStyle ~= style then

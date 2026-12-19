@@ -19,6 +19,13 @@ TreeData.Branches = {
 local root = {id="root", cost=0, effect={}}
 TreeData.Nodes = {root}
 TreeData.ById = {root=root}
+local budgets = {1800,2100,2400,2700,3000,3300,3300}
+local weights, allocated = {}, {}
+for _, branch in TreeData.Branches do
+	for level = 1, branch.levels or 6 do
+		weights[level]=(weights[level] or 0)+branch.cost
+	end
+end
 for index, branch in TreeData.Branches do
 	for level = 1, branch.levels or 6 do
 		local band = if level==1 then 1 elseif level<=3 then 2 else 3
@@ -35,11 +42,15 @@ for index, branch in TreeData.Branches do
 		else
 			effect={[branch.stat]=branch.values[band]}
 		end
+		local previous=allocated[level] or 0
+		allocated[level]=previous+branch.cost
+		local cost=math.round(budgets[level]*allocated[level]/weights[level])
+			-math.round(budgets[level]*previous/weights[level])
 		local node = {
 			id=branch.id..level, branch=branch, direction=index, level=level,
 			parent=if level==1 then "root" else branch.id..(level-1),
-			cost=math.round(branch.cost*1.65^(level-1)), effect=effect,
-			frontier=math.min(level,6),
+			cost=cost, effect=effect,
+			frontier=level,
 			overload=if branch.id=="overload" then {rate=({.05,.06,.07})[band], limit=band+2} else nil,
 		}
 		table.insert(TreeData.Nodes,node)

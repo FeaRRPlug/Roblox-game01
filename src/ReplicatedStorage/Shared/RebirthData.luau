@@ -1,11 +1,11 @@
 local RebirthData = {}
 RebirthData.Upgrades = {
-	{id="production",cost=500},
-	{id="luck",cost=500},
-	{id="cargo",cost=500},
-	{id="drone",cost=500},
-	{id="launch",cost=500},
-	{id="discount",cost=500},
+	{id="production",cost=240},
+	{id="luck",cost=180},
+	{id="cargo",cost=220},
+	{id="drone",cost=160},
+	{id="launch",cost=120},
+	{id="discount",cost=300},
 }
 RebirthData.ById = {}
 for _, upgrade in RebirthData.Upgrades do

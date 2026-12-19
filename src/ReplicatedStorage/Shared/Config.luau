@@ -30,9 +30,9 @@ Config.Magnet = {
 
 Config.Economy = {
 	UnitsPerBlock = 10,
-	BlockIncome = 0.15,
+	BlockIncome = 0.06,
 	IncomeBlockCap = 25,
-	DepositBonus = 22,
+	DepositBonus = 30,
 	StartCoins = 0,
 }
 

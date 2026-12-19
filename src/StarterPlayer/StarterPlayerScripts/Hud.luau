@@ -332,7 +332,7 @@ root:GetPropertyChangedSignal("AbsoluteSize"):Connect(layoutHud)
 Tutorial.VisibilityChanged:Connect(fitHudOverlays)
 layoutHud()
 
-local settings = Ui.modal(panels,"settings",400,425)
+local settings = Ui.modal(panels,"settings",400,530)
 local settingsTitle = Ui.label(settings,21,13,300,30,"",{heading=true,size=22})
 local saveButton = Ui.button(settings,211,12,133,34,"")
 saveButton.Activated:Connect(function()
@@ -367,6 +367,31 @@ tutorialButton.Activated:Connect(function()
 	UiSession.show(nil)
 	Tutorial.start()
 end)
+local rewardStatus = Ui.label(settings,21,418,358,22,"",{color=Ui.muted})
+local promo = Instance.new("TextBox")
+promo.Name = "PromoCode"
+promo.Position = UDim2.fromOffset(21,446)
+promo.Size = UDim2.fromOffset(223,40)
+promo.BackgroundColor3 = Ui.inset
+promo.TextColor3 = Ui.ink
+promo.PlaceholderColor3 = Ui.muted
+promo.Font = UITheme.Body
+promo.TextSize = 17
+promo.Text = ""
+promo.ClearTextOnFocus = false
+promo.Parent = settings
+Ui.corner(promo,6)
+local redeem = Ui.button(settings,252,446,127,40,"")
+local promoStatus = Ui.label(settings,21,494,358,22,"",{color=Ui.amber})
+local function submitPromo()
+	if redeem.Interactable and #promo.Text>0 and #promo.Text<=32 then
+		remotes.YardRequest:FireServer("promo",promo.Text)
+	end
+end
+redeem.Activated:Connect(submitPromo)
+promo.FocusLost:Connect(function(enterPressed)
+	if enterPressed then submitPromo() end
+end)
 local changing
 local function slide(input)
 	local alpha = math.clamp((input.Position.X-slider.AbsolutePosition.X)/slider.AbsoluteSize.X,0,1)
@@ -396,6 +421,14 @@ local function refreshModal()
 		if status=="saved" then settingsTitle.Text..=" · "..I18n.t("save.saved") end
 		tutorialButton.Visible=current~=nil and current.biome=="earth" and current.rebirthReady
 		tutorialButton.Text = I18n.t("tutorial.replay")
+		rewardStatus.Text = I18n.t("rewards.status",current and current.dailyStreak or 0,current and current.friendBonus or 0)
+		promo.PlaceholderText = I18n.t("rewards.code")
+		redeem.Text = I18n.t("rewards.redeem")
+		redeem.Interactable = current~=nil and current.rebirthReady
+		if current and (current.message=="rewards.invalid" or current.message=="rewards.used" or current.message=="rewards.redeemed") then
+			promoStatus.Text = I18n.t(current.message,current.messageArg)
+			if current.message=="rewards.redeemed" then promo.Text="" end
+		end
 		language.Text = I18n.t("language")
 		for key, control in toggles do
 			control.label.Text = I18n.t("settings."..key)

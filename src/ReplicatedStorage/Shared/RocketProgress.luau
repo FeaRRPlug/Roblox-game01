@@ -12,7 +12,7 @@ RocketProgress.Sections = {
 	{ name = "Decor", blocks = 6 },
 }
 
-RocketProgress.ProjectPrices = {240,720}
+RocketProgress.ProjectPrices = {70,140}
 RocketProgress.ExpeditionThresholds = {
 	Engine=.001,Core=.18,Booster1=.34,Booster2=.46,Booster3=.55,Booster4=.61,
 	Upper=.69,Payload=.82,Fairing=.94,Decor=1,

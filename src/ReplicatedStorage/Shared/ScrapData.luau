@@ -4,7 +4,7 @@ local tiers = {
 	{"rare",22,Color3.fromRGB(103,173,250),2,2.4},
 	{"gold",7,Color3.fromRGB(255,195,79),5,2.7},
 	{"obsidian",1.5,Color3.fromRGB(195,144,250),8,3},
-	{"diamond",.5,Color3.fromRGB(105,244,251),13,3.3},
+	{"diamond",.5,Color3.fromRGB(105,244,251),10,3.3},
 	{"relic",0,Color3.fromRGB(255,139,110),0,3.6},
 }
 local variants = {

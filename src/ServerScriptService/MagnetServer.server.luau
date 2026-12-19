@@ -41,6 +41,7 @@ local RocketProgress = require(Shared:WaitForChild("RocketProgress"))
 local RebirthData = require(Shared:WaitForChild("RebirthData"))
 local Yard = require(Shared:WaitForChild("YardActivities"))
 local Profile = require(script.Parent:WaitForChild("RebirthProfile"))
+local Rewards = require(script.Parent:WaitForChild("LoginRewards"))
 local PassService = require(script.Parent:WaitForChild("PassService"))
 local Catalog = require(Shared:WaitForChild("PassCatalog"))
 
@@ -186,6 +187,8 @@ local function stateFor(player)
 			biome=previewId,
 			productionCarry=0,
 			lastShop=-math.huge,
+			friends={},
+			friendCount=0,
 			findsSeen={},
 			discoveryCandidates={},
 		}
@@ -217,6 +220,7 @@ local function incomeOf(state)
 	local blocks = math.min(state.blocks, Config.Economy.IncomeBlockCap)
 	local generator=if state.passes.Generator then math.min(blocks,25)*.5 else 0
 	return Config.Economy.BlockIncome*(blocks*(1+state.mods.income)*(1+droneBonus(state,"income"))+generator)
+		*(1+.1*state.friendCount)
 end
 
 local function impulseCooldown(state)
@@ -298,6 +302,8 @@ local function sendState(player, message, messageArg, event)
 		yardContracts=Profile.yardContracts(state.profile,state.syncedDay).tasks,
 		yardDrone=drone,
 		yardDroneLevel=level,
+		dailyStreak=state.rewards and state.rewards.streak,
+		friendBonus=10*state.friendCount,
 		tutorialSeen=Profile.tutorialSeen(state.profile),
 		waypoint=scrapWaypoint(player,state),
 		holdingIce=state.frozenSample,
@@ -399,7 +405,7 @@ local function constructionCredit(state,blocks,id,remaining)
 		end
 	end
 	local credit,carry,excess=Pace.credit(blocks,if id=="earth" or id=="earthBonus" then contributors else 1,
-		state.profile.saved.owned.discount==true,state.workCarry[id] or 0,remaining)
+		state.profile.saved.owned.discount==true,state.workCarry[id] or 0,remaining,state.friendCount)
 	state.workCarry[id]=carry
 	return credit,excess
 end
@@ -666,6 +672,19 @@ local function trackPlayer(player)
 	loadSurface(previewId)
 	if player.Parent~=Players then return end
 	stateFor(player)
+	local state=states[player]
+	for friend, other in states do
+		if friend==player then continue end
+		task.defer(function()
+			local ok, isFriend=pcall(player.IsFriendsWithAsync,player,friend.UserId)
+			if not ok or not isFriend or states[player]~=state or states[friend]~=other then return end
+			state.friends[friend],other.friends[player]=true,true
+			state.friendCount+=1
+			other.friendCount+=1
+			sendState(player)
+			sendState(friend)
+		end)
+	end
 	player.CharacterAdded:Connect(function(character) setupCharacter(character,player) end)
 	if player.Character then
 		task.spawn(setupCharacter,player.Character,player)
@@ -693,6 +712,14 @@ Players.PlayerRemoving:Connect(function(player)
 	crew[player]=nil
 	skipFlight[player]=nil
 	if state then
+		for friend in state.friends do
+			local other=states[friend]
+			if other then
+				other.friends[player]=nil
+				other.friendCount-=1
+				sendState(friend)
+			end
+		end
 		releaseFocus(player,state)
 		if state.cancelLanding then state.cancelLanding() end
 		unloadSurface(state.biome)
@@ -736,7 +763,14 @@ YardRequest.OnServerEvent:Connect(function(player, verb, id)
 	if not state.initialized or not state.profile.ready then sendState(player,"rebirth.sync"); return end
 	local day=Yard.day()
 
-	if verb=="archive" and id=="claim" then
+	if verb=="promo" and #id<=32 then
+		local amount,reason=Rewards.redeem(state.rewards,id)
+		if amount then
+			state.coins+=amount
+			task.defer(Profile.save,state.profile)
+		end
+		sendState(player,reason,amount)
+	elseif verb=="archive" and id=="claim" then
 		local ok,reason=Profile.claimArchive(state.profile)
 		sendState(player,if ok then "archive.awarded" else reason)
 	elseif verb=="tutorial" and id=="done" then
@@ -807,11 +841,11 @@ local function refineryFor(player)
 	local site=sites[state.biome]
 	if site then
 		local device=site.root:WaitForChild("Outer Sorting")
-		if isNearby(player,device,device:WaitForChild("Outer Sorting Prompt")) then return function() return true end end
+		if isNearby(player,device,device:WaitForChild("Outer Sorting Prompt")) then return function() return true end,device end
 	elseif state.biome=="earth" and isNearby(player,sortPoint,sortPrompt) then
-		return earthRefinery
+		return earthRefinery,sortPoint
 	elseif state.biome=="mars" and isNearby(player,marsSort,marsSortPrompt) then
-		return marsRefinery
+		return marsRefinery,marsSort
 	end
 	return nil
 end
@@ -828,7 +862,7 @@ refineryRemote.OnServerEvent:Connect(function(player,action)
 	local cycle=2.15/(1+state.mods.sortSpeed)
 	if now<(state.sortReadyAt or 0) or now-(state.lastRefinery or -math.huge)<.3 then return end
 	state.lastRefinery=now
-	local machine=refineryFor(player)
+	local machine,point=refineryFor(player)
 	if not machine or state.load==0 then return end
 	local quote=refineryQuote(state)
 	if quote.reward==0 or not machine(1/(1+state.mods.sortSpeed)) then return end
@@ -839,6 +873,7 @@ refineryRemote.OnServerEvent:Connect(function(player,action)
 	if sites[state.biome] then motion(state.biome,"Local Sorter",1/(1+state.mods.sortSpeed)) end
 	unload(state,state.load)
 	Profile.creditRefinery(state.profile,quote.reward)
+	campaignRemote:FireClient(player,"stationFeedback","sort",point.Position)
 	task.spawn(Profile.save,state.profile)
 	sendState(player,"refinery.success",quote.reward)
 end)
@@ -1042,7 +1077,7 @@ local function processCargo(state)
 	if state.passes.DoublePress then produced*=2 end
 	local base=baseBlocks*Config.Economy.DepositBonus
 	state.coins+=Catalog.pressCoins(base,state.passes,Catalog.goldenHour(math.floor(workspace:GetServerTimeNow()),quickGoldenHour),
-		PassService.boosted(),state.mods.income+overload)
+		PassService.boosted(),state.mods.income+overload)*(1+.1*state.friendCount)
 	return produced
 end
 
@@ -1053,6 +1088,7 @@ local function pressEarth(player,state)
 		return false
 	end
 	press:enqueue(math.max(.3,1-state.mods.pressTime))
+	campaignRemote:FireClient(player,"stationFeedback","press",depositPoint.Position)
 	local tier=station.state.tier
 	local bank=state.banked[tier] or 0
 	local remaining=math.max(0,RocketProgress.total(station.state)-station.state.blocks-bank)
@@ -1060,7 +1096,7 @@ local function pressEarth(player,state)
 	state.banked[tier]=bank+credit
 	local events,bankedExcess=sendBanked(player,state)
 	state.blocks+=blocks-excess
-	local payout=(excess+bankedExcess)*Config.Economy.DepositBonus
+	local payout=(excess+bankedExcess)*Config.Economy.DepositBonus*(10+state.friendCount)/10
 	state.coins+=payout
 	local key=if payout>0 then "message.pressOverflow"
 		elseif #events==0 and station.canLaunch() then "message.ready" else "message.blocks"
@@ -1205,10 +1241,11 @@ local function pressLocal(player,state)
 	end
 	motion(state.biome,"Local Press",math.max(.3,1-state.mods.pressTime))
 	local job=campaign.jobs[state.biome]
+	campaignRemote:FireClient(player,"stationFeedback","press",job.press.Position)
 	local remaining=math.ceil((job.total-job.paid)/Route.worlds[state.biome].yield)
 	local credit,excess=constructionCredit(state,blocks,state.biome,remaining)
 	state.blocks+=blocks-excess
-	local payout=excess*Config.Economy.DepositBonus
+	local payout=excess*Config.Economy.DepositBonus*(10+state.friendCount)/10
 	state.coins+=payout
 	campaign:deposit(state.biome,credit)
 	sendState(player,if payout>0 then "message.pressOverflow" else "world.pressResult",if payout>0 then payout else blocks)
@@ -1341,6 +1378,12 @@ local function initializePlayer(player,state)
 	local profile=state.profile
 	local saved=profile.saved
 	local gameplay=saved.gameplay or {}
+	local rewards=if type(gameplay.rewards)=="table" then gameplay.rewards else {}
+	state.rewards={
+		day=tonumber(rewards.day),
+		streak=tonumber(rewards.streak),
+		codes=if type(rewards.codes)=="table" then table.clone(rewards.codes) else {},
+	}
 	state.coins=finite(gameplay.coins,Config.Economy.StartCoins)
 	state.blocks=finite(gameplay.blocks,0)
 	state.productionCarry=finite(gameplay.productionCarry,0)%10
@@ -1374,7 +1417,8 @@ local function initializePlayer(player,state)
 		return {coins=state.coins, blocks=state.blocks, productionCarry=state.productionCarry,
 			purchased=table.clone(state.purchased), banked=table.clone(state.banked),
 			workCarry=table.clone(state.workCarry), launchRewards=table.clone(state.launchRewards),
-			launchWork=table.clone(state.launchWork)}, projects
+			launchWork=table.clone(state.launchWork),
+			rewards={day=state.rewards.day,streak=state.rewards.streak,codes=table.clone(state.rewards.codes)}}, projects
 	end
 	state.initialized=true
 	player:SetAttribute("ModulePurchasePending",saved.moduleIntent~=nil)
@@ -1387,7 +1431,12 @@ local function initializePlayer(player,state)
 	Profile.mergeProjects(earthProjects,{earth=saved.projects.earth,earthBonus=saved.projects.earthBonus})
 	campaign:merge(saved.projects)
 	restoreEarth()
-	sendState(player)
+	local reward=Rewards.login(state.rewards,Yard.day())
+	if reward then
+		state.coins+=reward
+		task.defer(Profile.save,profile)
+	end
+	sendState(player,if reward then "rewards.daily" else nil,reward)
 end
 
 local outpostActions={
