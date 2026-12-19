@@ -4,6 +4,9 @@ local Catalog = require(game:GetService("ReplicatedStorage").Shared.PassCatalog)
 local Profile = require(script.Parent.RebirthProfile)
 
 local PassService = {}
+local TesterUserIds = {
+	-- [123456789] = true, -- Roblox UserId for a closed-beta tester
+}
 local boostUntil = 0
 local boostBusy = false
 local job = game.JobId
@@ -41,10 +44,10 @@ function PassService.start(remote, api)
 		local keys = {}
 		for _,item in Catalog.Passes do
 			local owned=state.profile.saved.passes[item.key]
-			if owned then
+			if owned or TesterUserIds[player.UserId] then
 				state.passes[item.key]=true
 				player:SetAttribute(item.key,true)
-			elseif item.id>0 then
+			elseif Profile.persistent and item.id>0 then
 				table.insert(keys,item)
 			end
 		end
@@ -77,7 +80,7 @@ function PassService.start(remote, api)
 		return false
 	end
 
-	Marketplace.ProcessReceipt=function(receipt)
+	local function processReceipt(receipt)
 		local item=products[receipt.ProductId]
 		local player=Players:GetPlayerByUserId(receipt.PlayerId)
 		if not item or not player then return deferred end
@@ -113,6 +116,7 @@ function PassService.start(remote, api)
 		if saved then api.sync(player,state) end
 		return if saved then granted else deferred
 	end
+	if Profile.persistent then Marketplace.ProcessReceipt=processReceipt end
 
 	local function clearIntent(player,state)
 		commit(state.profile,{intent=false})
@@ -147,7 +151,7 @@ function PassService.start(remote, api)
 		end
 		local id=if typeof(action)=="number" and action>0 and action<math.huge and action%1==0 then action else nil
 		local item=id and products[id]
-		if not item or state.profile.closing then return end
+		if not Profile.persistent or not item or state.profile.closing then return end
 		if item.key~="FinishModule" then
 			Marketplace:PromptProductPurchase(player,id)
 			return

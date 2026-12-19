@@ -44,7 +44,7 @@ for group,items in {Catalog.Passes,Catalog.Products} do
 		local buy=Ui.button(card,0,23,74,32,"",{skin="orange",size=13})
 		buy.Position=UDim2.new(1,-82,0,23)
 		buy.Activated:Connect(function()
-			if not buy.Interactable then return end
+			if item.id<=0 or not buy.Interactable then return end
 			if group==1 then
 				Marketplace:PromptGamePassPurchase(player,item.id)
 			else
@@ -57,6 +57,7 @@ end
 
 local function clockText(seconds)
 	local time=math.max(0,math.ceil(seconds))
+	if time>=3600 then return string.format("%d:%02d:%02d",math.floor(time/3600),math.floor(time/60)%60,time%60) end
 	return string.format("%02d:%02d",math.floor(time/60),time%60)
 end
 
@@ -64,23 +65,26 @@ local function refresh(shortcut)
 	local now=workspace:GetServerTimeNow()
 	local endsAt=workspace:GetAttribute("PressBoostUntil") or 0
 	local golden,seconds=Catalog.goldenHour(math.floor(now),workspace:GetAttribute("QuickGoldenHour"))
-	local status=if endsAt>now then "\n×2  "..clockText(endsAt-now) elseif golden then "\n+50%  "..clockText(seconds) else ""
-	shortcut.Text=I18n.t("premium.title")..status
+	local goldenText=I18n.t(if golden then "premium.golden" else "premium.nextGolden",clockText(seconds))
+	local countdown=if golden then "+50%  "..clockText(seconds)
+		else I18n.t("premium.nextGoldenShort",clockText(seconds))
+	shortcut.Text=I18n.t("premium.title").."\n"..countdown
+	if endsAt>now then shortcut.Text..="\n×2  "..clockText(endsAt-now) end
 	if Session.modal~="premiumStore" then return end
 	title.Text=I18n.t("premium.title")
 	timer.Size=UDim2.new(1,-32,0,23)
-	timer.Text=I18n.t(if golden then "premium.golden" else "premium.nextGolden",clockText(seconds))
+	timer.Text=goldenText
 	if endsAt>now then timer.Text..="  ·  "..I18n.t("premium.boost",clockText(endsAt-now)) end
 	local errorKey=player:GetAttribute("StoreNotice")
 	local auto=player:GetAttribute("AutoDeposit")==true
 	local ready=workspace:GetAttribute("StoreEnabled")==true and player:GetAttribute("StoreReady")==true
 	local cooldown=(player:GetAttribute("AutoDepositUntil") or 0)-now
 	deposit.Visible=auto and not errorKey
-	deposit.Interactable=ready and cooldown<=0
+	deposit.Interactable=auto and cooldown<=0
 	deposit.Selectable=deposit.Interactable
 	deposit.Text=if cooldown>0 then I18n.t("premium.deposit").." "..clockText(cooldown) else I18n.t("premium.deposit")
 	notice.Size=UDim2.new(1,-32,0,44)
-	notice.Visible=errorKey~=nil or not ready
+	notice.Visible=errorKey~=nil or (not ready and not auto)
 	notice.Text=I18n.t(errorKey or "premium.unavailable")
 	for _,card in cards do
 		local item=card.item

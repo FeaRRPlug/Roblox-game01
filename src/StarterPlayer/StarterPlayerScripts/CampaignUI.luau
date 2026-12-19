@@ -282,7 +282,7 @@ local function restore()
 	cinema.Enabled=false
 	if Session.modal=="campaignFlight" or Session.modal=="signal" then Session.show(nil) end
 end
-local function ascend(world,at,pos,ids)
+local function ascend(world,at,pos,ids,coop)
 	restore()
 	local cam=workspace.CurrentCamera
 	if not cam then return end
@@ -291,6 +291,7 @@ local function ascend(world,at,pos,ids)
 	local vessel=region and region:FindFirstChild(if world=="mars" then "Mars expedition rocket" else "Orbiter",true)
 	shot={camera=cam,mode=cam.FieldOfViewMode,frame=cam.CFrame,kind=cam.CameraType,focus=cam.Focus,fov=cam.FieldOfView,at=at,origin=pos,hidden={},world=world}
 	shot.crew=Rig.snapshot(ids)
+	shot.coop=coop
 	local set=Storage:WaitForChild("Boarding Set"):WaitForChild(world):Clone()
 	shot.set=set
 	for _,p in set:GetDescendants() do
@@ -353,7 +354,7 @@ local function ascend(world,at,pos,ids)
 	black.Visible=false
 	caption.Visible=true
 	skip.Text=I18n.t("flight.skip")
-	skip.Visible=true
+	skip.Visible=not coop
 end
 local function receiveSignal(at)
 	restore()
@@ -372,13 +373,13 @@ local function receiveSignal(at)
 end
 finish.Activated:Connect(function() restore() end)
 skip.Activated:Connect(function()
-	if not shot then return end
+	if not shot or not skip.Visible then return end
 	local destination=Route.order[Route.rank[shot.world]+1]
 	Flight.showLoading(destination or shot.world)
 	restore()
 	travel:FireServer("skip")
 end)
-remote.OnClientEvent:Connect(function(action,world,at,pos,ids)
+remote.OnClientEvent:Connect(function(action,world,at,pos,ids,coop)
 	if action=="close" then restore(); Flight.finishLoading()
 	elseif action=="open" and id==world and not shot and not signal then Session.show("expedition")
 	elseif action=="retry" then retryUntil=os.clock()+1.3;refresh()
@@ -388,7 +389,7 @@ remote.OnClientEvent:Connect(function(action,world,at,pos,ids)
 		take.Text=tr("Взять для оттаивания","Take to thaw chamber")
 		chip.Text=tr("Отколоть лом сразу","Chip off scrap now")
 		Session.show("iceMenu")
-	elseif action=="ascent" then ascend(world,at,pos,ids)
+	elseif action=="ascent" then ascend(world,at,pos,ids,coop)
 	elseif action=="signal" then receiveSignal(at) end
 end)
 travel.OnClientEvent:Connect(function(action)
@@ -410,14 +411,18 @@ Run.RenderStepped:Connect(function()
 		end
 		releaseBoarding(shot)
 		t-=FlightData.BoardingTime
-		if t<FlightData.CabinHoldTime then
+		local cabinTime=FlightData.CabinHoldTime
+		if shot.coop then cabinTime+=FlightData.CoopCountdown end
+		if t<cabinTime then
 			if not shot.cabin then shot.cabin=Rig.cabin(shot.crew) end
 			Rig.cabinFrame(shot.camera,t,false)
-			caption.Text=tr("Кабина герметична","Cabin sealed")
+			caption.Text=if shot.coop and t>=FlightData.CabinHoldTime
+				then I18n.t("rocket.count",math.ceil(cabinTime-t)) else tr("Кабина герметична","Cabin sealed")
 			return
 		end
 		releaseCabin(shot)
-		t-=FlightData.CabinHoldTime
+		t-=cabinTime
+		if shot.coop then t+=1.6; skip.Visible=true end
 		if shot.fire then shot.fire.Enabled=t>1.3 end
 		local y=math.max(0,t-1.6)^2*7.7
 		local center=shot.origin+Vector3.new(0,16+y,0)

@@ -37,7 +37,9 @@ invite.Activated:Connect(function()
 	local player=Players.LocalPlayer
 	local ok,can=pcall(SocialService.CanSendGameInviteAsync,SocialService,player)
 	if ok and can then
-		local opened=pcall(SocialService.PromptGameInvite,SocialService,player)
+		local options=Instance.new("ExperienceInviteOptions")
+		options.LaunchData="island:"..player.UserId
+		local opened=pcall(SocialService.PromptGameInvite,SocialService,player,options)
 		if not opened then statusKey="island.unavailable" end
 	else
 		statusKey="island.unavailable"

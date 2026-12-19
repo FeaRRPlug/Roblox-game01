@@ -139,6 +139,9 @@ function Campaign:launch(player,id,job)
 	if not target and Profile.frontier(api.states[player].profile)>=rank then return end
 	local crew={}
 	local at=workspace:GetServerTimeNow()+.35
+	local coop=api.teamSize()>1
+	local extra=if coop then FlightData.CoopCountdown-1.6 else 0
+	local ignition=at+FlightData.BoardingTime+FlightData.CabinHoldTime+1.6+extra
 	for member,state in api.states do
 		local root=api.root(member)
 		if not state.initialized or state.biome~=id or not root or state.travelling or not state.profile.ready then continue end
@@ -175,9 +178,9 @@ function Campaign:launch(player,id,job)
 		end
 		self:update(id)
 	end
-	job.timer=task.delay(FlightData.BoardingTime+FlightData.CabinHoldTime+6.6,finish)
+	job.timer=task.delay(ignition+5-workspace:GetServerTimeNow(),finish)
 	local function skip()
-		if not job.timer then return end
+		if not job.timer or (coop and workspace:GetServerTimeNow()<ignition) then return end
 		task.cancel(job.timer)
 		finish(true)
 	end
@@ -185,7 +188,7 @@ function Campaign:launch(player,id,job)
 		seat.state.travelling=true
 		api.skipFlight[seat.player]=skip
 		seat.root.Anchored=true
-		api.remote:FireClient(seat.player,"ascent",id,at,job.ship:GetPivot().Position,ids)
+		api.remote:FireClient(seat.player,"ascent",id,at,job.ship:GetPivot().Position,ids,coop)
 	end
 	self:update(id)
 end

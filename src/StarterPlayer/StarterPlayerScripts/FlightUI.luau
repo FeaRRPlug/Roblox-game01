@@ -166,6 +166,7 @@ end
 
 local function refresh()
 	skip.Text=I18n.t("flight.skip")
+	skip.Visible=not state.launchSkipLocked
 	phaseLabel.Text=I18n.t(if mode=="orbit" then "flight.orbit" elseif mode=="countdown" then "flight.cabin"
 		elseif mode=="flying" then "flight.ascent" else "flight.boarding")
 	if mode=="countdown" then
@@ -274,7 +275,7 @@ end
 
 skip.Activated:Connect(function()
 	if mode=="orbit" and (not state or not state.onFlightCrew) then Flight.close(); return end
-	if not state or not state.onFlightCrew or skipped then return end
+	if not state or not state.onFlightCrew or state.launchSkipLocked or skipped then return end
 	Flight.showLoading(if state.rocketTier==1 then Route.order[2] else nil)
 	skipped=true
 	stopShot()

@@ -1,5 +1,6 @@
 local FlightData = {
 	SeatCount = 4,
+	CoopCountdown = 10,
 	BoardingTime = 13.10,
 	CabinHoldTime = 2.85,
 	AscentTime = 4.5,

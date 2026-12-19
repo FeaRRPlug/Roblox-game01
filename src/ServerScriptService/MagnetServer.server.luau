@@ -4,6 +4,11 @@ local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerStorage = game:GetService("ServerStorage")
+local IslandSessions = require(script.Parent:WaitForChild("IslandSessions"))
+if IslandSessions.public then
+	IslandSessions.startPublic()
+	return
+end
 
 local templates=ServerStorage:FindFirstChild("WorldTemplates")
 if not templates then
@@ -121,6 +126,7 @@ local depositPrompt = depositPoint:WaitForChild("DepositPrompt")
 local RocketStation = require(script.Parent:WaitForChild("RocketStation"))
 local testSwitch=script.Parent:FindFirstChild("QuickRocketTest")
 local quickTest=testSwitch~=nil and testSwitch.Value==true
+local quickGoldenHour=RunService:IsStudio() and quickTest
 pressStation:SetAttribute("QuickRocketTest",quickTest)
 local launchModel=stations:WaitForChild("LaunchStation")
 local station = RocketStation.new(launchModel,quickTest)
@@ -331,6 +337,8 @@ local function sendState(player, message, messageArg, event)
 		mainRocketReady=station.state.tier==1 and (station.canLaunch() or station.state.phase=="launched"),
 		rocketPhase = station.state.phase,
 		countdown = station.state.countdown,
+		launchSkipLocked = crew[player]==state and state.launchSkipLocked==true and
+			(station.state.phase=="boarding" or station.state.phase=="countdown"),
 		purchased = state.purchased,
 		impulseCooldown = state.syncedCooldown,
 		message = message,
@@ -377,8 +385,11 @@ local function rememberEarth()
 	end
 end
 
-local function constructionCredit(state,blocks,id)
-	if quickTest then return blocks end
+local function constructionCredit(state,blocks,id,remaining)
+	if quickTest then
+		local credit=math.min(blocks,remaining)
+		return credit,blocks-credit
+	end
 	local now=os.clock()
 	state.lastContribution[id]=now
 	local contributors=0
@@ -387,9 +398,10 @@ local function constructionCredit(state,blocks,id)
 			contributors+=1
 		end
 	end
-	local credit,carry=Pace.credit(blocks,if id=="earth" or id=="earthBonus" then contributors else 1,state.profile.saved.owned.discount==true,state.workCarry[id] or 0)
+	local credit,carry,excess=Pace.credit(blocks,if id=="earth" or id=="earthBonus" then contributors else 1,
+		state.profile.saved.owned.discount==true,state.workCarry[id] or 0,remaining)
 	state.workCarry[id]=carry
-	return credit
+	return credit,excess
 end
 
 local function takeMilestone(index)
@@ -436,8 +448,8 @@ local function sendBanked(player,state)
 			if milestone then table.insert(events,takeMilestone(milestone)) end
 		end
 	end
-	state.banked[tier]=bank
-	return events
+	state.banked[tier]=0
+	return events,bank
 end
 
 local function refreshProject()
@@ -646,11 +658,13 @@ end
 
 local function trackPlayer(player)
 	if states[player] then return end
+	if not IslandSessions.admit(player) then return end
 	if #activePlayers()>=4 then
 		player:Kick("Island full / Остров заполнен (4/4)")
 		return
 	end
 	loadSurface(previewId)
+	if player.Parent~=Players then return end
 	stateFor(player)
 	player.CharacterAdded:Connect(function(character) setupCharacter(character,player) end)
 	if player.Character then
@@ -1026,9 +1040,8 @@ local function processCargo(state)
 	local produced=baseBlocks
 	if state.mods.extraBlock>0 and random:NextNumber()<math.min(.30,state.mods.extraBlock) then produced+=1 end
 	if state.passes.DoublePress then produced*=2 end
-	state.blocks+=produced
 	local base=baseBlocks*Config.Economy.DepositBonus
-	state.coins+=Catalog.pressCoins(base,state.passes,Catalog.goldenHour(os.time(),quickTest),
+	state.coins+=Catalog.pressCoins(base,state.passes,Catalog.goldenHour(math.floor(workspace:GetServerTimeNow()),quickGoldenHour),
 		PassService.boosted(),state.mods.income+overload)
 	return produced
 end
@@ -1041,12 +1054,17 @@ local function pressEarth(player,state)
 	end
 	press:enqueue(math.max(.3,1-state.mods.pressTime))
 	local tier=station.state.tier
-	if station.state.phase=="building" then
-		state.banked[tier]=(state.banked[tier] or 0)+constructionCredit(state,blocks,earthProjectId())
-	end
-	local events=sendBanked(player,state)
-	local key=if #events==0 and station.canLaunch() then "message.ready" else "message.blocks"
-	sendState(player,key,if key=="message.blocks" then blocks else nil)
+	local bank=state.banked[tier] or 0
+	local remaining=math.max(0,RocketProgress.total(station.state)-station.state.blocks-bank)
+	local credit,excess=constructionCredit(state,blocks,earthProjectId(),remaining)
+	state.banked[tier]=bank+credit
+	local events,bankedExcess=sendBanked(player,state)
+	state.blocks+=blocks-excess
+	local payout=(excess+bankedExcess)*Config.Economy.DepositBonus
+	state.coins+=payout
+	local key=if payout>0 then "message.pressOverflow"
+		elseif #events==0 and station.canLaunch() then "message.ready" else "message.blocks"
+	sendState(player,key,if payout>0 then payout elseif key=="message.blocks" then blocks else nil)
 	rememberEarth()
 	station.runEvents(events,playTrial,announceMilestone,refreshProject)
 	for _,observer in activePlayers() do
@@ -1095,6 +1113,7 @@ local function launchRocket(player, showDistance)
 	table.clear(crew)
 	crewIds={}
 	local candidates=activePlayers()
+	local coop=#candidates>1
 	table.sort(candidates,function(a,b)
 		if a==player then return b~=player end
 		if b==player then return false end
@@ -1104,6 +1123,7 @@ local function launchRocket(player, showDistance)
 	local depart
 	local function skipLaunch()
 		if skipping then return end
+		if coop and (station.state.phase=="boarding" or station.state.phase=="countdown") then return end
 		skipping=true
 		if depart then depart() end
 	end
@@ -1115,6 +1135,7 @@ local function launchRocket(player, showDistance)
 			and memberRoot and (memberRoot.Position-station.launchPoint.Position).Magnitude<=24 then
 			crew[member]=other
 			other.travelling=true
+			other.launchSkipLocked=coop
 			skipFlight[member]=skipLaunch
 			table.insert(crewIds,member.UserId)
 		end
@@ -1155,7 +1176,7 @@ local function launchRocket(player, showDistance)
 			if crewIds==launchCrewIds then crewIds={} end
 		end
 		if skipping then depart() else task.delay(2.6,depart) end
-	end,function() return skipping end)
+	end,function() return skipping end,coop)
 end
 
 station.launchPrompt.Triggered:Connect(function(player) launchRocket(player,false) end)
@@ -1183,8 +1204,14 @@ local function pressLocal(player,state)
 		return false
 	end
 	motion(state.biome,"Local Press",math.max(.3,1-state.mods.pressTime))
-	campaign:deposit(state.biome,constructionCredit(state,blocks,state.biome))
-	sendState(player,"world.pressResult",blocks)
+	local job=campaign.jobs[state.biome]
+	local remaining=math.ceil((job.total-job.paid)/Route.worlds[state.biome].yield)
+	local credit,excess=constructionCredit(state,blocks,state.biome,remaining)
+	state.blocks+=blocks-excess
+	local payout=excess*Config.Economy.DepositBonus
+	state.coins+=payout
+	campaign:deposit(state.biome,credit)
+	sendState(player,if payout>0 then "message.pressOverflow" else "world.pressResult",if payout>0 then payout else blocks)
 	return true
 end
 
@@ -1303,6 +1330,7 @@ end
 campaign=Campaign.new({
 	states=states,preview=previewId,quick=quickTest,
 	near=isNearby,root=livingRoot,send=sendState,remote=campaignRemote,travel=travel,skipFlight=skipFlight,
+	teamSize=teamSize,
 })
 
 local function finite(value,default)
@@ -1353,7 +1381,7 @@ local function initializePlayer(player,state)
 	state.lastModuleReceipt=saved.lastModuleReceipt
 	player:SetAttribute("StoreReady",Profile.persistent)
 	PassService.restoreBoost(profile)
-	if PassService.load then PassService.load(player,state) end
+	PassService.load(player,state)
 	local humanoid=player.Character and player.Character:FindFirstChildOfClass("Humanoid")
 	if humanoid then humanoid.WalkSpeed=16*(1+state.mods.movement) end
 	Profile.mergeProjects(earthProjects,{earth=saved.projects.earth,earthBonus=saved.projects.earthBonus})
@@ -1591,9 +1619,9 @@ task.spawn(function()
 	end
 end)
 
-workspace:SetAttribute("QuickGoldenHour",quickTest)
+workspace:SetAttribute("QuickGoldenHour",quickGoldenHour)
 workspace:SetAttribute("StoreEnabled",Profile.persistent)
-if workspace:GetAttribute("StoreEnabled") then
+do
 	PassService.start(Remotes:WaitForChild("PassRequest"),{
 		state=function(player)
 			local state=states[player]
@@ -1636,7 +1664,7 @@ if workspace:GetAttribute("StoreEnabled") then
 end
 
 Players.PlayerAdded:Connect(trackPlayer)
-for _,player in Players:GetPlayers() do trackPlayer(player) end
+for _,player in Players:GetPlayers() do task.spawn(trackPlayer,player) end
 
 local worldReady = Instance.new("BoolValue")
 worldReady.Name = "WorldReady"

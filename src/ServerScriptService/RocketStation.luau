@@ -156,19 +156,18 @@ function RocketStation.new(model,quickTest)
 		return state.phase == "ready" and not draining and state.programCompleted == #RocketProgress.Milestones
 	end
 
-	local function launch(onChange, onLaunched, isSkipping)
+	local function launch(onChange, onLaunched, isSkipping, coop)
 		if not canLaunch() then
 			return
 		end
-
-		local airlock = rocket:WaitForChild("Upper"):WaitForChild("Crew Airlock")
-		local hatch = airlock:WaitForChild("Pressure Hatch")
-		local shut = airlock:WaitForChild("Shut").CFrame
 
 		state.phase = "boarding"
 		state.phaseAt = workspace:GetServerTimeNow()
 		render()
 		onChange()
+		local airlock = rocket:WaitForChild("Upper"):WaitForChild("Crew Airlock")
+		local hatch = airlock:WaitForChild("Pressure Hatch")
+		local shut = airlock:WaitForChild("Shut").CFrame
 		while not isSkipping() do
 			local elapsed = workspace:GetServerTimeNow() - state.phaseAt
 			local raise, swing = FlightData.boarding(elapsed)
@@ -191,7 +190,7 @@ function RocketStation.new(model,quickTest)
 			end
 		end
 		hold(FlightData.CabinHoldTime)
-		for remaining = 3, 1, -1 do
+		for remaining = if coop then FlightData.CoopCountdown else 3, 1, -1 do
 			if isSkipping() then break end
 			state.countdown = remaining
 			render()
