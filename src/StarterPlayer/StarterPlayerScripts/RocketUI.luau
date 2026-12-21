@@ -91,8 +91,8 @@ local crewPlate=Ui.plate(confirmation,16,80,446,124,UITheme.Template("27. Под
 local crewLabel=Ui.label(crewPlate,9,2,345,28,"",{size=14,color=colors.Mint})
 local crewCount=Ui.label(crewPlate,356,2,80,28,"",{heading=true,right=true})
 local drawCrew=Ui.crew(crewPlate,9,32,428,82,UITheme.Template("14. Команда острова","Игрок 1"))
-local cancel=Ui.button(confirmation,16,216,216,42,"")
-local confirm=Ui.button(confirmation,242,216,220,42,"",{skin="orange",striped=false,
+local cancel=Ui.button(confirmation,16,216,216,42,"",{id="launchConfirmation.cancel"})
+local confirm=Ui.button(confirmation,242,216,220,42,"",{skin="orange",striped=false,id="launchConfirmation.confirm",
 	source=UITheme.Template("27. Подтверждение запуска","Кнопка: Запустить","Поверхность")})
 
 local pendingLaunch
@@ -152,7 +152,7 @@ local fuelFill=Ui.bar(fuelCard,12,52,258,11)
 local readyPlate=Ui.plate(card,14,143,282,48,readySkin["Статус готовности"])
 readyPlate.InnerRim.UIStroke.Color=colors.Mint
 local readiness=Ui.label(readyPlate,8,0,266,48,"",{heading=true,size=20,color=colors.Mint,center=true})
-local blueprint=Ui.button(card,16,207,278,41,"")
+local blueprint=Ui.button(card,16,207,278,41,"",{id="rocket.blueprint"})
 local showBlueprint=false
 local state
 local picked
@@ -231,7 +231,7 @@ local function refresh()
 		local total=state.rocketTotal or RocketProgress.TotalBlocks
 		fuel.Text=("%d / %d"):format(state.rocketBlocks or 0,total)
 		fuelFill.Size=UDim2.fromScale(math.clamp((state.rocketBlocks or 0)/math.max(1,total),0,1),1)
-		readiness.Text="✓  "..I18n.t("rocket.ready")
+		readiness.Text=I18n.t("rocket.ready")
 		blueprint.Text=I18n.t("rocket.blueprint")
 	end
 	titleStatus.Visible=not launch.Visible
@@ -253,6 +253,7 @@ for index,shape in shapes do
 	UITheme.RegisterElement("rocket.section."..button.Name,button)
 	local lines=outline(button,points,1.8,Ui.muted)
 	local badge=Ui.frame(button,w/2-3,h/2-3,6,6,Ui.amber)
+	badge.ZIndex=button.ZIndex+5
 	Ui.corner(badge,4)
 	nodes[index]={lines=lines,badge=badge}
 	button.Activated:Connect(function()
@@ -271,7 +272,7 @@ I18n.Changed:Connect(refresh)
 function RocketUI.onLaunch(callback)
 	local function requestLaunch(origin, previous)
 		RocketUI.confirmLaunch(origin,function()
-			return I18n.t("flight.earth").."  →  "..I18n.t(if state.rocketTier==1 then "flight.mars" else "flight.orbit")
+			return I18n.t("flight.earth").."  ->  "..I18n.t(if state.rocketTier==1 then "flight.mars" else "flight.orbit")
 		end,previous,function()
 			if state.biome=="earth" and (state.rocketPhase=="ready" or state.rocketPhase=="launched") then
 				callback(state.rocketPhase)

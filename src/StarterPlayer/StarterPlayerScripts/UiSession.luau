@@ -2,8 +2,6 @@ local UiSession = {
 	started = false,
 	modal = nil,
 	effects = true,
-	sound = true,
-	music = true,
 	sensitivity = 1,
 }
 local changed = Instance.new("BindableEvent")

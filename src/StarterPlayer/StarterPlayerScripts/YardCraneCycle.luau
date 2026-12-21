@@ -4,16 +4,6 @@ Cycle.duration = 22
 -- Positions are measured from the pickup end of the trolley rail.
 local release = 14
 local impact = 14.54
-Cycle.cues = {
-	{2.1, "Hoist"},
-	{5.05, "Pickup"},
-	{5.52, "Hoist"},
-	{8.48, "Travel"},
-	{12.2, "Hoist"},
-	{impact, "Drop"},
-	{15.05, "Hoist"},
-	{17.52, "Travel"},
-}
 
 local function progress(t, first, last)
 	return math.clamp((t - first) / (last - first), 0, 1)
@@ -50,10 +40,6 @@ function Cycle.sample(seconds)
 		end
 	end
 	return trolley, hoist, sway, loadTravel, loadHeight, loadTransparency, rotation, carried
-end
-
-function Cycle.crossed(previous, now, marker)
-	return math.floor((previous - marker) / Cycle.duration) < math.floor((now - marker) / Cycle.duration)
 end
 
 return Cycle

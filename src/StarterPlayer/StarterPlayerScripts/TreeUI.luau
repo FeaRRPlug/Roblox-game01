@@ -12,11 +12,12 @@ local colors=UITheme.Colors
 local cyan=Color3.fromRGB(71,208,226)
 local gui=Ui.screen("Research",43)
 local box=Ui.modal(gui,"upgrades",900,514,true,465)
-local title=Ui.modalTitle(box,"◎",150)
+local title=Ui.modalTitle(box,"research",150)
 local source=UITheme.Template("21. Исследования")
 local wallet=Ui.plate(box,0,10,102,25,source["Баланс 2 450"])
 wallet.Position=UDim2.new(1,-150,0,10)
-local balance=Ui.label(wallet,4,0,94,25,"",{center=true,heading=true,color=Ui.amber})
+UITheme.CreateIcon(wallet,"circle",14,UDim2.fromOffset(14,12),Ui.amber)
+local balance=Ui.label(wallet,24,0,74,25,"",{center=true,heading=true,color=Ui.amber})
 
 local map=Ui.frame(box,14,53,0,0,colors.Inset)
 map.Name="ResearchMap"
@@ -54,8 +55,8 @@ local effect=Ui.label(effectPlate,8,4,0,62,"",{size=14})
 effect.Size=UDim2.new(1,-16,1,-8)
 effect.TextWrapped=true
 local requirement=Ui.label(details,10,217,0,37,"",{size=13,color=colors.Mint,center=true})
-local back=Ui.button(details,10,0,29,25,"‹")
-local nextTier=Ui.button(details,0,0,29,25,"›")
+local back=Ui.button(details,10,0,29,25,"<",{id="upgrades.previousTier"})
+local nextTier=Ui.button(details,0,0,29,25,">",{id="upgrades.nextTier"})
 local progress=Ui.label(details,40,0,0,25,"",{size=13,center=true})
 local fill,track=Ui.bar(details,10,0,0,8)
 fill.BackgroundColor3=Ui.amber
@@ -148,12 +149,15 @@ local function addView(id,branch)
 	local view={branch=branch,button=button,surface=surface,accent=accent,lines={},
 		border=hex(surface,54,Ui.line),face=hex(surface,50,colors.Track)}
 	local icon=UITheme.BranchIcon(surface,if branch then id else "force",accent)
+	icon.ZIndex=view.face[1].ZIndex+5
 	icon.Position=UDim2.new(.5,0,0,7)
 	icon.BackgroundTransparency=1
 	icon:FindFirstChildOfClass("UIStroke"):Destroy()
 	view.label=Ui.label(surface,-14,49,98,25,"",{heading=true,size=13,center=true})
 	view.label.TextWrapped=true
 	view.rank=Ui.label(surface,48,0,34,14,"",{heading=true,size=11,center=true,color=Ui.amber})
+	view.label.ZIndex=icon.ZIndex
+	view.rank.ZIndex=icon.ZIndex
 	views[id]=view
 	button.Activated:Connect(function() choose(id) end)
 	local needed=TreeData.Requirements[id]
@@ -183,7 +187,7 @@ refresh=function()
 	local coins=if data then math.floor(data.coins) else 0
 	local pass=player:GetAttribute("ResearchDrone")==true
 	local frontier=data and data.campaign and data.campaign.frontier
-	balance.Text="◉  "..coins
+	balance.Text=tostring(coins)
 	for id,view in views do
 		local branch=view.branch
 		local maxRank=if branch then branch.levels or 6 else 0

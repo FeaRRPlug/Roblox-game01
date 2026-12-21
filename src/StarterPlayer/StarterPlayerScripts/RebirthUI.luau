@@ -8,11 +8,12 @@ local UiSession=require(script.Parent:WaitForChild("UiSession"))
 
 local gui=Ui.screen("RebirthStore",42)
 local box=Ui.modal(gui,"rebirthShop",720,430,true)
-local title=Ui.modalTitle(box,"⚒",156)
+local title=Ui.modalTitle(box,"settings",156)
 local shop=UITheme.Template("22. Мастерская")
 local wallet=Ui.plate(box,0,10,105,25,shop["Баланс 2 450"])
 wallet.Position=UDim2.new(1,-153,0,10)
-local balance=Ui.label(wallet,4,0,97,25,"",{size=15,heading=true,center=true,color=Ui.amber})
+UITheme.CreateIcon(wallet,"target",14,UDim2.fromOffset(14,12),Ui.amber)
+local balance=Ui.label(wallet,24,0,77,25,"",{size=15,heading=true,center=true,color=Ui.amber})
 local listing=Instance.new("ScrollingFrame")
 listing.Name="WorkshopUpgrades"
 listing.Position=UDim2.fromOffset(18,57)
@@ -64,7 +65,7 @@ local data
 local function refresh()
 	title.Text=I18n.t("rebirth.shop")
 	local coins=if data then data.rebirthCoins else 0
-	balance.Text="◉  "..coins
+	balance.Text=tostring(coins)
 	for id,card in cards do
 		local owned=data and data.rebirthOwned[id]
 		local canBuy=data and data.rebirthReady and not owned and coins>=card.cost

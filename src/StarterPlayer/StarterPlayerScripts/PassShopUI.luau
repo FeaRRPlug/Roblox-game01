@@ -10,7 +10,7 @@ local I18n=require(script.Parent:WaitForChild("I18n"))
 local Session=require(script.Parent:WaitForChild("UiSession"))
 
 local box=Ui.modal(Ui.screen("PremiumStore",42),"premiumStore",752,480,true)
-local title=Ui.modalTitle(box,"▣")
+local title=Ui.modalTitle(box,"shop")
 local store=UITheme.Template("19. Магазин")
 local badge=Ui.plate(box,0,10,151,25,store["Плашка: Пропуски навсегда"])
 badge.Position=UDim2.new(1,-199,0,10)
@@ -126,10 +126,11 @@ local function refresh(shortcut)
 	local endsAt=workspace:GetAttribute("PressBoostUntil") or 0
 	local golden,seconds,phaseLength=Catalog.goldenHour(math.floor(now),workspace:GetAttribute("QuickGoldenHour"))
 	local goldenText=I18n.t(if golden then "premium.golden" else "premium.nextGolden",clockText(seconds))
-	local countdown=if golden then "+50%  "..clockText(seconds)
+	local compact=shortcut.AbsoluteSize.X < 110
+	local countdown=if compact then clockText(seconds) elseif golden then "+50%  "..clockText(seconds)
 		else I18n.t("premium.nextGoldenShort",clockText(seconds))
 	shortcut.Text=I18n.t("premium.title").."\n"..countdown
-	if endsAt>now then shortcut.Text..="\n×2  "..clockText(endsAt-now) end
+	if endsAt>now then shortcut.Text..="\nx2  "..clockText(endsAt-now) end
 	if Session.modal=="goldenHour" then
 		goldenTitle.Text=I18n.t("golden.title")
 		clock.Text=clockText(seconds)
@@ -141,7 +142,7 @@ local function refresh(shortcut)
 	end
 	if Session.modal~="premiumStore" then return end
 	title.Text=I18n.t("premium.title")
-	badgeText.Text="◈  "..I18n.t("premium.permanent")
+	badgeText.Text=I18n.t("premium.permanent")
 	timer.Size=UDim2.new(1,-32,0,27)
 	timer.Text=goldenText
 	timerFill.Size=UDim2.fromScale(math.clamp(1-seconds/phaseLength,0,1),1)

@@ -106,7 +106,7 @@ function Ui.button(parent,x,y,w,h,content,options)
 			if orange then orange.Visible=bright end
 			lettering.Text=button.Text
 			lettering.TextColor3=if bright then Ui.amberInk elseif not button.Active then Ui.muted else Ui.ink
-			lettering.ZIndex=button.ZIndex+1
+			lettering.ZIndex=button.ZIndex+5
 		end
 		for _,property in {"Text","BackgroundColor3","Active","ZIndex"} do
 			button:GetPropertyChangedSignal(property):Connect(sync)
@@ -150,7 +150,7 @@ function Ui.modal(parent, name, w,h,adaptive,customSkin)
 	else
 		Ui.scaleWithViewport(box,w,h)
 	end
-	local close = Ui.button(box,0,14,32,28,"×",{size=17,zIndex=10,skin=if customSkin then "bare" else nil})
+	local close = UITheme.CreateHazardButton(box,"Close",UDim2.fromOffset(32,28),"X")
 	close.Position=UDim2.new(1,-46,0,14)
 	close:SetAttribute("ModalClose",true)
 	UITheme.RegisterElement(name .. ".close", close)

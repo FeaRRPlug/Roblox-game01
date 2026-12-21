@@ -54,7 +54,12 @@ local descriptions={
 	europa={"Нажми на льдинку","Tap the ice cube"},
 	titan={"Нажми на подсвеченный символ","Tap the highlighted symbol"},
 }
-local signalGlyphs={square="□",triangle="△",circle="○"}
+local signalIcons={}
+for _,kind in {"square","triangle","circle"} do
+	local icon=UITheme.CreateIcon(clue,kind,30,UDim2.fromScale(.5,.5),Ui.amber)
+	icon.Visible=false
+	signalIcons[kind]=icon
+end
 local iceSkin=UITheme.Template("34. Оттаивание")
 local icePanel=Ui.modal(gui,"iceMenu",392,255)
 local iceTitle=Ui.label(icePanel,16,8,325,32,"",{heading=true,size=24})
@@ -90,8 +95,8 @@ marker.ResetOnSpawn=false
 marker.Enabled=false
 marker.Parent=player:WaitForChild("PlayerGui")
 local markerText
-local arrow=label(marker,0,0,30,23,17)
-arrow.Text="▼"
+local arrow=UITheme.CreateIcon(marker,"play",16,UDim2.fromScale(.5,.5),Ui.amber)
+arrow.Rotation=90
 local retryUntil=0
 local near=false
 local tracked=true
@@ -103,10 +108,10 @@ for i,name in {"Цель","Дистанция","Статус метки"} do
 	local row=Ui.plate(navigation,16,57+(i-1)*45,374,37,navSource[name])
 	navRows[i]=Ui.label(row,10,0,354,37,"",{heading=i==1,color=if i==2 then Ui.amber else Ui.ink})
 end
-local noPath=Ui.button(navigation,16,205,177,44,"")
-local showPath=Ui.button(navigation,205,205,185,44,"",{skin="orange",striped=false,
+local noPath=Ui.button(navigation,16,205,177,44,"",{id="stationNavigation.hide"})
+local showPath=Ui.button(navigation,205,205,185,44,"",{skin="orange",striped=false,id="stationNavigation.show",
 	source=navSource["Кнопка: Показать путь"]["Поверхность"]})
-local towLink=Ui.button(navigation,16,255,374,35,"")
+local towLink=Ui.button(navigation,16,255,374,35,"",{id="stationNavigation.towing"})
 local towing=Ui.modal(gui,"towing",406,269)
 local towTitle=Ui.label(towing,17,7,341,34,"",{heading=true,size=23})
 local towSource=UITheme.Template("35. Буксировка")
@@ -115,8 +120,8 @@ for i,name in {"Статус контейнера","Шаг 1","Шаг 2"} do
 	local row=Ui.plate(towing,16,57+(i-1)*45,374,37,towSource[name])
 	towRows[i]=Ui.label(row,10,0,354,37,"",{heading=i==1,color=if i==1 then Ui.amber else Ui.ink})
 end
-local towClose=Ui.button(towing,16,205,177,44,"")
-local towTrack=Ui.button(towing,205,205,185,44,"",{skin="orange",striped=false,
+local towClose=Ui.button(towing,16,205,177,44,"",{id="towing.back"})
+local towTrack=Ui.button(towing,205,205,185,44,"",{skin="orange",striped=false,id="towing.track",
 	source=towSource["Кнопка: Отследить"]["Поверхность"]})
 local followTow=false
 noPath.Activated:Connect(function() tracked=false; Session.show(nil) end)
@@ -132,6 +137,7 @@ function CampaignUI.bindWaypointLabel(text)
 	click.BackgroundTransparency=1
 	click.Size=UDim2.fromScale(1,1)
 	click.Parent=text.Parent
+	UITheme.RegisterElement(click.Name,click)
 	click.Activated:Connect(function() Session.show("stationNavigation") end)
 end
 
@@ -220,19 +226,21 @@ local function refresh()
 	end
 	if showMarker then
 		pin.Position=target+Vector3.new(0,5,0)
-		arrow.TextColor3=color
 	end
 	if Session.modal~="expedition" then return end
 	local nextId=Route.order[Route.rank[id]+1]
 	badge.TextColor3=color
-	badge.Text=("%02d / 06    •    %s    →    %s"):format(Route.rank[id],I18n.t("flight."..id),
+	badge.Text=("%02d / 06    ·    %s    ->    %s"):format(Route.rank[id],I18n.t("flight."..id),
 		if nextId then I18n.t("flight."..nextId) else tr("Дальний космос","Deep space"))
 	heading.Text=tr("Ракета «"..title().."»","Rocket  /  "..title())
 	status.Text=("%s   %d / %d    ·    %s"):format(tr("Сборка","Build"),job.built,job.price,
-		if state.quickRocketTest then I18n.t("route.quick") else tr("Выход пресса ×","Press output ×")..planet.yield)
+		if state.quickRocketTest then I18n.t("route.quick") else tr("Выход пресса x","Press output x")..planet.yield)
 	bar.Size=UDim2.fromScale(job.built/job.price,1)
 	clue.TextColor3=color
 	local solving=job.puzzle~=nil and near and not job.busy
+	for kind,icon in signalIcons do
+		icon.Visible=solving and job.signalActive and job.puzzle.clue==kind
+	end
 	for i,button in answers do
 		button.Visible=solving
 		if solving then FlightPanel.symbol(button,job.puzzle.buttons[i],job.puzzle.lit==i,tr("кг","kg")) end
@@ -251,8 +259,7 @@ local function refresh()
 	elseif solving then
 		instruction.Text=if job.signalActive then tr("Выбери символ из принятого сигнала","Match the received symbol")
 			else tr(table.unpack(descriptions[id]))
-		clue.Text=if job.signalActive then signalGlyphs[job.puzzle.clue] or ""
-			else string.rep("●  ",job.round-1)..string.rep("○  ",4-job.round)
+		clue.Text=if job.signalActive then "" else ("%d / 3"):format(job.round-1)
 		location.Text=if os.clock()<retryUntil then tr("Ошибка. Попробуй ещё раз","Mismatch. Try again")
 			elseif job.signalActive then tr("Фрагмент  ","Fragment  ")..(job.signals+1).." / 3"
 			else tr("Проверка  ","Check  ")..job.round.." / 3"
@@ -268,7 +275,7 @@ local function refresh()
 			else tr("Собирай лом и сдавай его в местный пресс.","Collect salvage and use the local press.")
 		clue.Text=if job.signalActive then tr("Фрагментов принято  ","Fragments received  ")..job.signals.." / 3"
 			elseif done then tr("Предполётная проверка","Preflight check") else
-			I18n.t("scrap.name."..planet.scrap[1]).."   •   "..I18n.t("scrap.name."..planet.scrap[2])
+			I18n.t("scrap.name."..planet.scrap[1]).."   ·   "..I18n.t("scrap.name."..planet.scrap[2])
 		clue.TextSize=if done then 23 else 17
 		location.Text=tag.."   ·   "..math.ceil(distance)
 		confirm.Text=tr("Навигация к станции","Station navigation")
@@ -283,7 +290,7 @@ confirm.Activated:Connect(function()
 		local world,revision=id,job.revision
 		RocketUI.confirmLaunch(job.pad,function()
 			local nextId=Route.order[Route.rank[world]+1]
-			return I18n.t("flight."..world).."  →  "..(if nextId then I18n.t("flight."..nextId) else tr("Дальний космос","Deep space"))
+			return I18n.t("flight."..world).."  ->  "..(if nextId then I18n.t("flight."..nextId) else tr("Дальний космос","Deep space"))
 		end,"expedition",function()
 			if id==world and job and job.revision==revision and not job.busy then remote:FireServer(world,revision,"launch") end
 		end)
@@ -465,7 +472,7 @@ local function receiveSignal(at)
 	black.Visible=true
 	caption.Visible=false
 	skip.Visible=false
-	channel.Text=tr("ЭФИР    /    ТИТАН     •     КАНАЛ  07","AETHER    /    TITAN     •     CHANNEL  07")
+	channel.Text=tr("ЭФИР    /    ТИТАН     ·     КАНАЛ  07","AETHER    /    TITAN     ·     CHANNEL  07")
 	reveal.Text=tr("Поиск несущей…","Searching for carrier…")
 	message.Text=""
 	finish.Text=tr("Вернуться на базу Титана","Return to Titan base")
@@ -548,7 +555,7 @@ Run.RenderStepped:Connect(function()
 		if t>1.9 then reveal.Text=tr("Сигнал из неизвестной системы","Signal from an unknown system") end
 		if t>3.6 then message.Text=tr("«Мы слышали все шесть запусков.\nТеперь слушайте».","“We heard all six launches.\nNow listen.”") end
 		if t>6.5 then
-			channel.Text=tr("КОЛЛЕКЦИЯ    •    ЗАПИСЬ СИГНАЛА ТИТАНА","COLLECTION    •    TITAN SIGNAL RECORD")
+			channel.Text=tr("КОЛЛЕКЦИЯ    ·    ЗАПИСЬ СИГНАЛА ТИТАНА","COLLECTION    ·    TITAN SIGNAL RECORD")
 			finish.Visible=true
 		end
 	end

@@ -18,20 +18,7 @@ local dropDistance = rails:WaitForChild("Travel End").Position.X - trolleyStart.
 local cableOffsets = {-.64, .64}
 local cables = {wireA, wireB}
 local scraps = load:GetChildren()
-local lightHums = {}
-for _, node in world:WaitForChild("Yard Prototype Assets"):WaitForChild("07 - Yard Floodlights"):GetDescendants() do
-	if node:IsA("Sound") and node.Name == "Light hum" then
-		table.insert(lightHums, node)
-	end
-end
 
-local emitter = rails:WaitForChild("Audio")
-local sounds = {
-	Hoist = trolley:WaitForChild("Carriage"):WaitForChild("Hoist"),
-	Travel = trolley.Carriage:WaitForChild("Travel"),
-	Pickup = magnet.PrimaryPart:WaitForChild("Pickup"),
-	Drop = emitter:WaitForChild("Drop"),
-}
 local function cablePose(cable, top, bottom)
 	local length = (top - bottom).Magnitude
 	cable.Size = Vector3.new(.115, .115, length)
@@ -57,48 +44,13 @@ local function pose(now)
 	end
 end
 
-local previous
 local timeToUpdate = 0
-local timeToCheckAmbient = 0
 RunService.RenderStepped:Connect(function(dt)
 	local camera = workspace.CurrentCamera
-	if not camera then return end
-	local viewer = camera.CFrame.Position
-	timeToCheckAmbient -= dt
-	if timeToCheckAmbient <= 0 then
-		timeToCheckAmbient = .22
-		for _, hum in lightHums do
-			local audible = settings.started and settings.sound
-				and (viewer - hum.Parent.Position).Magnitude < hum.RollOffMaxDistance + 3
-			if audible and not hum.IsPlaying then
-				hum:Play()
-			elseif not audible and hum.IsPlaying then
-				hum:Stop()
-			end
-		end
-	end
-
+	if not camera or not settings.started then return end
 	timeToUpdate -= dt
 	if timeToUpdate > 0 then return end
 	timeToUpdate = 1 / 30
-	local distance = (viewer - emitter.Position).Magnitude
-	if not settings.started or distance > 310 then
-		previous = nil
-		return
-	end
-
-	local now = workspace:GetServerTimeNow()
-	pose(now)
-	if settings.sound and distance < 90 and previous and now - previous < .25 then
-		for _, cue in Cycle.cues do
-			local second, key = table.unpack(cue)
-			if Cycle.crossed(previous, now, second) then
-				local clip = sounds[key]
-				if (viewer - clip.Parent.Position).Magnitude < clip.RollOffMaxDistance + 1 then
-					clip:Play()
-				end
-			end
-		end
-	end
-	previous = now
+	if (camera.CFrame.Position - trolleyStart.Position).Magnitude > 310 then return end
+	pose(workspace:GetServerTimeNow())
 end)

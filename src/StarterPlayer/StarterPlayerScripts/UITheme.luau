@@ -27,6 +27,7 @@ UITheme.Heading = Font.new("rbxasset://fonts/families/GolosText.json", Enum.Font
 UITheme.Body = Font.new("rbxasset://fonts/families/GolosText.json")
 
 local colors = UITheme.Colors
+local buttonContentOffset = 5
 local elements: {[string]: GuiObject} = {}
 
 function UITheme.RegisterElement(id: string, guiObject: GuiObject)
@@ -89,7 +90,7 @@ end
 
 local template = UITheme.Template
 function UITheme.CreatePlate(parent, name, size, source)
-	source = source or template("8. Настройки", "Строка: Звук")
+	source = source or template("8. Настройки", "Строка: Эффекты")
 	local balance = source:FindFirstChild("Rectangle 58") ~= nil
 	local plate = layer(from(source, if balance then "Rectangle 58" else "Rectangle 55"), nil, name, size)
 	plate.BackgroundColor3 = colors.Outline
@@ -213,10 +214,11 @@ local function button(parent, name, size, content, hazard, tint, source, striped
 	control.BackgroundTransparency = 1
 	control.TextTransparency = 1
 	control.AutoButtonColor = false
+	control.Active = true
 	control.Selectable = true
 	local metal = template("24. Коллекция лома", "Вкладка: Трофеи")
 	local action = template("7. Обучение 2/5", "Кнопка: Далее >")
-	local close = content == "×"
+	local close = hazard and content == "X"
 	local tab = control:GetAttributeChangedSignal("SelectedTab")
 	local faceSize = UDim2.new(1, 0, 1, -3)
 	local base = layer(from(metal, "Rectangle 58"), control, "Bevel", faceSize, UDim2.fromOffset(0, 3))
@@ -258,11 +260,18 @@ local function button(parent, name, size, content, hazard, tint, source, striped
 			table.insert(stripes, strip)
 		end
 	end
-	local label = layer(from(from(action, "Контент"), "Текст"), face, "Caption",
-		UDim2.new(1, -2 * gutter - 8, 1, 0), UDim2.fromOffset(gutter + 4, 0))
+	local foreground = frame(face, "Foreground", UDim2.fromScale(1, 1), colors.Track)
+	foreground.BackgroundTransparency = 1
+	local label = Instance.new("TextLabel")
+	label.Name = "Caption"
+	label.Active = false
+	label.BackgroundTransparency = 1
+	label.Size = UDim2.new(1, -2 * gutter - 8, 1, 0)
+	label.Position = UDim2.fromOffset(gutter + 4, 0)
 	label.TextXAlignment = Enum.TextXAlignment.Center
 	label.TextYAlignment = Enum.TextYAlignment.Center
 	label.ClipsDescendants = true
+	label.Parent = foreground
 	control.TextXAlignment = label.TextXAlignment
 	control.TextYAlignment = label.TextYAlignment
 	for _, property in {"Text", "TextColor3", "TextSize", "TextScaled", "TextWrapped",
@@ -277,14 +286,19 @@ local function button(parent, name, size, content, hazard, tint, source, striped
 			if child:IsA("UIPadding") or child:IsA("UITextSizeConstraint") then
 				child.Parent = label
 			elseif child:IsA("GuiObject") then
-				child.Parent = face
+				child.ZIndex = foreground.ZIndex
+				child.Parent = foreground
 			end
 		end)
 	end)
 	local function syncLayer()
 		base.ZIndex = control.ZIndex
-		face.ZIndex = control.ZIndex
-		label.ZIndex = face.ZIndex + 1
+		face.ZIndex = base.ZIndex + 1
+		for _, stripe in stripes do stripe.ZIndex = face.ZIndex end
+		foreground.ZIndex = face.ZIndex + buttonContentOffset
+		for _, child in foreground:GetChildren() do
+			child.ZIndex = foreground.ZIndex
+		end
 	end
 	control:GetPropertyChangedSignal("ZIndex"):Connect(syncLayer)
 	syncLayer()
@@ -347,7 +361,7 @@ function UITheme.CreateProgressBar(parent, name, size, source)
 	return track, fill
 end
 
-local branchIcons = {
+local icons = {
 	radius={"..#..",".###.","##.##",".###.","..#.."},
 	cap={".###.","#####","##.##","#####","#####"},
 	force={"#...#","##.##",".###.","..#..","..#.."},
@@ -363,6 +377,18 @@ local branchIcons = {
 	movement={"...##","..##.","#####","..##.","...##"},
 	launch={"..#..",".###.",".#.#.","#####","#.#.#"},
 	growth={"....#","...##","..###","..###","#####"},
+	settings={"..#..","#.#.#",".#.#.","#.#.#","..#.."},
+	research={".###.","..#..","..#..",".#.#.","#####"},
+	collection={".###.","#...#","#####","#...#","#####"},
+	shop={"..#..",".####",".###.","####.","..#.."},
+	orders={"#.###",".....","#.###",".....","#.###"},
+	target={".###.","#...#","#.#.#","#...#",".###."},
+	effects={"..#..","..#..","#####","..#..","..#.."},
+	magnet={"##.##","##.##","#...#","#...#",".###."},
+	play={"#....","###..","#####","###..","#...."},
+	square={"#####","#...#","#...#","#...#","#####"},
+	triangle={"..#..",".#.#.",".#.#.","#...#","#####"},
+	circle={".###.","#...#","#...#","#...#",".###."},
 }
 
 local function corner(gui, radius)
@@ -379,21 +405,43 @@ local function stroke(gui, color, thickness)
 	border.Parent = gui
 end
 
+function UITheme.CreateIcon(parent, kind, size, position, color)
+	local icon = frame(nil, "Icon", UDim2.fromOffset(size, size), color)
+	icon.BackgroundTransparency = 1
+	icon.AnchorPoint = Vector2.new(.5, .5)
+	icon.Position = position
+	for row, line in icons[kind] do
+		for column = 1, 5 do
+			if line:sub(column, column) == "#" then
+				local pixel = frame(icon, "Pixel", UDim2.fromScale(.18, .18), color)
+				pixel.Position = UDim2.fromScale((column - 1) / 5, (row - 1) / 5)
+				corner(pixel, UDim.new(0, 1))
+			end
+		end
+	end
+	icon.Parent = parent
+	return icon
+end
+
+function UITheme.ButtonIcon(button, kind)
+	local foreground = button.Surface.Foreground
+	local caption = foreground.Caption
+	local icon = UITheme.CreateIcon(foreground, kind, 15, UDim2.new(0, caption.Position.X.Offset + 9, .5, 0), button.TextColor3)
+	icon.ZIndex = foreground.ZIndex
+	caption.Position += UDim2.fromOffset(22, 0)
+	caption.Size -= UDim2.fromOffset(22, 0)
+	button:GetPropertyChangedSignal("TextColor3"):Connect(function()
+		for _, pixel in icon:GetChildren() do pixel.BackgroundColor3 = button.TextColor3 end
+	end)
+end
+
 function UITheme.BranchIcon(parent, branch, accent)
 	local icon=frame(parent,"BranchIcon",UDim2.fromOffset(40,40),colors.Track)
 	icon.AnchorPoint=Vector2.new(.5,0)
 	icon.Position=UDim2.new(.5,0,0,1)
 	corner(icon,UDim.new(0,5))
 	stroke(icon,accent,1)
-	for row,line in branchIcons[branch] do
-		for column=1,5 do
-			if line:sub(column,column)=="#" then
-				local pixel=frame(icon,"Pixel",UDim2.fromOffset(5,5),accent)
-				pixel.Position=UDim2.fromOffset(5+(column-1)*6,5+(row-1)*6)
-				corner(pixel,UDim.new(0,1))
-			end
-		end
-	end
+	UITheme.CreateIcon(icon,branch,30,UDim2.fromScale(.5,.5),accent)
 	return icon
 end
 

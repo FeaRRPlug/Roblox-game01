@@ -48,11 +48,16 @@ local cells={}
 for index=1,Rules.BridgeSlots do
 	local cell=Ui.plate(slots,6+(index-1)*44,20,39,41)
 	Ui.outline(cell)
-	local text=Ui.label(cell,0,0,40,41,"",{size=19,heading=true,center=true})
-	cells[index]=text
+	local target=Ui.frame(cell,9,10,21,21)
+	target.BackgroundTransparency=1
+	Ui.corner(target,11)
+	Ui.outline(target,UITheme.Colors.Mint)
+	local marker=Ui.frame(cell,14,15,11,11,Ui.amber)
+	Ui.corner(marker,6)
+	cells[index]={marker=marker,target=target}
 end
-local left=Ui.button(box,20,247,55,47,"←",{size=27,heading=true,id="programTrial.left"})
-local right=Ui.button(box,363,247,55,47,"→",{size=27,heading=true,id="programTrial.right"})
+local left=Ui.button(box,20,247,55,47,"<",{size=27,heading=true,id="programTrial.left"})
+local right=Ui.button(box,363,247,55,47,">",{size=27,heading=true,id="programTrial.right"})
 local lock=Ui.button(box,84,247,270,47,"",{size=18,skin="orange",id="programTrial.lock",striped=false,
 	source=UITheme.Template("10. Стыковка моста","Кнопка: Стыковать","Поверхность")})
 
@@ -117,11 +122,9 @@ local function refresh()
 			math.min(state.held,Rules.Engine.hold),Rules.Engine.hold)
 	elseif index==2 then
 		progress.Size=UDim2.fromScale(1-math.abs(state.position-state.target)/math.max(1,Rules.BridgeSlots-1),1)
-		for i,label in cells do
-			local current=i==state.position
-			local target=i==state.target
-			label.Text=if current and target then "✓" elseif current then "●" elseif target then "◎" else "·"
-			label.TextColor3=if target then UITheme.Colors.Mint elseif current then Ui.amber else Ui.muted
+		for i,cell in cells do
+			cell.marker.Visible=i==state.position
+			cell.target.Visible=i==state.target
 		end
 		lock.Text=I18n.t("trial.lock")
 		status.Text=I18n.t(state.notice or (if state.position==state.target then "trial.aligned" else "trial.align"))
@@ -130,7 +133,7 @@ local function refresh()
 		progress.Size=UDim2.fromScale(state.entered/4,1)
 		for i,label in sequence do
 			local digit=state.code and state.code[i]
-			label.Text=if digit then tostring(digit) elseif i<=state.entered then "✓" else "·"
+			label.Text=if digit then tostring(digit) elseif i<=state.entered then "+" else "·"
 			label.TextColor3=if digit then colors[digit] elseif i<=state.entered then UITheme.Colors.Mint else Ui.muted
 		end
 		for _,button in panels do

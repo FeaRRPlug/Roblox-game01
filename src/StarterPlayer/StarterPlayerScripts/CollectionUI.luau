@@ -15,7 +15,7 @@ local panel=Ui.modal(gui,"collection",624,510,function(_,size)
 	screenSize=size
 	if layout then layout() end
 end)
-local heading=Ui.modalTitle(panel,"⬡",122)
+local heading=Ui.modalTitle(panel,"collection",122)
 local tally=Ui.plate(panel,0,10,74,25)
 tally.Position=UDim2.new(1,-122,0,10)
 local progress=Ui.label(tally,4,0,66,25,"",{heading=true,center=true,size=15})
@@ -36,7 +36,7 @@ list.Parent=listing
 local all=Ui.button(panel,18,56,145,35,"",{size=15,id="collection.all",
 	source=UITheme.Template("24. Коллекция лома", "Кнопка: Все", "Поверхность")})
 local trophies=Ui.button(panel,173,56,145,35,"",{size=15,id="collection.trophies"})
-local back=Ui.button(panel,18,56,150,35,"",{size=15})
+local back=Ui.button(panel,18,56,150,35,"",{size=15,id="collection.back"})
 local rows={}
 local selected="common"
 local counts={}
@@ -161,7 +161,7 @@ for index,id in ScrapData.Order do
 	local mark=Ui.frame(row,5,0,0,4)
 	mark.Position=UDim2.new(0,5,1,-7)
 	mark.Size=UDim2.new(1,-10,0,4)
-	local check=Ui.label(row,4,5,0,0,"⌑",{heading=true,size=22,center=true,color=Ui.muted})
+	local check=Ui.label(row,4,5,0,0,"?",{heading=true,size=22,center=true,color=Ui.muted})
 	check.Size=UDim2.new(1,-8,1,-17)
 	rows[id]={button=row,check=check,mark=mark,icon=icon}
 	row.Activated:Connect(function()

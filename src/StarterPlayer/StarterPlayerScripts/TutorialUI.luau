@@ -51,13 +51,14 @@ local panel = UITheme.CreateWindow(card,"Panel",UDim2.fromScale(1,1),50)
 local showCard = Ui.fade(card)
 local cardScale = Instance.new("UIScale")
 cardScale.Parent = card
-Ui.label(panel,14,6,24,28,"◆",{size=17,color=Ui.amber,center=true})
-local tracker = Ui.label(panel,43,6,188,28,"",{size=19,heading=true})
+UITheme.CreateIcon(panel,"orders",16,UDim2.fromOffset(26,20),Ui.amber)
+local tracker = Ui.label(panel,43,6,173,28,"",{size=19,heading=true})
 local direction = Ui.label(panel,235,6,120,28,"",{size=14,right=true,color=Ui.amber})
+local directionArrow = UITheme.CreateIcon(panel,"play",12,UDim2.fromOffset(228,20),Ui.amber)
+directionArrow.Visible = false
 local bar, track = Ui.bar(panel,15,37,340,9)
 bar.BackgroundColor3 = UITheme.Colors.Orange
 local stepCard = Ui.plate(panel,15,62,340,74,UITheme.Template("7. Обучение 2/5", "Подсказка шага"))
-local stepIcon = Ui.label(stepCard,8,2,35,69,"",{heading=true,size=24,color=Color3.fromRGB(180,212,239),center=true})
 local title = Ui.label(stepCard,50,5,241,24,"",{heading=true,size=17})
 local detail = Ui.label(stepCard,50,31,241,39,"",{size=13})
 detail.TextWrapped = true
@@ -79,22 +80,24 @@ local markerText = Ui.label(markerBox,8,2,178,38,"",{center=true,heading=true,si
 markerText.TextWrapped = true
 
 function Tutorial.cardBounds(view)
-	local portrait = view.X < 760 and (view.X < 500 or view.Y >= 425)
-	local compact = view.Y < 425
-	local safeTop = if portrait then 248 elseif compact then 200 else 144
+	local portrait = view.X < 760 and (view.X < 460 or view.Y >= 425)
 	local touch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
+	local compact = view.Y < 425 or (touch and view.X >= 760 and view.Y < 500)
+	local safeTop = if portrait then 324 elseif compact then 236 else 144
 	local desiredGap = if touch and not compact then 105 elseif touch then 72 else 46
 	local availableHeight = math.max(1, view.Y - safeTop - 8)
-	local scale = math.min(1, math.max(1,view.X-20)/cardWidth, availableHeight/cardHeight)
+	local leftInset = if compact and not portrait and view.X < 760 then 140 else 10
+	local scale = math.min(1, math.max(1,view.X-leftInset-10)/cardWidth, availableHeight/cardHeight)
 	local bottomGap = math.clamp(view.Y-safeTop-cardHeight*scale,8,desiredGap)
 	local width, height = cardWidth*scale, cardHeight*scale
-	return Rect.new((view.X-width)/2,view.Y-bottomGap-height,(view.X+width)/2,view.Y-bottomGap), scale
+	local left = math.max(leftInset,(view.X-width)/2)
+	return Rect.new(left,view.Y-bottomGap-height,left+width,view.Y-bottomGap), scale
 end
 
 local function layout(view)
 	local bounds, scale = Tutorial.cardBounds(view)
 	cardScale.Scale = scale
-	card.Position = UDim2.new(.5,0,0,bounds.Min.Y)
+	card.Position = UDim2.fromOffset((bounds.Min.X+bounds.Max.X)/2,bounds.Min.Y)
 end
 Ui.followSafeArea(card,layout)
 UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(function()
@@ -147,7 +150,10 @@ local function stepMarker(step)
 	return findMarker(step.path)
 end
 
-local stepIcons = {collect="◆", press="▰", research="⚗", contracts="☷", sort="⚙", collection="▱", drones="✦", launch="▲"}
+local stepIcons = {collect="magnet",press="collection",research="research",contracts="orders",
+	sort="settings",collection="collection",drones="effects",launch="play"}
+local stepIcon
+local currentIcon
 local function refresh()
 	local step = currentStep()
 	local earth = lastState and lastState.biome == "earth"
@@ -171,7 +177,12 @@ local function refresh()
 	tracker.Text = if earth then I18n.t("tutorial.step",index,#steps) else I18n.t("flight."..step.id)
 	title.Text = I18n.t("tutorial."..step.id)
 	markerText.Text = title.Text
-	stepIcon.Text = stepIcons[step.id] or "◆"
+	local icon = stepIcons[step.id] or "target"
+	if currentIcon ~= icon then
+		if stepIcon then stepIcon:Destroy() end
+		stepIcon = UITheme.CreateIcon(stepCard,icon,22,UDim2.fromOffset(25,36),Color3.fromRGB(180,212,239))
+		currentIcon = icon
+	end
 	keyHint.Visible = step.id == "press" and UserInputService.PreferredInput == Enum.PreferredInput.KeyboardAndMouse
 	local textWidth = if keyHint.Visible then 241 else 278
 	title.Size = UDim2.fromOffset(textWidth,24)
@@ -188,6 +199,7 @@ local function refresh()
 	end
 	detail.Text = if step.id == "press" then I18n.t(key,lastState.unitsPerBlock or 10) else I18n.t(key)
 	skip.Visible = earth
+	skip.Text = I18n.t("tutorial.skip")
 	nextButton.Interactable = step.id~="research" or lastState.researchBought==true
 	nextButton.Selectable = nextButton.Interactable
 	nextButton.Text = if not earth or index==#steps then I18n.t("tutorial.close") else I18n.t("tutorial.next") .. " >"
@@ -195,7 +207,10 @@ local function refresh()
 	nextButton.Size = UDim2.fromOffset(if earth then 220 else 340,42)
 	track.Visible = earth
 	bar.Size = UDim2.fromScale((index or 0)/#steps,1)
-	if not part then direction.Text = "" end
+	if not part then
+		direction.Text = ""
+		directionArrow.Visible = false
+	end
 end
 
 local function confirm()
@@ -283,7 +298,6 @@ UiSession.Changed:Connect(function()
 	refresh()
 end)
 
-local icons={"↑","↗","→","↘","↓","↙","←","↖"}
 local timer = 0
 RunService.RenderStepped:Connect(function(dt)
 	local step = currentStep()
@@ -296,14 +310,15 @@ RunService.RenderStepped:Connect(function(dt)
 	marker.Enabled = part ~= nil
 	local camera = workspace.CurrentCamera
 	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-	if not part or not camera or not root then direction.Text = ""; return end
+	directionArrow.Visible = part ~= nil and camera ~= nil and root ~= nil
+	if not directionArrow.Visible then direction.Text = ""; return end
 	local position = if part:IsA("Attachment") then part.WorldPosition else part.Position
 	local delta = position - root.Position
 	if step.id=="launch" and delta.Magnitude<=11 then finish(); return end
 	local v = camera.CFrame:VectorToObjectSpace(delta)
 	local bearing = math.atan2(v.X,-v.Z)
-	local icon = icons[(math.floor(bearing/(math.pi/4)+.5)%8)+1]
-	direction.Text = string.format("%s  %s",icon,I18n.t("tutorial.distance",math.round(delta.Magnitude)))
+	directionArrow.Rotation = math.floor(bearing/(math.pi/4)+.5)*45 - 90
+	direction.Text = I18n.t("tutorial.distance",math.round(delta.Magnitude))
 end)
 refresh()
 return Tutorial

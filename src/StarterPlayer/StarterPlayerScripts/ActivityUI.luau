@@ -57,8 +57,8 @@ local exhibitArt=Collection.viewport(exhibit,9,8,127,111)
 local exhibitName=Ui.label(exhibit,147,32,237,50,"",{heading=true,size=20})
 local exhibitRarity=Ui.label(exhibit,147,9,237,22,"",{heading=true,color=UITheme.Colors.Mint})
 local exhibitSource=Ui.label(exhibit,147,85,237,27,"",{color=Ui.muted})
-local back=Ui.button(discovery,16,193,192,42,"")
-local collection=Ui.button(discovery,222,193,192,42,"",{skin="orange",striped=false,
+local back=Ui.button(discovery,16,193,192,42,"",{id="discoveryCard.back"})
+local collection=Ui.button(discovery,222,193,192,42,"",{skin="orange",striped=false,id="discoveryCard.collection",
 	source=UITheme.Template("32. Карточка находки","Кнопка: В коллекцию","Поверхность")})
 local shownExhibit
 local function refreshExhibit()

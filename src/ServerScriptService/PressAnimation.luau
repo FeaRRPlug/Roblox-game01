@@ -124,8 +124,6 @@ function PressAnimation:cycle(scale)
 		})
 	end
 	self:moveRam(self.travel,scaled(strokeDown)).Completed:Wait()
-	local impact = self.platen:FindFirstChild("Press impact")
-	if impact then impact:Play() end
 	for _,piece in self.pieces do piece.part.Transparency=1 end
 	self.billet.Transparency=0
 	task.wait(.15*scale)

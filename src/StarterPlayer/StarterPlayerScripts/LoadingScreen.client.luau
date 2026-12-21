@@ -2,7 +2,6 @@ local ContentProvider = game:GetService("ContentProvider")
 local Lighting = game:GetService("Lighting")
 local ReplicatedFirst = game:GetService("ReplicatedFirst")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local SoundService = game:GetService("SoundService")
 local TextService = game:GetService("TextService")
 local Ui = require(script.Parent:WaitForChild("Ui"))
 local UITheme = require(script.Parent:WaitForChild("UITheme"))
@@ -27,6 +26,8 @@ title.Text = "MAGNET JUNKYARD"
 local continue = Ui.button(box,30,99,272,46,"",{size=19,skin="orange",striped=true,id="entrance.continue",
 	source=UITheme.Template("5. Главное меню", "Кнопка: Продолжить", "Поверхность")})
 local settings = Ui.button(box,30,154,272,41,"",{size=17,id="entrance.settings"})
+UITheme.ButtonIcon(continue, "play")
+UITheme.ButtonIcon(settings, "settings")
 settings.Activated:Connect(function() UiSession.show("settings") end)
 Ui.languagePicker(box,30,204,272,"entrance.language",nil,true)
 local group=box.Parent
@@ -37,7 +38,7 @@ local profileSource=UITheme.Template("29. Загрузка профиля","Пр
 local profileBody=Ui.plate(profile,14,53,304,76,profileSource)
 local profileStatus=Ui.label(profileBody,9,6,286,62,"",{center=true,size=16})
 local profileFill,profileTrack=Ui.bar(profile,24,142,284,9)
-local dismiss=Ui.button(profile,54,138,224,40,"",{skin="orange",striped=false})
+local dismiss=Ui.button(profile,54,138,224,40,"",{skin="orange",striped=false,id="profile.dismiss"})
 local profileReady,profileFailed,profileDismissed=false,false,false
 local function renderProfile()
 	profile.Visible=not profileReady and not profileDismissed
@@ -70,9 +71,9 @@ local ready, incomplete = false,false
 local stage = "load.server"
 local done,total = 0,0
 local function render()
-	settings.Text = "⚙  " .. I18n.t("settings")
+	settings.Text = I18n.t("settings")
 	status.Text = if stage=="load.content" then I18n.t(stage,done,total) else I18n.t(stage)
-	continue.Text = "▶  " .. I18n.t("continue")
+	continue.Text = I18n.t("continue")
 	continue.Active = ready
 	continue.Interactable = ready
 	continue.Selectable = ready
@@ -98,7 +99,7 @@ end)
 local preloadProperties = {
 	MeshPart={"MeshId","TextureID"}, SpecialMesh={"MeshId","TextureId"},
 	Decal={"Texture"}, Texture={"Texture"}, ImageLabel={"Image"}, ImageButton={"Image"},
-	Sound={"SoundId"}, Animation={"AnimationId"}, ParticleEmitter={"Texture"}, Beam={"Texture"}, Trail={"Texture"},
+	Animation={"AnimationId"}, ParticleEmitter={"Texture"}, Beam={"Texture"}, Trail={"Texture"},
 	Shirt={"ShirtTemplate"}, Pants={"PantsTemplate"}, ShirtGraphic={"Graphic"},
 	Sky={"SkyboxBk","SkyboxDn","SkyboxFt","SkyboxLf","SkyboxRt","SkyboxUp","SunTextureId","MoonTextureId"},
 }
@@ -168,7 +169,7 @@ task.spawn(function()
 			if yard:GetAttribute("Asset_"..name) ~= "imported" then incomplete = true end
 		end
 	end
-	local roots = {Lighting, SoundService, ReplicatedStorage}
+	local roots = {Lighting, ReplicatedStorage}
 	if yard then
 		for _, name in {"ImportedAssets", "Stations", "ScrapYard", "Yard Prototype Assets"} do
 			local section = yard:FindFirstChild(name)
