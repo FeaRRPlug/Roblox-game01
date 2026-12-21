@@ -6,7 +6,6 @@ local I18n = require(script.Parent:WaitForChild("I18n"))
 local UiSession = require(script.Parent:WaitForChild("UiSession"))
 local CollectionUI = require(script.Parent:WaitForChild("CollectionUI"))
 local Tutorial = require(script.Parent:WaitForChild("TutorialUI"))
-local ScrapData=require(ReplicatedStorage.Shared:WaitForChild("ScrapData"))
 local Config=require(ReplicatedStorage.Shared:WaitForChild("Config"))
 local TreeData=require(ReplicatedStorage.Shared:WaitForChild("TreeData"))
 local Yard = require(ReplicatedStorage.Shared:WaitForChild("YardActivities"))
@@ -77,7 +76,9 @@ local function readout(name, order, color)
 	cell.Name = name
 	cell.LayoutOrder = order
 	cell.BackgroundTransparency = 1
-	local caption = label(cell, "Label", UDim2.new(1, 0, 0, 19), 13, colors.Muted)
+	UITheme.CreateIcon(cell, if order == 1 then "coin" else "income", 18, UDim2.fromOffset(11, 11), color)
+	local caption = label(cell, "Label", UDim2.new(1, -22, 0, 19), 13, colors.Muted)
+	caption.Position = UDim2.fromOffset(22, 1)
 	caption.TextWrapped = true
 	local value = label(cell, "Value", UDim2.new(1, 0, 0, 30), 22, color, true)
 	value.Position = UDim2.fromOffset(0, 18)
@@ -123,17 +124,12 @@ local function shortcut(parent, name, hudName, icon)
 	local button = if hudName then UITheme.CreateHazardButton(parent, name, size, "",
 		UITheme.Template("6. Игровой HUD", "HUD: " .. hudName, "Кнопка: " .. hudName, "Поверхность"), false)
 		else UITheme.CreateMetalButton(parent, name, size, "")
-	if not icon then
-		local padding = Instance.new("UIPadding")
-		padding.PaddingLeft, padding.PaddingRight = UDim.new(0, 7), UDim.new(0, 7)
-		padding.Parent = button
-	end
 	button.TextScaled = true
 	button.TextWrapped = true
 	local limit = Instance.new("UITextSizeConstraint")
 	limit.MinTextSize, limit.MaxTextSize = 10, 16
 	limit.Parent = button
-	if icon then UITheme.ButtonIcon(button, icon) end
+	UITheme.ButtonIcon(button, icon)
 	UITheme.RegisterElement(name, button)
 	return button
 end
@@ -153,7 +149,7 @@ navLayout.Parent = navigation
 local upgrades = shortcut(navigation, "ResearchShortcut", "Исследования", "research")
 upgrades.LayoutOrder = 0
 upgrades.Activated:Connect(TreeUI.toggle)
-local shopButton = shortcut(navigation, "ProgramShortcut")
+local shopButton = shortcut(navigation, "ProgramShortcut", nil, "launch")
 shopButton.LayoutOrder = 2
 shopButton.Activated:Connect(function()
 	if Hud.state and Hud.state.biome ~= "earth" then RocketUI.toggle() else ProgramUI.toggle() end
@@ -161,7 +157,7 @@ end)
 local collectionButton = shortcut(navigation, "CollectionShortcut", "Коллекция", "collection")
 collectionButton.LayoutOrder = 1
 collectionButton.Activated:Connect(CollectionUI.toggle)
-local inviteButton = shortcut(navigation, "InviteShortcut")
+local inviteButton = shortcut(navigation, "InviteShortcut", nil, "invite")
 inviteButton.LayoutOrder = 3
 inviteButton.Activated:Connect(InviteUI.toggle)
 local premium=shortcut(navigation,"PremiumShortcut","Магазин","shop")
@@ -173,32 +169,22 @@ bindPremium(premium)
 local cargoBox = window("Cargo", 188, 64)
 cargoBox.AnchorPoint = Vector2.new(0, 1)
 local cargo = label(cargoBox, "Load", UDim2.new(1, -24, 0, 23), 17, colors.Text, true)
-cargo.Position = UDim2.fromOffset(12, 5)
 local cargoTrack, cargoBar = UITheme.CreateProgressBar(cargoBox, "Capacity", UDim2.new(1,-56,0,10))
-cargoTrack.Position = UDim2.fromOffset(45,29)
 cargoBar.BackgroundColor3 = colors.Yellow
 local radius = label(cargoBox, "MagnetRadius", UDim2.new(1, -24, 0, 17), 13, colors.Muted)
-radius.Position = UDim2.fromOffset(12, 42)
 
 local pulse = shortcut(root, "PulseShortcut", "Импульс", "impulse")
 local cargoBadge = Ui.frame(cargoBox,7,9,32,44,colors.Yellow)
 Ui.corner(cargoBadge,5)
-UITheme.CreateIcon(cargoBadge,"collection",18,UDim2.fromScale(.5,.5),colors.DarkText)
-cargo.Position = UDim2.fromOffset(44, 5)
-cargo.Size = UDim2.new(1, -50, 0, 23)
-local cargoButton=Instance.new("TextButton")
-cargoButton.Name="BackpackShortcut"
-cargoButton.Text=""
-cargoButton.BackgroundTransparency=1
-cargoButton.Size=UDim2.fromScale(1,1)
-cargoButton.Parent=cargoBox
-UITheme.RegisterElement(cargoButton.Name,cargoButton)
+UITheme.CreateIcon(cargoBadge,"cap",27,UDim2.fromScale(.5,.5),colors.DarkText)
+local cargoButton=shortcut(cargoBox,"BackpackShortcut","Рюкзак","cap")
+cargoButton:SetAttribute("Stacked",true)
 cargoButton.Activated:Connect(function() UiSession.toggle("backpack") end)
 
 local refreshCargoPanels
 do
 	local box=Ui.modal(panels,"backpack",420,248)
-	local title=Ui.label(box,16,8,232,32,"",{heading=true,size=24})
+	local title=Ui.modalTitle(box,"cap",174)
 	local total=Ui.label(box,249,8,119,32,"",{right=true,color=Ui.amber})
 	local source=UITheme.Template("30. Рюкзак")
 	local stock={}
@@ -216,7 +202,7 @@ do
 	close.Activated:Connect(function() UiSession.show(nil) end)
 
 	local press=Ui.modal(panels,"press",438,248)
-	local pressTitle=Ui.label(press,16,8,364,32,"",{heading=true,size=24})
+	local pressTitle=Ui.modalTitle(press,"press")
 	local pressSource=UITheme.Template("25. Пресс")
 	local input=Ui.plate(press,16,57,195,121,pressSource["Входящий груз"])
 	local output=Ui.plate(press,227,57,195,121,pressSource["Выход пресса"])
@@ -269,12 +255,9 @@ do
 		end
 	end
 end
-radius.Position = UDim2.fromOffset(44,42)
-radius.Size = UDim2.new(1,-50,0,17)
 pulse.AnchorPoint = Vector2.new(1, 1)
 local pulseTrack, pulseCharge = UITheme.CreateProgressBar(pulse, "Charge", UDim2.new(1, -24, 0, 4),
 	UITheme.Template("6. Игровой HUD", "HUD: Импульс", "Заряд импульса 60%"))
-pulseTrack.Position = UDim2.new(0, 12, 1, -6)
 pulseCharge.BackgroundColor3 = colors.Yellow
 local hintStrip = window("Controls", 410, 34)
 hintStrip.AnchorPoint = Vector2.new(.5, 1)
@@ -285,7 +268,9 @@ hint.Position = UDim2.fromOffset(10, 3)
 local tracker = window("ContractProgress", 224, 120, nil, "Контракты HUD")
 tracker.AnchorPoint = Vector2.new(1, 0)
 local trackerTitle = label(tracker, "Title", UDim2.new(1, -20, 0, 24), 15, colors.Text, true)
-trackerTitle.Position = UDim2.fromOffset(10, 4)
+UITheme.CreateIcon(tracker, "orders", 19, UDim2.fromOffset(20, 16), colors.Yellow)
+trackerTitle.Size = UDim2.new(1, -64, 0, 24)
+trackerTitle.Position = UDim2.fromOffset(32, 4)
 local rows = Ui.frame(tracker, 10, 30, 0, 0)
 rows.Name = "Contracts"
 rows.Size = UDim2.new(1, -20, 1, -30)
@@ -347,7 +332,7 @@ local function layoutHud()
 	local dockOpen = UiSession.modal=="rocket"
 	local dockWidth = if compactNav then math.min(240,width - 370) elseif portrait then math.floor(width * .48) else 300
 	local compactHudWidth = if compactNav and dockOpen then width - dockWidth - 10 else width
-	local settingsWidth = if narrow then 96 else 124
+	local settingsWidth = if narrow then 96 else 144
 	utility.Size = UDim2.fromOffset(settingsWidth, 44)
 	stats.AnchorPoint = Vector2.new(if narrow then 0 else 1, 0)
 	stats.Position = if narrow then UDim2.fromOffset(10,10) else UDim2.new(1,-settingsWidth-18,0,10)
@@ -359,21 +344,26 @@ local function layoutHud()
 		local totalRight = settingsWidth + stats.Size.X.Offset + 26
 		topStack.Position = UDim2.fromOffset(math.min(width / 2, width - totalRight - 144), 10)
 	end
-	local sidebar = not narrow and height >= 500
+	local sidebar = not narrow and height >= (if touch then 640 else 540)
+	for _, control in {pulse, upgrades, collectionButton, shopButton, inviteButton, premium} do
+		control:SetAttribute("Stacked",sidebar)
+	end
 	premium.Parent = if sidebar then root else navigation
 	premium.AnchorPoint = if sidebar then Vector2.one else Vector2.zero
 	if sidebar then
-		premium.Size = UDim2.fromOffset(120,44)
+		premium.Size = UDim2.fromOffset(112,64)
 		premium.Position = UDim2.new(1,-10,1,if touch then -126 else -10)
 	end
 	objective.Size = UDim2.fromOffset(math.min(280, objectiveWidth), 62)
 	local columns = if compactNav then 5 elseif portrait then 2 else 1
 	local cellWidth = if compactNav then math.min(146,math.floor((compactHudWidth - 38) / 5))
-		elseif portrait then math.min(146, math.floor((width - 32) / 3)) else 146
+		elseif portrait then math.min(146, math.floor((width - 32) / 3)) elseif sidebar then 112 else 146
+	local cellHeight = if sidebar then 64 else 44
 	navLayout.FillDirectionMaxCells = columns
-	navLayout.CellSize = UDim2.fromOffset(cellWidth, 44)
-	navigation.Size = UDim2.fromOffset(columns * (cellWidth + 6) - 6, math.ceil((if sidebar then 4 else 5) / columns) * 50 - 6)
-	local navY = if narrow then 174 elseif sidebar then 222 else 112
+	navLayout.CellSize = UDim2.fromOffset(cellWidth, cellHeight)
+	navigation.Size = UDim2.fromOffset(columns * (cellWidth + 6) - 6, math.ceil((if sidebar then 4 else 5) / columns) * (cellHeight + 6) - 6)
+	local startY = math.max(76, math.floor((height - 456) / 2))
+	local navY = if narrow then 174 elseif sidebar then startY + 182 else 112
 	navigation.Position = UDim2.fromOffset(10, navY)
 
 	local trackerWidth = if portrait then math.min(224, width - cellWidth - 26) else 224
@@ -396,13 +386,27 @@ local function layoutHud()
 	end
 
 	local bottomGap = if touch then (if short then 82 else 126) else 10
+	cargoBox.BackgroundTransparency = if sidebar then 1 else 0
+	for _, part in {cargoBox.InnerRim, cargoBox.Inset, cargoBadge} do part.Visible = not sidebar end
+	cargoBox.UIStroke.Enabled = not sidebar
+	cargoButton.Surface.Visible = sidebar
+	cargoButton.Bevel.Visible = sidebar
+	cargoButton.Size = if sidebar then UDim2.fromOffset(112,64) else UDim2.fromScale(1,1)
+	cargo.Position = if sidebar then UDim2.fromOffset(0,64) else UDim2.fromOffset(44,5)
+	cargo.Size = if sidebar then UDim2.new(1,0,0,16) else UDim2.new(1,-50,0,23)
+	radius.Position = if sidebar then UDim2.fromOffset(0,88) else UDim2.fromOffset(44,42)
+	radius.Size = UDim2.new(1,if sidebar then 0 else -50,0,17)
+	cargoTrack.Position = if sidebar then UDim2.fromOffset(16,81) else UDim2.fromOffset(45,29)
+	cargoTrack.Size = if sidebar then UDim2.fromOffset(80,5) else UDim2.new(1,-56,0,10)
+	pulseTrack.Position = if sidebar then UDim2.new(.5,-25,1,23) else UDim2.new(0,12,1,-6)
+	pulseTrack.Size = if sidebar then UDim2.fromOffset(50,4) else UDim2.new(1,-24,0,4)
 	if sidebar then
 		cargoBox.AnchorPoint = Vector2.zero
-		cargoBox.Position = UDim2.fromOffset(10,100)
-		cargoBox.Size = UDim2.fromOffset(146,64)
+		cargoBox.Position = UDim2.fromOffset(10,startY)
+		cargoBox.Size = UDim2.fromOffset(112,105)
 		pulse.AnchorPoint = Vector2.zero
-		pulse.Position = UDim2.fromOffset(10,170)
-		pulse.Size = UDim2.fromOffset(146,46)
+		pulse.Position = UDim2.fromOffset(10,startY+110)
+		pulse.Size = UDim2.fromOffset(112,68)
 	elseif compactNav then
 		cargoBox.AnchorPoint = Vector2.zero
 		cargoBox.Position = UDim2.fromOffset(10, 224)
@@ -462,16 +466,16 @@ Tutorial.VisibilityChanged:Connect(fitHudOverlays)
 layoutHud()
 
 local settings = Ui.modal(panels,"settings",400,386)
-UITheme.CreateIcon(settings,"settings",18,UDim2.fromOffset(28,24),colors.Yellow)
+UITheme.CreateIcon(settings,"settings",23,UDim2.fromOffset(28,24),colors.Yellow)
 local settingsTitle = Ui.label(settings,46,6,155,36,"",{heading=true,size=22})
 local balanceBadge = Ui.plate(settings,207,11,70,25)
-UITheme.CreateIcon(balanceBadge,"circle",11,UDim2.fromOffset(11,12),colors.Yellow)
+UITheme.CreateIcon(balanceBadge,"coin",16,UDim2.fromOffset(11,12),colors.Yellow)
 local balanceValue = Ui.label(balanceBadge,19,0,47,25,"",{heading=true,color=colors.Yellow,center=true,size=13})
 local workshopBadge = Ui.plate(settings,283,11,70,25)
-UITheme.CreateIcon(workshopBadge,"target",11,UDim2.fromOffset(11,12),colors.Mint)
+UITheme.CreateIcon(workshopBadge,"workshop",16,UDim2.fromOffset(11,12),colors.Mint)
 local workshopValue = Ui.label(workshopBadge,19,0,47,25,"",{heading=true,color=colors.Mint,center=true,size=13})
 local saveStatus = Ui.label(settings,17,0,196,42,"",{color=Ui.muted})
-local saveButton = Ui.button(settings,218,0,165,42,"",{id="settings.save",skin="orange",striped=true})
+local saveButton = Ui.button(settings,218,0,165,42,"",{id="settings.save",skin="orange",striped=false})
 saveStatus.Position = UDim2.new(0,17,1,-57)
 saveButton.Position = UDim2.new(0,218,1,-57)
 saveButton.Activated:Connect(function()
@@ -488,20 +492,20 @@ body.Name = "SettingsRows"
 body.BackgroundTransparency = 1
 local effectsSource = UITheme.Template("8. Настройки", "Строка: Эффекты")
 local effectsRow = Ui.plate(body,0,0,358,43,effectsSource)
-UITheme.CreateIcon(effectsRow,"effects",16,UDim2.fromOffset(22,21),Ui.ink)
+UITheme.CreateIcon(effectsRow,"effects",21,UDim2.fromOffset(22,21),Ui.ink)
 local effectsLabel = Ui.label(effectsRow,42,0,225,43,"",{heading=true,size=16})
 local effectsButton, setEffects = Ui.toggle(effectsRow,288,9,58,25,effectsSource)
 UITheme.RegisterElement("settings.effects", effectsButton)
 effectsButton.Activated:Connect(function() UiSession.set("effects",not UiSession.effects) end)
 
 local sensitivityRow = Ui.plate(body,0,49,358,43)
-UITheme.CreateIcon(sensitivityRow,"target",16,UDim2.fromOffset(22,21),Ui.ink)
+UITheme.CreateIcon(sensitivityRow,"target",21,UDim2.fromOffset(22,21),Ui.ink)
 local mouse = Ui.label(sensitivityRow,42,0,155,43,"",{heading=true,size=14})
 local amount = Ui.label(sensitivityRow,195,0,40,43,"",{size=12,right=true})
 local slider, setSlider = Ui.slider(sensitivityRow,245,8,102,27)
 UITheme.RegisterElement("settings.sensitivity", slider)
 local languageRow = Ui.plate(body,0,98,358,43)
-UITheme.CreateIcon(languageRow,"circle",16,UDim2.fromOffset(22,21),Ui.ink)
+UITheme.CreateIcon(languageRow,"language",21,UDim2.fromOffset(22,21),Ui.ink)
 local language = Ui.label(languageRow,42,0,148,43,"",{heading=true,size=16})
 Ui.languagePicker(body,206,100,144,"settings.language",I18n.save)
 
@@ -710,13 +714,10 @@ local function refresh()
 	progressButton.TextColor3=if waiting then colors.Yellow else colors.Text
 	objectiveBar.Size=UDim2.fromScale(math.clamp(built/total,0,1),1)
 	utility.Text = I18n.t("settings")
+	cargoButton.Text = I18n.t("backpack.title")
 	upgrades.Text = I18n.t("research.title")
 	shopButton.Text=I18n.t(if localJob then "route.short" else "program.shortcut")
-	local found=0
-	for _,count in state.scrapCollection or {} do
-		if count>0 then found+=1 end
-	end
-	collectionButton.Text=I18n.t("scrap.button",found,#ScrapData.Order)
+	collectionButton.Text=I18n.t("yard.collection")
 	inviteButton.Text=I18n.t("hud.invite")
 	trackerTitle.Text=I18n.t("yard.contracts")
 	activeRows=0

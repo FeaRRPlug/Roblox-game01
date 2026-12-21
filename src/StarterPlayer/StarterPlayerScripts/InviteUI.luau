@@ -7,13 +7,14 @@ local UiSession=require(script.Parent:WaitForChild("UiSession"))
 
 local gui=Ui.screen("IslandInvite",42)
 local box=Ui.modal(gui,"islandInvite",438,265)
-local title=Ui.label(box,16,9,306,30,"",{heading=true,size=22})
+local title=Ui.modalTitle(box,"invite",116)
 local count=Ui.plate(box,330,10,62,27,UITheme.Template("14. Команда острова","Счётчик 2/4"))
 local players=Ui.label(count,2,0,58,27,"",{center=true,heading=true})
 local drawCrew=Ui.crew(box,17,58,404,103,UITheme.Template("14. Команда острова","Игрок 1"))
 local status=Ui.label(box,17,164,404,36,"",{size=13,color=Ui.muted,center=true})
 local invite=Ui.button(box,53,206,332,42,"",{skin="orange",striped=false,id="islandInvite.invite",
 	source=UITheme.Template("14. Команда острова","Кнопка: Пригласить друзей","Поверхность")})
+UITheme.ButtonIcon(invite,"invite")
 local statusKey
 local pending=false
 

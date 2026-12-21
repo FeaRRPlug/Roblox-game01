@@ -66,7 +66,7 @@ detail.TextYAlignment = Enum.TextYAlignment.Top
 local keyHint = Ui.plate(stepCard,294,19,36,36,UITheme.Template("7. Обучение 2/5", "Подсказка шага", "Клавиша E"))
 Ui.label(keyHint,0,0,36,36,"E",{heading=true,size=20,color=Ui.amber,center=true})
 local skip = Ui.button(panel,15,145,111,42,"",{size=14,id="tutorial.skip"})
-local nextButton = Ui.button(panel,135,145,220,42,"",{size=17,skin="orange",id="tutorial.next"})
+local nextButton = Ui.button(panel,135,145,220,42,"",{size=17,skin="orange",striped=true,id="tutorial.next"})
 
 local marker = Instance.new("BillboardGui")
 marker.Name = "TutorialTarget"

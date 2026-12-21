@@ -346,7 +346,7 @@ for j=1,71 do
 	trace[j]=bar
 end
 local message=label(radio,14,216,526,76,19)
-local finish=Ui.button(radio,122,310,310,47,"",{skin="orange",heading=true,size=18,id="expedition.signal.finish",source=UITheme.Template("4. Сигнал из неизвестной системы","Кнопка: Завершить","Поверхность")})
+local finish=Ui.button(radio,122,310,310,47,"",{skin="orange",heading=true,size=18,striped=true,id="expedition.signal.finish",source=UITheme.Template("4. Сигнал из неизвестной системы","Кнопка: Завершить","Поверхность")})
 local caption=label(cinema,0,0,498,52,24)
 caption.AnchorPoint=Vector2.new(.5,1)
 caption.Position=UDim2.new(.5,0,1,-64)

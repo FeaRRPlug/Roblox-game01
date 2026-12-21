@@ -22,7 +22,7 @@ function RocketUI.dock(top,width,height)
 	scale.Scale=math.max(.01,math.min(1,width/310,height/card.Size.Y.Offset))
 end
 
-local title=Ui.label(card,16,10,240,30,"",{heading=true,size=24})
+local title=Ui.modalTitle(card,"launch")
 local diagram=Ui.plate(card,14,53,282,207,UITheme.Template("26. Чертёж ракеты","Область чертежа"))
 for x=15,267,19 do
 	for y=12,196,19 do
@@ -85,7 +85,7 @@ local titleStatus=Ui.label(card,16,336,278,34,"",{size=13,color=Ui.muted})
 titleStatus.TextWrapped=true
 
 local confirmation=Ui.modal(gui,"launchConfirmation",478,274)
-local confirmTitle=Ui.label(confirmation,17,8,410,32,"",{heading=true,size=24})
+local confirmTitle=Ui.modalTitle(confirmation,"launch")
 local routeLabel=Ui.label(confirmation,17,49,444,28,"",{heading=true,color=Ui.amber})
 local crewPlate=Ui.plate(confirmation,16,80,446,124,UITheme.Template("27. Подтверждение запуска","Экипаж"))
 local crewLabel=Ui.label(crewPlate,9,2,345,28,"",{size=14,color=colors.Mint})
@@ -95,6 +95,8 @@ local cancel=Ui.button(confirmation,16,216,216,42,"",{id="launchConfirmation.can
 local confirm=Ui.button(confirmation,242,216,220,42,"",{skin="orange",striped=false,id="launchConfirmation.confirm",
 	source=UITheme.Template("27. Подтверждение запуска","Кнопка: Запустить","Поверхность")})
 
+UITheme.ButtonIcon(launch,"launch")
+UITheme.ButtonIcon(confirm,"launch")
 local pendingLaunch
 local function refreshConfirmation()
 	if UiSession.modal~="launchConfirmation" or not pendingLaunch then return end

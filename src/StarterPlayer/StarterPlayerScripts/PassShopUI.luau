@@ -126,11 +126,14 @@ local function refresh(shortcut)
 	local endsAt=workspace:GetAttribute("PressBoostUntil") or 0
 	local golden,seconds,phaseLength=Catalog.goldenHour(math.floor(now),workspace:GetAttribute("QuickGoldenHour"))
 	local goldenText=I18n.t(if golden then "premium.golden" else "premium.nextGolden",clockText(seconds))
-	local compact=shortcut.AbsoluteSize.X < 110
-	local countdown=if compact then clockText(seconds) elseif golden then "+50%  "..clockText(seconds)
-		else I18n.t("premium.nextGoldenShort",clockText(seconds))
-	shortcut.Text=I18n.t("premium.title").."\n"..countdown
-	if endsAt>now then shortcut.Text..="\nx2  "..clockText(endsAt-now) end
+	local caption=I18n.t("premium.title")
+	if not shortcut:GetAttribute("Stacked") then
+		local countdown=if shortcut.AbsoluteSize.X < 150 then clockText(seconds) elseif golden then "+50%  "..clockText(seconds)
+			else I18n.t("premium.nextGoldenShort",clockText(seconds))
+		caption..="\n"..countdown
+		if endsAt>now then caption..="\nx2  "..clockText(endsAt-now) end
+	end
+	shortcut.Text=caption
 	if Session.modal=="goldenHour" then
 		goldenTitle.Text=I18n.t("golden.title")
 		clock.Text=clockText(seconds)

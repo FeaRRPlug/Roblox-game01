@@ -16,7 +16,7 @@ local title=Ui.modalTitle(box,"research",150)
 local source=UITheme.Template("21. Исследования")
 local wallet=Ui.plate(box,0,10,102,25,source["Баланс 2 450"])
 wallet.Position=UDim2.new(1,-150,0,10)
-UITheme.CreateIcon(wallet,"circle",14,UDim2.fromOffset(14,12),Ui.amber)
+UITheme.CreateIcon(wallet,"coin",18,UDim2.fromOffset(14,12),Ui.amber)
 local balance=Ui.label(wallet,24,0,74,25,"",{center=true,heading=true,color=Ui.amber})
 
 local map=Ui.frame(box,14,53,0,0,colors.Inset)
@@ -63,6 +63,7 @@ fill.BackgroundColor3=Ui.amber
 local action=Ui.button(details,10,0,0,40,"",{skin="orange",size=17,striped=false,
 	source=detailSource["Кнопка: Изучить 310"]["Поверхность"],id="upgrades.buy"})
 
+UITheme.ButtonIcon(action,"coin")
 local previewIcon
 local function layout()
 	local narrow=box.Size.X.Offset<590
@@ -148,7 +149,7 @@ local function addView(id,branch)
 	local accent=if branch then Color3.fromHex(string.format("%06X",branch.accent)) else Ui.amber
 	local view={branch=branch,button=button,surface=surface,accent=accent,lines={},
 		border=hex(surface,54,Ui.line),face=hex(surface,50,colors.Track)}
-	local icon=UITheme.BranchIcon(surface,if branch then id else "force",accent)
+	local icon=UITheme.BranchIcon(surface,if branch then id else "magnet",accent)
 	icon.ZIndex=view.face[1].ZIndex+5
 	icon.Position=UDim2.new(.5,0,0,7)
 	icon.BackgroundTransparency=1
@@ -226,7 +227,7 @@ refresh=function()
 	name.Text=view.label.Text
 	if not previewIcon or previewIcon:GetAttribute("Branch")~=selectedId then
 		if previewIcon then previewIcon:Destroy() end
-		previewIcon=UITheme.BranchIcon(details,if branch then selectedId else "force",view.accent)
+		previewIcon=UITheme.BranchIcon(details,if branch then selectedId else "magnet",view.accent)
 		previewIcon:SetAttribute("Branch",selectedId)
 		layout()
 	end

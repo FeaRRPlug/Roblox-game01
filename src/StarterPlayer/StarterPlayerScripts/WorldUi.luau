@@ -110,8 +110,8 @@ function WorldUi.start()
 		local badge = Ui.frame(button,7,8,36,37,UITheme.Colors.Yellow)
 		Ui.corner(badge,6)
 		Ui.label(badge,3,2,30,31,key,{center=true,heading=true,color=Ui.amberInk,size=18})
-		local name = Ui.label(button,54,5,195,20,"",{size=14,color=Ui.muted})
-		local action = Ui.label(button,54,26,195,25,"",{size=17})
+		local name = Ui.label(button,54,5,195,20,"",{size=14,color=Ui.muted,center=true})
+		local action = Ui.label(button,54,26,195,25,"",{size=17,center=true})
 		local info = {
 			gui=billboard, prompt=prompt, name=name, action=action,
 			launch=isLaunch,

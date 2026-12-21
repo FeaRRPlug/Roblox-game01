@@ -2,6 +2,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local GuiService = game:GetService("GuiService")
 local TweenService = game:GetService("TweenService")
 local UiSession = require(script.Parent:WaitForChild("UiSession"))
+local atlasIcon = require(script.Parent:WaitForChild("IconAtlas"))
 
 local UITheme = {}
 local exported = ReplicatedStorage:WaitForChild("ExportedUI")
@@ -14,7 +15,7 @@ UITheme.Colors = table.freeze({
 	Steel = Color3.fromRGB(132, 140, 153),
 	Metal = Color3.fromRGB(38, 42, 51),
 	Close = Color3.fromRGB(255, 164, 32),
-	Text = Color3.fromRGB(240, 245, 250),
+	Text = Color3.fromRGB(233, 229, 218),
 	Muted = Color3.fromRGB(177, 188, 202),
 	Yellow = Color3.fromRGB(252, 188, 82),
 	Orange = Color3.fromRGB(251, 163, 29),
@@ -23,8 +24,10 @@ UITheme.Colors = table.freeze({
 	Mint = Color3.new(.325, .945, .714),
 })
 UITheme.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
-UITheme.Heading = Font.new("rbxasset://fonts/families/GolosText.json", Enum.FontWeight.Bold)
-UITheme.Body = Font.new("rbxasset://fonts/families/GolosText.json")
+local family = "rbxasset://fonts/families/Montserrat.json"
+UITheme.Heading = Font.new(family, Enum.FontWeight.Bold)
+UITheme.Body = Font.new(family, Enum.FontWeight.Medium)
+UITheme.Action = Font.new(family, Enum.FontWeight.Heavy)
 
 local colors = UITheme.Colors
 local buttonContentOffset = 5
@@ -208,7 +211,7 @@ local function button(parent, name, size, content, hazard, tint, source, striped
 	control.Name = name
 	control.Size = size
 	control.Text = content
-	control.FontFace = UITheme.Heading
+	control.FontFace = if hazard then UITheme.Action else UITheme.Heading
 	control.TextSize = 16
 	control.BorderSizePixel = 0
 	control.BackgroundTransparency = 1
@@ -225,6 +228,11 @@ local function button(parent, name, size, content, hazard, tint, source, striped
 	local faceSource = if close then template("8. Настройки", "Кнопка выход", "Поверхность")
 		elseif hazard then source or from(action, "Поверхность") else source or from(metal, "Rectangle 59")
 	local face = layer(faceSource, control, "Surface", faceSize)
+	face.ClipsDescendants = false
+	for _, layerGui in {base, face} do
+		layerGui.AnchorPoint = Vector2.new(.5, 0)
+		layerGui.Position = UDim2.new(.5, 0, 0, layerGui.Position.Y.Offset)
+	end
 	local edge = face:FindFirstChildOfClass("UIStroke") or Instance.new("UIStroke")
 	edge.Color = if hazard then colors.Yellow else colors.Steel
 	edge.Parent = face
@@ -237,8 +245,8 @@ local function button(parent, name, size, content, hazard, tint, source, striped
 	end
 	local stripes = {}
 	local gutter = 0
-	if hazard and not close and striped ~= false and (size.X.Offset >= 116 or striped) then
-		gutter = 28
+	if hazard and not close and striped then
+		gutter = math.clamp(math.floor(size.X.Offset * .14), 20, 38)
 		local mask = NumberSequence.new({
 			NumberSequenceKeypoint.new(0, 0),
 			NumberSequenceKeypoint.new(.16, 0), NumberSequenceKeypoint.new(.17, 1),
@@ -266,16 +274,20 @@ local function button(parent, name, size, content, hazard, tint, source, striped
 	label.Name = "Caption"
 	label.Active = false
 	label.BackgroundTransparency = 1
-	label.Size = UDim2.new(1, -2 * gutter - 8, 1, 0)
-	label.Position = UDim2.fromOffset(gutter + 4, 0)
+	label.AnchorPoint = Vector2.new(.5, .5)
+	label.Position = UDim2.fromScale(.5, .5)
+	label.Size = UDim2.new(1, -2 * gutter - 8, 1, -2)
 	label.TextXAlignment = Enum.TextXAlignment.Center
 	label.TextYAlignment = Enum.TextYAlignment.Center
 	label.ClipsDescendants = true
 	label.Parent = foreground
+	if close and atlasIcon(foreground, "close", 17, UDim2.fromScale(.5, .5)) then
+		label.Visible = false
+	end
 	control.TextXAlignment = label.TextXAlignment
 	control.TextYAlignment = label.TextYAlignment
 	for _, property in {"Text", "TextColor3", "TextSize", "TextScaled", "TextWrapped",
-		"FontFace", "TextXAlignment", "TextYAlignment", "RichText", "AutoLocalize"} do
+		"FontFace", "RichText", "AutoLocalize"} do
 		local function sync() label[property] = control[property] end
 		control:GetPropertyChangedSignal(property):Connect(sync)
 		sync()
@@ -305,7 +317,7 @@ local function button(parent, name, size, content, hazard, tint, source, striped
 
 	local function keyColor(hovered)
 		if gradient and gradient.Enabled then
-			local shade = if hovered then 1 else 1 / 1.08
+			local shade = if hovered then 1 else .98
 			return Color3.new(shade, shade, shade)
 		end
 		return if hovered then control.BackgroundColor3:Lerp(Color3.new(1, 1, 1), .08) else control.BackgroundColor3
@@ -320,7 +332,8 @@ local function button(parent, name, size, content, hazard, tint, source, striped
 			gradient.Parent=face
 		end
 		control.BackgroundColor3 = if bright then Color3.new(1, 1, 1) elseif enabled then tint else colors.Metal
-		control.TextColor3 = if bright then colors.DarkText elseif enabled then colors.Text else colors.Muted
+		control.TextColor3 = if not enabled then colors.Muted
+			elseif bright and not control:GetAttribute("Stacked") then colors.DarkText else colors.Text
 		base.BackgroundColor3 = if bright then Color3.fromRGB(147, 75, 12) else colors.Outline
 		edge.Color = if bright then colors.Yellow else colors.Steel
 		if gradient then gradient.Enabled = bright end
@@ -337,6 +350,7 @@ local function button(parent, name, size, content, hazard, tint, source, striped
 	control:GetPropertyChangedSignal("Active"):Connect(refreshStyle)
 	control:GetPropertyChangedSignal("Interactable"):Connect(refreshStyle)
 	tab:Connect(refreshStyle)
+	control:GetAttributeChangedSignal("Stacked"):Connect(refreshStyle)
 	control.Parent = parent
 	return control
 end
@@ -389,6 +403,10 @@ local icons = {
 	square={"#####","#...#","#...#","#...#","#####"},
 	triangle={"..#..",".#.#.",".#.#.","#...#","#####"},
 	circle={".###.","#...#","#...#","#...#",".###."},
+	coin={".###.","#.#.#","#####","#.#.#",".###."},
+	workshop={"....#",".#..#","##.##","#.#.#","#####"},
+	language={".###.","#.#.#","#####","#.#.#",".###."},
+	invite={".#...","###.#",".#.##","###.#","###.."},
 }
 
 local function corner(gui, radius)
@@ -406,6 +424,8 @@ local function stroke(gui, color, thickness)
 end
 
 function UITheme.CreateIcon(parent, kind, size, position, color)
+	local sprite = atlasIcon(parent, kind, size, position)
+	if sprite then return sprite end
 	local icon = frame(nil, "Icon", UDim2.fromOffset(size, size), color)
 	icon.BackgroundTransparency = 1
 	icon.AnchorPoint = Vector2.new(.5, .5)
@@ -424,15 +444,44 @@ function UITheme.CreateIcon(parent, kind, size, position, color)
 end
 
 function UITheme.ButtonIcon(button, kind)
-	local foreground = button.Surface.Foreground
+	local face = button.Surface
+	local foreground = face.Foreground
 	local caption = foreground.Caption
-	local icon = UITheme.CreateIcon(foreground, kind, 15, UDim2.new(0, caption.Position.X.Offset + 9, .5, 0), button.TextColor3)
+	local icon = UITheme.CreateIcon(foreground, kind, 20, UDim2.fromScale(.5, .5), button.TextColor3)
 	icon.ZIndex = foreground.ZIndex
-	caption.Position += UDim2.fromOffset(22, 0)
-	caption.Size -= UDim2.fromOffset(22, 0)
-	button:GetPropertyChangedSignal("TextColor3"):Connect(function()
-		for _, pixel in icon:GetChildren() do pixel.BackgroundColor3 = button.TextColor3 end
-	end)
+	local function arrange()
+		if button:GetAttribute("Stacked") then
+			face.Size = UDim2.fromOffset(44, 41)
+			button.Bevel.Size = face.Size
+			icon.Visible = true
+			icon.Size = UDim2.fromOffset(32, 32)
+			icon.Position = UDim2.fromScale(.5, .5)
+			caption.Size = UDim2.fromOffset(110, 17)
+			caption.Position = UDim2.new(.5, 0, 1, 13)
+			return
+		end
+		face.Size = UDim2.new(1, 0, 1, -3)
+		button.Bevel.Size = face.Size
+		local width = button.AbsoluteSize.X
+		local inset = if width < 100 then 4 elseif width < 150 then 23 else 30
+		icon.Visible = inset > 4
+		local side = if inset == 23 then 17 else 21
+		icon.Size = UDim2.fromOffset(side, side)
+		caption.Size = UDim2.new(1, -2 * inset, 1, -2)
+		caption.Position = UDim2.fromScale(.5, .5)
+		-- Measure the rendered translation, keeping equal room on both sides of the text.
+		local fraction = math.min(1, caption.TextBounds.X / math.max(1, caption.AbsoluteSize.X))
+		icon.Position = UDim2.new(.5 - .5 * fraction, inset * fraction - side / 2 - 4, .5, 0)
+	end
+	button:GetAttributeChangedSignal("Stacked"):Connect(arrange)
+	button:GetPropertyChangedSignal("AbsoluteSize"):Connect(arrange)
+	caption:GetPropertyChangedSignal("TextBounds"):Connect(arrange)
+	arrange()
+	if icon:IsA("Frame") then
+		button:GetPropertyChangedSignal("TextColor3"):Connect(function()
+			for _, pixel in icon:GetChildren() do pixel.BackgroundColor3 = button.TextColor3 end
+		end)
+	end
 end
 
 function UITheme.BranchIcon(parent, branch, accent)

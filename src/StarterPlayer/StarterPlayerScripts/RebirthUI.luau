@@ -8,11 +8,11 @@ local UiSession=require(script.Parent:WaitForChild("UiSession"))
 
 local gui=Ui.screen("RebirthStore",42)
 local box=Ui.modal(gui,"rebirthShop",720,430,true)
-local title=Ui.modalTitle(box,"settings",156)
+local title=Ui.modalTitle(box,"workshop",156)
 local shop=UITheme.Template("22. Мастерская")
 local wallet=Ui.plate(box,0,10,105,25,shop["Баланс 2 450"])
 wallet.Position=UDim2.new(1,-153,0,10)
-UITheme.CreateIcon(wallet,"target",14,UDim2.fromOffset(14,12),Ui.amber)
+UITheme.CreateIcon(wallet,"coin",18,UDim2.fromOffset(14,12),Ui.amber)
 local balance=Ui.label(wallet,24,0,77,25,"",{size=15,heading=true,center=true,color=Ui.amber})
 local listing=Instance.new("ScrollingFrame")
 listing.Name="WorkshopUpgrades"
@@ -36,7 +36,7 @@ end
 box:GetPropertyChangedSignal("Size"):Connect(arrange)
 arrange()
 local labels={"Производство","Удача","Груз","Автосбор","Запуск","Вклад"}
-local icons={"press","luck","cap","force","launch","growth"}
+local icons={"press","luck","collection","magnet","launch","growth"}
 local tints={Ui.amber,UITheme.Colors.Mint,Ui.amber,Color3.fromRGB(255,106,91),
 	Color3.fromRGB(100,204,245),UITheme.Colors.Mint}
 local cards={}
@@ -54,6 +54,7 @@ for index,upgrade in upgrades do
 	local buy=Ui.button(plate,13,111,0,41,"",{size=17,skin="orange",enabled=false,
 		source=source["Кнопка: 500"]["Поверхность"],striped=false})
 	buy.Size=UDim2.new(1,-26,0,41)
+	UITheme.ButtonIcon(buy,"coin")
 	UITheme.RegisterElement("rebirthShop.buy."..upgrade.id,buy)
 	buy.Activated:Connect(function()
 		if buy.Interactable then remotes.RebirthShopRequest:FireServer(upgrade.id) end

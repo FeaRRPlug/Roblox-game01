@@ -1,5 +1,6 @@
 local Ui=require(script.Parent:WaitForChild("Ui"))
 local UITheme=require(script.Parent:WaitForChild("UITheme"))
+local atlasIcon=require(script.Parent:WaitForChild("IconAtlas"))
 local FlightPanel={}
 
 function FlightPanel.symbol(button,kind,lit,kg)
@@ -7,14 +8,22 @@ function FlightPanel.symbol(button,kind,lit,kg)
 	button:SetAttribute("Icon",kind..tostring(lit)..kg)
 	local old=button:FindFirstChild("Glyph",true)
 	if old then old:Destroy() end
+	button.BackgroundColor3=UITheme.Colors.Inset
+	button.Surface.UIStroke.Color=if lit then UITheme.Colors.Mint else UITheme.Colors.Steel
+	button.Surface.UIStroke.Thickness=if lit then 3 else 1
+	button.TextColor3=if lit then UITheme.Colors.Mint else Ui.ink
+	button.Text=""
+	local sprite=atlasIcon(button.Surface.Foreground,kind,48,UDim2.fromScale(.5,.5))
+	if sprite then
+		sprite.Name="Glyph"
+		sprite.ZIndex=button.Surface.Foreground.ZIndex
+		return
+	end
 	local icon=Ui.frame(button,0,0,48,48)
 	icon.Name="Glyph"
 	icon.BackgroundTransparency=1
 	icon.AnchorPoint=Vector2.new(.5,.5)
 	icon.Position=UDim2.fromScale(.5,.5)
-	button.BackgroundColor3=if lit then Ui.amber else UITheme.Colors.Metal
-	button.TextColor3=if lit then Ui.amberInk else Ui.ink
-	button.Text=""
 	local ink=button.TextColor3
 	local accent=if lit then ink else Ui.amber
 	local function bar(x,y,w,h,a,c)

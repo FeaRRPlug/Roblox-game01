@@ -8,7 +8,7 @@ local UITheme = require(script.Parent:WaitForChild("UITheme"))
 local I18n = require(script.Parent:WaitForChild("I18n"))
 local UiSession = require(script.Parent:WaitForChild("UiSession"))
 
-local fonts = {UITheme.Heading, UITheme.Body, Font.fromEnum(Enum.Font.Gotham),
+local fonts = {UITheme.Heading, UITheme.Body, UITheme.Action, Font.fromEnum(Enum.Font.Gotham),
 	Font.fromEnum(Enum.Font.GothamBold), Font.fromEnum(Enum.Font.GothamMedium)}
 local fontLoadFailed = false
 -- Warm the exact faces and weights before revealing the entrance.
@@ -23,7 +23,7 @@ sample:Destroy()
 
 local box,title,status,progress,finish=Ui.loading("Entrance",100,310)
 title.Text = "MAGNET JUNKYARD"
-local continue = Ui.button(box,30,99,272,46,"",{size=19,skin="orange",striped=true,id="entrance.continue",
+local continue = Ui.button(box,30,99,272,46,"",{size=19,skin="orange",striped=false,id="entrance.continue",
 	source=UITheme.Template("5. Главное меню", "Кнопка: Продолжить", "Поверхность")})
 local settings = Ui.button(box,30,154,272,41,"",{size=17,id="entrance.settings"})
 UITheme.ButtonIcon(continue, "play")

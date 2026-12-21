@@ -35,7 +35,7 @@ local rewardPlate=Ui.plate(card,124,65,301,27,UITheme.Template("12. Веха п�
 rewardPlate.InnerRim.UIStroke.Color=Ui.amber
 local detail=Ui.label(card,133,66,280,24,"",{size=15})
 local nextStage=Ui.label(card,127,93,298,21,"",{size=13,color=Ui.muted})
-local open=Ui.button(card,126,118,296,33,"",{size=14,skin="orange",id="activity.open",
+local open=Ui.button(card,126,118,296,33,"",{size=14,skin="orange",striped=true,id="activity.open",
 	source=UITheme.Template("12. Веха пройдена","Кнопка: Забрать","Поверхность")})
 local lifetime,lifetimeTrack=Ui.bar(card,126,156,296,3)
 

@@ -91,6 +91,7 @@ function Ui.label(parent, x,y,w,h, content, options)
 	label.TextColor3 = opts.color or Ui.ink
 	label.BackgroundTransparency = 1
 	label.TextXAlignment = if opts.center then align.Center elseif opts.right then align.Right else align.Left
+	label.FontFace = if heading then UITheme.Heading else UITheme.Body
 	label.Parent = parent
 	label.TextWrapped=h>=label.TextSize*2.15
 	label.TextScaled=true
@@ -100,7 +101,6 @@ function Ui.label(parent, x,y,w,h, content, options)
 	cap.Parent=label
 	label.ClipsDescendants=true
 	label:GetPropertyChangedSignal("TextSize"):Connect(function() cap.MaxTextSize=math.max(cap.MinTextSize,label.TextSize) end)
-	label.FontFace = if heading then UITheme.Heading else UITheme.Body
 	return label
 end
 
@@ -142,7 +142,7 @@ function Ui.button(parent,x,y,w,h,content,options)
 	local button = if opts.skin == "orange" then UITheme.CreateHazardButton(parent, "Button", size, content or "", opts.source, opts.striped)
 		else UITheme.CreateMetalButton(parent, "Button", size, content or "", opts.background, opts.source)
 	button.Position = UDim2.fromOffset(x,y)
-	button.TextSize = opts.size or 14
+	button.TextSize = opts.size or (if h >= 40 then 17 else 15)
 	button.TextColor3 = opts.color or button.TextColor3
 	button.TextScaled = true
 	button.TextWrapped = h >= 32
@@ -359,7 +359,7 @@ function Ui.loading(name, order, height)
 	local card=UITheme.CreateWindow(group,"Loading",UDim2.new(1,-8,1,-8))
 	card.Position=UDim2.fromOffset(4,4)
 	local logo=Ui.plate(card,16,16,300,66,UITheme.Template("5. Главное меню", "Логотип игры"))
-	UITheme.CreateIcon(logo,"magnet",28,UDim2.fromOffset(31,33),colors.Yellow)
+	UITheme.CreateIcon(logo,"magnet",34,UDim2.fromOffset(31,33),colors.Yellow)
 	local title=Ui.label(logo,54,0,232,66,"",{heading=true,size=25,color=colors.Yellow})
 	local status=Ui.label(card,24,height-64,284,24,"",{color=colors.Muted,center=true})
 	local fill=Ui.bar(card,26,height-33,280,8)
@@ -425,7 +425,7 @@ function Ui.modal(parent, name, w,h,adaptive,minHeight)
 end
 
 function Ui.modalTitle(box, icon, right)
-	UITheme.CreateIcon(box,icon,18,UDim2.fromOffset(27,24),Ui.amber)
+	UITheme.CreateIcon(box,icon,23,UDim2.fromOffset(27,24),Ui.amber)
 	local title=Ui.label(box,45,5,0,37,"",{heading=true,size=24})
 	title.Size=UDim2.new(1,-45-(right or 48),0,37)
 	return title
@@ -477,10 +477,10 @@ end
 
 function Ui.languagePicker(parent,x,y,width,id,onChange,icon)
 	local picker = Ui.button(parent,x,y,width,38,"",{id=id,zIndex=7})
-	if icon then UITheme.ButtonIcon(picker, "target") end
+	if icon then UITheme.ButtonIcon(picker, "language") end
 	local arrow = UITheme.CreateIcon(picker,"play",10,UDim2.new(1,-14,.5,0),Ui.ink)
 	arrow.Rotation = 90
-	picker.Surface.Foreground.Caption.Size -= UDim2.fromOffset(18,0)
+	if not icon then picker.Surface.Foreground.Caption.Size = UDim2.new(1,-44,1,-2) end
 	local menu = Ui.plate(parent,x,y-79,width,77)
 	menu.Name = "LanguageOptions"
 	menu.ZIndex = 8
