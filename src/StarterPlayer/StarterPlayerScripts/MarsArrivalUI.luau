@@ -76,7 +76,7 @@ card.ZIndex=5
 Ui.scaleWithViewport(card,380,290)
 local title=Ui.label(card,11,5,331,34,"",{center=true,heading=true,size=24})
 local subtitle=Ui.label(card,11,38,331,28,"",{center=true,size=16,color=Ui.amber})
-local skip=Ui.button(gui,0,0,150,44,"",{size=16})
+local skip=Ui.button(gui,0,0,150,44,"",{size=16,id="arrival.skip"})
 skip.AnchorPoint=Vector2.new(.5,1)
 skip.Position=UDim2.new(.5,0,1,-14)
 local atmosphere=Lighting:FindFirstChildOfClass("Atmosphere") or Instance.new("Atmosphere")

@@ -102,6 +102,7 @@ function WorldUi.start()
 		billboard.Parent = playerGui
 
 		local button = UITheme.CreateMetalButton(billboard,"StationAction",UDim2.fromScale(1,1),"")
+		UITheme.RegisterElement("station." .. prompt:GetFullName(), button)
 		button.Selectable = false
 		local touch = inputType == Enum.ProximityPromptInputType.Touch
 		local key = if touch then ">" elseif inputType==Enum.ProximityPromptInputType.Gamepad

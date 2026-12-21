@@ -30,15 +30,15 @@ list.Parent=listing
 list:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
 	listing.CanvasSize=UDim2.fromOffset(0,list.AbsoluteContentSize.Y+4)
 end)
-local all=Ui.button(panel,18,76,104,39,"",{size=15})
-local trophies=Ui.button(panel,127,76,114,39,"",{size=15})
+local all=Ui.button(panel,18,76,104,39,"",{size=15,id="collection.all"})
+local trophies=Ui.button(panel,127,76,114,39,"",{size=15,id="collection.trophies"})
 local rows={}
 local selected="common"
 local counts={}
 local capacity=10
 local trophyOnly=false
 local awarded,ready=false,false
-local claim=Ui.button(panel,18,0,350,43,"",{size=15,skin="orange"})
+local claim=Ui.button(panel,18,0,350,43,"",{size=15,skin="orange",id="collection.claim"})
 claim.Activated:Connect(function()
 	if claim.Active then yardRemote:FireServer("archive","claim") end
 end)
@@ -133,7 +133,7 @@ local function refresh()
 end
 
 for index,id in ScrapData.Order do
-	local row=Ui.button(listing,0,0,100,49,"")
+	local row=Ui.button(listing,0,0,100,49,"",{id="collection.item." .. id})
 	row.Size=UDim2.new(1,-10,0,49)
 	row.LayoutOrder=index
 	local mark=Ui.frame(row,7,9,3,33)

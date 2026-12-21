@@ -25,8 +25,8 @@ targetZone.Position=UDim2.fromScale(Rules.Engine.low,0)
 targetZone.Size=UDim2.fromScale(Rules.Engine.high-Rules.Engine.low,1)
 local needle=Ui.frame(engine,0,0,5,39,Ui.ink)
 needle.AnchorPoint=Vector2.new(.5,.5)
-local progress=Ui.bar(box,20,192,398,9)
-local pump=Ui.button(box,20,223,398,60,"",{size=20,skin="orange"})
+local progress, progressTrack=Ui.bar(box,20,192,398,9)
+local pump=Ui.button(box,20,223,398,60,"",{size=20,skin="orange",id="programTrial.pump"})
 
 local slots=Ui.frame(box,20,109,398,43)
 slots.BackgroundTransparency=1
@@ -37,9 +37,9 @@ for index=1,Rules.BridgeSlots do
 	local text=Ui.label(cell,0,0,40,41,"",{size=19,heading=true,center=true})
 	cells[index]=text
 end
-local left=Ui.button(box,20,223,79,60,"←",{size=27,heading=true})
-local right=Ui.button(box,339,223,79,60,"→",{size=27,heading=true})
-local lock=Ui.button(box,109,223,220,60,"",{size=18,skin="orange"})
+local left=Ui.button(box,20,223,79,60,"←",{size=27,heading=true,id="programTrial.left"})
+local right=Ui.button(box,339,223,79,60,"→",{size=27,heading=true,id="programTrial.right"})
+local lock=Ui.button(box,109,223,220,60,"",{size=18,skin="orange",id="programTrial.lock"})
 
 local order=Ui.frame(box,20,104,398,44)
 order.BackgroundTransparency=1
@@ -51,10 +51,10 @@ local sequence={}
 for index=1,4 do
 	sequence[index]=Ui.label(order,93+(index-1)*55,0,50,43,"",{size=24,heading=true,center=true})
 end
-local reveal=Ui.button(box,84,184,270,39,"",{size=16,heading=true})
+local reveal=Ui.button(box,84,184,270,39,"",{size=16,heading=true,id="programTrial.reveal"})
 local panels={}
 for index=1,4 do
-	panels[index]=Ui.button(box,20+(index-1)*101,234,91,55,tostring(index),{size=26,heading=true})
+	panels[index]=Ui.button(box,20+(index-1)*101,234,91,55,tostring(index),{size=26,heading=true,id="programTrial.panel." .. index})
 	local band=Ui.frame(panels[index],37,41,17,5,colors[index])
 	Ui.corner(band,2)
 end
@@ -85,7 +85,7 @@ local function refresh()
 	title.Text=I18n.t("trial.title."..id)
 	detail.Text=I18n.t("trial.instructions."..id)
 	engine.Visible=index==1
-	progress.Parent.Visible=index==1
+	progressTrack.Visible=index==1
 	pump.Visible=index==1
 	slots.Visible=index==2
 	left.Visible=index==2

@@ -52,7 +52,7 @@ caption.Position=UDim2.new(.5,0,0,10)
 Ui.scaleWithViewport(caption,365,400)
 local phaseLabel=Ui.label(caption,12,5,282,30,"",{center=true,heading=true,size=22})
 local line=Ui.label(caption,12,34,282,20,"",{center=true,size=14,color=Ui.amber})
-local skip=Ui.button(gui,0,0,150,44,"",{size=16})
+local skip=Ui.button(gui,0,0,150,44,"",{size=16,id="flight.skip"})
 skip.AnchorPoint=Vector2.new(.5,1)
 skip.Position=UDim2.new(.5,0,1,-14)
 

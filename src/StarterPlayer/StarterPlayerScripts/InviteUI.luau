@@ -14,7 +14,7 @@ local players=Ui.label(box,16,128,240,21,"",{color=Ui.amber})
 local status=Ui.label(box,16,158,240,33,"",{size=13,color=Ui.muted})
 status.Size=UDim2.new(1,-32,0,33)
 status.TextWrapped=true
-local invite=Ui.button(box,16,214,220,38,"",{skin="orange"})
+local invite=Ui.button(box,16,214,220,38,"",{skin="orange",id="islandInvite.invite"})
 invite.Size=UDim2.new(1,-32,0,38)
 local statusKey
 local pending=false

@@ -37,13 +37,13 @@ local clue=label(panel,8,56,390,56,26)
 local location=label(box,18,274,414,33,15,Ui.amber)
 local answers={}
 for i=1,3 do
-	local button=Ui.button(box,22+(i-1)*138,312,130,84,"",{size=22,heading=true})
+	local button=Ui.button(box,22+(i-1)*138,312,130,84,"",{size=22,heading=true,id="expedition.answer." .. i})
 	answers[i]=button
 	button.Activated:Connect(function()
 		if job and button.Visible and button.Active then remote:FireServer(id,job.revision,i) end
 	end)
 end
-local confirm=Ui.button(box,22,314,406,46,"",{size=18,heading=true,skin="orange"})
+local confirm=Ui.button(box,22,314,406,46,"",{size=18,heading=true,skin="orange",id="expedition.confirm"})
 local hint=label(box,22,366,406,36,14,Ui.muted)
 local descriptions={
 	mars={"Выбери заполненный бак","Select the full tank"},
@@ -54,8 +54,8 @@ local descriptions={
 }
 local icePanel=Ui.modal(gui,"iceMenu",392,216)
 local iceTitle=label(icePanel,12,10,326,35,19)
-local take=Ui.button(icePanel,18,60,356,64,"",{size=16,skin="orange"})
-local chip=Ui.button(icePanel,18,136,356,60,"",{size=16})
+local take=Ui.button(icePanel,18,60,356,64,"",{size=16,skin="orange",id="iceMenu.take"})
+local chip=Ui.button(icePanel,18,136,356,60,"",{size=16,id="iceMenu.chip"})
 local iceIndex
 local function chooseIce(key)
 	if id=="europa" and Session.modal=="iceMenu" then remote:FireServer("ice",iceIndex,key) end
@@ -238,13 +238,13 @@ for j=1,75 do
 	trace[j]=bar
 end
 local message=label(radio,14,216,526,76,19)
-local finish=Ui.button(radio,122,310,310,47,"",{skin="orange",heading=true,size=18})
+local finish=Ui.button(radio,122,310,310,47,"",{skin="orange",heading=true,size=18,id="expedition.signal.finish"})
 local caption=label(cinema,0,0,498,52,24)
 caption.AnchorPoint=Vector2.new(.5,1)
 caption.Position=UDim2.new(.5,0,1,-64)
 caption.TextStrokeTransparency=.22
 Ui.scaleWithViewport(caption,516,325)
-local skip=Ui.button(cinema,0,0,150,44,"",{size=16})
+local skip=Ui.button(cinema,0,0,150,44,"",{size=16,id="expedition.skip"})
 skip.AnchorPoint=Vector2.new(.5,1)
 skip.Position=UDim2.new(.5,0,1,-14)
 skip.Visible=false

@@ -4,25 +4,25 @@ local UiSession = require(script.Parent:WaitForChild("UiSession"))
 
 local UITheme = {}
 UITheme.Colors = table.freeze({
-	PanelTop = Color3.fromRGB(22, 26, 34),
-	PanelBottom = Color3.fromRGB(13, 15, 20),
-	Header = Color3.fromRGB(28, 33, 43),
-	Inset = Color3.fromRGB(17, 20, 26),
-	Outline = Color3.fromRGB(10, 12, 15),
-	Steel = Color3.fromRGB(88, 102, 122),
-	Metal = Color3.fromRGB(34, 41, 52),
+	PanelTop = Color3.new(.239, .255, .29),
+	PanelBottom = Color3.new(.08, .095, .11),
+	Header = Color3.new(.11, .122, .157),
+	Inset = Color3.new(.129, .133, .153),
+	Outline = Color3.new(.129, .133, .153),
+	Steel = Color3.new(.18, .184, .2),
+	Metal = Color3.new(.267, .271, .29),
 	Close = Color3.fromRGB(235, 68, 78),
 	Text = Color3.fromRGB(240, 245, 250),
 	Muted = Color3.fromRGB(177, 188, 202),
-	Yellow = Color3.fromRGB(255, 178, 40),
-	Orange = Color3.fromRGB(235, 125, 18),
+	Yellow = Color3.fromRGB(252, 188, 82),
+	Orange = Color3.fromRGB(251, 163, 29),
 	DarkText = Color3.fromRGB(16, 18, 22),
 	Track = Color3.fromRGB(11, 13, 17),
-	Mint = Color3.fromRGB(52, 245, 178),
+	Mint = Color3.new(.325, .945, .714),
 })
 UITheme.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
-UITheme.Heading = Enum.Font.BuilderSansBold
-UITheme.Body = Enum.Font.BuilderSansMedium
+UITheme.Heading = Font.new("rbxasset://fonts/families/GolosText.json", Enum.FontWeight.Bold)
+UITheme.Body = Font.new("rbxasset://fonts/families/GolosText.json")
 
 local colors = UITheme.Colors
 local elements: {[string]: GuiObject} = {}
@@ -71,19 +71,34 @@ function UITheme.Gradient(gui, top, bottom, rotation)
 end
 
 function UITheme.StyleWindow(window, headerHeight)
-	window.BackgroundColor3 = Color3.new(1, 1, 1)
-	corner(window, UDim.new(0, 10))
-	stroke(window, colors.Steel, 1.5)
-	UITheme.Gradient(window, colors.PanelTop, colors.PanelBottom, 90)
-	local top = if headerHeight then headerHeight + 8 else 4
-	local inset = frame(window, "Inset", UDim2.new(1, -8, 1, -top - 4), colors.Inset)
+	-- ExportedUI: outer frame, inner keyline, header and recessed canvas.
+	window.BackgroundColor3 = colors.PanelTop
+	corner(window, UDim.new(0, 12))
+	local rim = frame(window, "InnerRim", UDim2.new(1, -6, 1, -6), colors.Outline)
+	rim.BackgroundTransparency = 1
+	rim.Position = UDim2.fromOffset(3, 3)
+	corner(rim, UDim.new(0, 10))
+	stroke(rim, colors.Outline, 2)
+	local top = if headerHeight then headerHeight + 4 else 4
+	local inset = frame(window, "Inset", UDim2.new(1, -8, 1, -top - 4), Color3.new(1, 1, 1))
 	inset.Position = UDim2.fromOffset(4, top)
-	corner(inset, UDim.new(0, 6))
+	corner(inset, UDim.new(0, 8))
+	UITheme.Gradient(inset, colors.Inset, colors.PanelBottom, 90)
 	if headerHeight then
 		local header = frame(window, "Header", UDim2.new(1, -8, 0, headerHeight), colors.Header)
 		header.Position = UDim2.fromOffset(4, 4)
-		corner(header, UDim.new(0, 6))
+		corner(header, UDim.new(0, 8))
 	end
+end
+
+function UITheme.StylePlate(plate)
+	plate.BackgroundColor3 = colors.Metal
+	corner(plate, UDim.new(0, 8))
+	local face = frame(plate, "Recess", UDim2.new(1, -4, 1, -4), Color3.new(1, 1, 1))
+	face.Position = UDim2.fromOffset(2, 2)
+	corner(face, UDim.new(0, 6))
+	stroke(face, colors.Steel, 1)
+	UITheme.Gradient(face, colors.Inset, colors.PanelBottom, 90)
 end
 
 function UITheme.CreateWindow(parent, name, size, headerHeight)
@@ -173,7 +188,7 @@ local function button(parent, name, size, content, hazard, tint)
 	control.Name = name
 	control.Size = size
 	control.Text = content
-	control.Font = UITheme.Heading
+	control.FontFace = UITheme.Heading
 	control.TextSize = 16
 	control.BorderSizePixel = 0
 	control.BackgroundTransparency = 1
@@ -186,13 +201,13 @@ local function button(parent, name, size, content, hazard, tint)
 	corner(base, radius)
 	local face = frame(control, "KeyFace", base.Size, tint)
 	corner(face, radius)
-	stroke(face, colors.Outline, 1.5)
+	stroke(face, colors.Steel, 1)
 
-	local gradient
+	local gradient = if hazard then UITheme.Gradient(face, colors.Yellow, colors.Orange, 90)
+		else UITheme.Gradient(face, Color3.new(1, 1, 1), Color3.new(.70, .72, .76), 90)
 	local stripes
-	if hazard then
+	if hazard and content ~= "×" then
 		local edgeWidth = 12
-		gradient = UITheme.Gradient(face, colors.Yellow, colors.Orange, 90)
 		stripes = Instance.new("CanvasGroup")
 		stripes.Name = "SafetyStripes"
 		stripes.Size = UDim2.fromScale(1, 1)
@@ -221,7 +236,7 @@ local function button(parent, name, size, content, hazard, tint)
 	label.BackgroundTransparency = 1
 	label.AnchorPoint = Vector2.new(.5, .5)
 	label.Position = UDim2.fromScale(.5, .5)
-	label.Size = if hazard then UDim2.new(1, -32, 1, 0) else UDim2.fromScale(1, 1)
+	label.Size = if stripes then UDim2.new(1, -26, 1, 0) else UDim2.fromScale(1, 1)
 	label.Parent = face
 	local glyph
 	if content == "×" then
@@ -251,7 +266,7 @@ local function button(parent, name, size, content, hazard, tint)
 	syncLayer()
 
 	local function keyColor(hovered)
-		if gradient and gradient.Enabled then
+		if hazard and gradient.Enabled then
 			local shade = if hovered then 1 else 1 / 1.08
 			return Color3.new(shade, shade, shade)
 		end
@@ -262,7 +277,7 @@ local function button(parent, name, size, content, hazard, tint)
 		local bright = hazard and enabled
 		control.BackgroundColor3 = if bright then Color3.new(1, 1, 1) elseif enabled then tint else colors.Metal
 		control.TextColor3 = if bright then colors.DarkText elseif enabled then colors.Text else colors.Muted
-		if gradient then gradient.Enabled = bright end
+		gradient.Enabled = not hazard or bright
 		if stripes then stripes.Visible = bright end
 	end
 	updateStyle()
@@ -288,10 +303,14 @@ function UITheme.CreateMetalButton(parent, name, size, content, tint)
 end
 
 function UITheme.CreateProgressBar(parent, name, size)
-	local track = frame(parent, name, size, colors.Track)
-	local fill = frame(track, "Fill", UDim2.fromScale(0, 1), colors.Mint)
+	local track = frame(parent, name, size, colors.Metal)
+	local groove = frame(track, "Groove", UDim2.new(1, -2, 1, -2), colors.Track)
+	groove.Position = UDim2.fromOffset(1, 1)
+	local fill = frame(groove, "Fill", UDim2.fromScale(0, 1), colors.Mint)
 	corner(track, UDim.new(1, 0))
+	corner(groove, UDim.new(1, 0))
 	corner(fill, UDim.new(1, 0))
+	stroke(track, colors.Steel, 1)
 	return track, fill
 end
 

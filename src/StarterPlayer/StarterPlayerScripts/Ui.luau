@@ -33,7 +33,7 @@ end
 
 function Ui.backdrop(screen)
 	local layer = Ui.screen(screen.Name .. "Backdrop", screen.DisplayOrder - 1)
-	layer.ScreenInsets = Enum.ScreenInsets.None
+	layer.SafeAreaCompatibility = Enum.SafeAreaCompatibility.FullscreenExtension
 	layer.ClipToDeviceSafeArea = false
 	layer.Enabled = screen.Enabled
 	screen:GetPropertyChangedSignal("Enabled"):Connect(function()
@@ -69,14 +69,14 @@ end
 
 function Ui.plate(parent,x,y,w,h)
 	local plate = Ui.frame(parent,x,y,w,h,colors.Inset)
-	Ui.corner(plate, 8)
+	UITheme.StylePlate(plate)
 	return plate
 end
 
 function Ui.bar(parent,x,y,w,h)
 	local track, fill = UITheme.CreateProgressBar(parent, "Progress", UDim2.fromOffset(w,h))
 	track.Position = UDim2.fromOffset(x,y)
-	return fill
+	return fill, track
 end
 
 function Ui.label(parent, x,y,w,h, content, options)
@@ -99,7 +99,7 @@ function Ui.label(parent, x,y,w,h, content, options)
 	cap.Parent=label
 	label.ClipsDescendants=true
 	label:GetPropertyChangedSignal("TextSize"):Connect(function() cap.MaxTextSize=math.max(cap.MinTextSize,label.TextSize) end)
-	label.Font = if heading then UITheme.Heading else UITheme.Body
+	label.FontFace = if heading then UITheme.Heading else UITheme.Body
 	return label
 end
 
@@ -149,6 +149,7 @@ function Ui.button(parent,x,y,w,h,content,options)
 	local cap = Instance.new("UITextSizeConstraint")
 	cap.MinTextSize, cap.MaxTextSize = 9, button.TextSize
 	cap.Parent = button
+	if opts.id then UITheme.RegisterElement(opts.id, button) end
 	return button
 end
 
@@ -158,94 +159,153 @@ local function capsule(control)
 	corner.Parent = control
 end
 
-local function knob(track, size)
-	local ring = Ui.frame(track,0,0,size,size,colors.Outline)
-	ring.AnchorPoint = Vector2.new(.5,.5)
-	ring.ZIndex = track.ZIndex + 1
-	capsule(ring)
-	Ui.outline(ring,colors.Steel)
-	local dot = Ui.frame(ring,0,0,size-8,size-8,colors.Mint)
-	dot.AnchorPoint = Vector2.new(.5,.5)
-	dot.Position = UDim2.fromScale(.5,.5)
-	dot.ZIndex = ring.ZIndex + 1
-	capsule(dot)
-	return ring, dot
+local rgb = Color3.fromRGB
+local steel = ColorSequence.new({
+	ColorSequenceKeypoint.new(0, rgb(55, 59, 66)),
+	ColorSequenceKeypoint.new(.18, rgb(138, 146, 156)),
+	ColorSequenceKeypoint.new(.52, rgb(49, 53, 59)),
+	ColorSequenceKeypoint.new(.82, rgb(41, 44, 49)),
+	ColorSequenceKeypoint.new(1, rgb(116, 124, 134)),
+})
+local white = Color3.new(1, 1, 1)
+local switchOff = rgb(89, 101, 114)
+local switchOn = colors.Mint
+-- Spectrum strip from ExportedUI's sensitivity control.
+local sliderSpectrum = ColorSequence.new({
+	ColorSequenceKeypoint.new(0, Color3.new(1, .278, .341)),
+	ColorSequenceKeypoint.new(.08, Color3.new(1, .278, .341)),
+	ColorSequenceKeypoint.new(.28, Color3.new(1, .549, .141)),
+	ColorSequenceKeypoint.new(.5, Color3.new(1, .824, .2)),
+	ColorSequenceKeypoint.new(.72, Color3.new(.604, .91, .294)),
+	ColorSequenceKeypoint.new(.9, Color3.new(.259, .922, .58)),
+	ColorSequenceKeypoint.new(1, Color3.new(.259, .922, .58)),
+})
+local spectrumKeys = sliderSpectrum.Keypoints
+local switchMotion = TweenInfo.new(.20, Enum.EasingStyle.Quad, Enum.EasingDirection.InOut)
+local sliderMotion = TweenInfo.new(.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+
+local function controlLayer(parent, name, size, tint)
+	local layer = Ui.frame(parent, 0, 0, 0, 0, tint)
+	layer.Name = name
+	layer.Size = size
+	layer.AnchorPoint = Vector2.new(.5, .5)
+	layer.Position = UDim2.fromScale(.5, .5)
+	capsule(layer)
+	return layer
+end
+
+local function steelLayer(parent, name, size, rotation)
+	local layer = controlLayer(parent, name, size, white)
+	UITheme.Gradient(layer, white, white, rotation).Color = steel
+	return layer
+end
+
+local function analogControl(parent, name, x, y, w, h, diameter, railHeight)
+	local button = Instance.new("TextButton")
+	button.Name = name
+	button.Position = UDim2.fromOffset(x, y)
+	button.Size = UDim2.fromOffset(w, h)
+	button.BackgroundTransparency = 1
+	button.TextTransparency = 1
+	button.Text = ""
+	button.AutoButtonColor = false
+	button.SelectionOrder = y
+	button.Parent = parent
+
+	local rim = steelLayer(button, "SteelRail", UDim2.new(1, 0, 0, railHeight), 75)
+	local bed = controlLayer(rim, "Groove", UDim2.new(1, -3, 1, -3), rgb(21, 24, 25))
+	Ui.outline(bed, rgb(39, 43, 47))
+	local fill = controlLayer(bed, "Fill", UDim2.fromScale(0, 1), white)
+	fill.AnchorPoint = Vector2.new(0, .5)
+	fill.Position = UDim2.fromScale(0, .5)
+
+	local ring = steelLayer(button, "SteelThumb", UDim2.fromOffset(diameter, diameter), 55)
+	Ui.outline(ring, rgb(13, 15, 17))
+	local bezel = controlLayer(ring, "Bezel", UDim2.new(1, -5, 1, -5), rgb(22, 25, 28))
+	local face = controlLayer(bezel, "Face", UDim2.new(1, -4, 1, -4), white)
+	UITheme.Gradient(face, Color3.new(.19, .21, .24), Color3.new(.08, .095, .11), 90)
+	local dot = controlLayer(face, "Indicator", UDim2.fromOffset(diameter * .34, diameter * .34), switchOff)
+	UITheme.Gradient(dot, white, rgb(195, 216, 213), 90)
+	return button, fill, ring, dot
+end
+
+local function animateControl(control, draw)
+	local position = Instance.new("NumberValue")
+	position.Name = "Travel"
+	position.Parent = control
+	local goal, tween
+	local function stop()
+		if tween then tween:Cancel(); tween = nil end
+	end
+	position.Changed:Connect(draw)
+	local reducedMotion = GuiService:GetPropertyChangedSignal("ReducedMotionEnabled"):Connect(function()
+		if GuiService.ReducedMotionEnabled and goal ~= nil then
+			stop()
+			position.Value = goal
+		end
+	end)
+	control.Destroying:Once(function()
+		stop()
+		reducedMotion:Disconnect()
+	end)
+	draw(0)
+	return function(value, motion)
+		local first = goal == nil
+		if goal == value and motion then return end
+		goal = value
+		stop()
+		if first or not motion or GuiService.ReducedMotionEnabled then
+			position.Value = value
+		else
+			tween = TweenService:Create(position, motion, {Value = value})
+			tween:Play()
+		end
+	end
 end
 
 function Ui.toggle(parent,x,y,w,h)
-	local off = Color3.fromRGB(105, 75, 80)
-	local track = Instance.new("TextButton")
-	track.Name = "Toggle"
-	track.Position = UDim2.fromOffset(x,y)
-	track.Size = UDim2.fromOffset(w,h)
-	track.AutoButtonColor = false
-	track.BorderSizePixel = 0
-	track.Text = ""
-	track.TextTransparency = 1
-	capsule(track)
-	track.Parent = parent
-
-	local inset = h / 2
-	local caption = Ui.label(track,9,0,w-18,h,"",{size=12,heading=true})
-	local ring, dot = knob(track,h-6)
-	local motion = TweenInfo.new(.15,Enum.EasingStyle.Quad,Enum.EasingDirection.Out)
-	local current
-	local tweens = {}
-	local function set(active, text)
-		track.Text, caption.Text = text, text
-		if current == active then return end
-		local animate = current ~= nil and UiSession.effects and not GuiService.ReducedMotionEnabled
-		current = active
-		caption.TextColor3 = if active then colors.DarkText else colors.Text
-		caption.TextXAlignment = if active then align.Left else align.Right
-		local position = if active then UDim2.new(1,-inset,.5,0) else UDim2.new(0,inset,.5,0)
-		local function update(target, goal)
-			if tweens[target] then tweens[target]:Cancel() end
-			if animate then
-				tweens[target] = TweenService:Create(target,motion,goal)
-				tweens[target]:Play()
-			else
-				for property, value in goal do target[property] = value end
-			end
-		end
-		update(track,{BackgroundColor3 = if active then colors.Mint else colors.Metal})
-		update(ring,{Position = position})
-		update(dot,{BackgroundColor3 = if active then colors.Mint else off})
-	end
-	track.Destroying:Once(function()
-		for _, tween in tweens do tween:Cancel() end
+	local diameter = math.round(w * .42)
+	local button, fill, ring, dot = analogControl(parent, "Toggle", x, y, w, h, diameter, diameter + 2)
+	local setPosition = animateControl(button, function(alpha)
+		local stretch = math.sin(math.pi * alpha)
+		ring.Position = UDim2.new(alpha, (diameter / 2 + 1) * (1 - 2 * alpha), .5, 0)
+		ring.Size = UDim2.fromOffset(diameter * (1 + .62 * stretch), diameter)
+		dot.Size = UDim2.fromOffset(diameter * (.34 + .66 * stretch), diameter * .34)
+		dot.BackgroundColor3 = switchOff:Lerp(switchOn, math.min(1, alpha * 2))
+		fill.Size = UDim2.new(alpha, diameter * (1 - alpha), 1, 0)
+		fill.BackgroundColor3 = switchOn
+		fill.BackgroundTransparency = 1 - math.min(1, alpha * 2)
 	end)
-	return track, set
+	return button, function(active, text)
+		button.Text = text
+		setPosition(if active then 1 else 0, switchMotion)
+	end
 end
 
-local red = colors.Close
-local amber = Color3.fromRGB(255,185,45)
-local lime = Color3.fromRGB(115,225,95)
-
 function Ui.slider(parent,x,y,w,h)
-	local track = Ui.frame(parent,x,y,w,h,colors.Track)
-	track.Name = "Slider"
-	track.Active = true
-	capsule(track)
-	local fill = Ui.frame(track,0,0,0,h,red)
-	capsule(fill)
-	local radius = h / 2
-	local rail = Ui.frame(track,radius,0,0,h,colors.Track)
-	rail.Size = UDim2.new(1,-h,1,0)
-	rail.BackgroundTransparency = 1
-	local ring, dot = knob(rail,h)
-	local function set(value)
-		local alpha = math.clamp(value,0,1)
-		local color = if alpha <= .25 then red:Lerp(amber,alpha/.25)
-			elseif alpha <= .6 then amber:Lerp(lime,(alpha-.25)/.35)
-			else lime:Lerp(colors.Mint,(alpha-.6)/.4)
-		ring.Position = UDim2.fromScale(alpha,.5)
-		fill.Size = UDim2.new(alpha,h*(1-alpha),1,0)
-		fill.BackgroundColor3, dot.BackgroundColor3 = color, color
+	local button, fill, ring, dot = analogControl(parent, "Slider", x, y, w, h, h, math.round(h * .72414))
+	fill.ClipsDescendants = true
+	fill.BackgroundTransparency = 1
+	local strip = controlLayer(fill, "Spectrum", UDim2.fromScale(1, 1), white)
+	strip.AnchorPoint = Vector2.zero
+	strip.Position = UDim2.fromScale(0, 0)
+	UITheme.Gradient(strip, white, white, 0).Color = sliderSpectrum
+	local setPosition = animateControl(button, function(alpha)
+		for i = 2, #spectrumKeys do
+			local left, right = spectrumKeys[i - 1], spectrumKeys[i]
+			if alpha <= right.Time then
+				dot.BackgroundColor3 = left.Value:Lerp(right.Value, (alpha - left.Time) / (right.Time - left.Time))
+				break
+			end
+		end
+		ring.Position = UDim2.new(alpha, (h / 2) * (1 - 2 * alpha), .5, 0)
+		fill.Size = UDim2.fromScale(alpha, 1)
 		fill.Visible = alpha > 0
+		if alpha > 0 then strip.Size = UDim2.fromScale(1 / alpha, 1) end
+	end)
+	return button, function(alpha, animate)
+		setPosition(math.clamp(alpha, 0, 1), if animate then sliderMotion else nil)
 	end
-	set(0)
-	return track, set
 end
 
 function Ui.followSafeArea(element, callback)
@@ -365,10 +425,9 @@ function Ui.modal(parent, name, w,h,adaptive)
 	else
 		Ui.scaleWithViewport(box,w,h)
 	end
-	local close = Ui.button(box,0,14,32,28,"×",{size=17,zIndex=10,background=colors.Close,color=colors.DarkText})
+	local close = Ui.button(box,0,14,32,28,"×",{size=17,zIndex=10,skin="orange",id=name .. ".close"})
 	close.Position=UDim2.new(1,-46,0,14)
 	close:SetAttribute("ModalClose",true)
-	UITheme.RegisterElement(name .. ".close", close)
 	close.ZIndex=10
 	close.Activated:Connect(function()
 		UiSession.show(nil)
@@ -381,11 +440,11 @@ function Ui.modal(parent, name, w,h,adaptive)
 	return box
 end
 
-function Ui.languagePicker(parent,x,y,width,onChange)
+function Ui.languagePicker(parent,x,y,width,id,onChange)
 	local gap = 7
 	local side = (width-gap)/2
-	local ru = Ui.button(parent,x,y,side,34,"Русский")
-	local en = Ui.button(parent,x+side+gap,y,side,34,"English")
+	local ru = Ui.button(parent,x,y,side,34,"Русский",{id=id .. ".ru"})
+	local en = Ui.button(parent,x+side+gap,y,side,34,"English",{id=id .. ".en"})
 	for code, button in {ru=ru,en=en} do
 		button.Activated:Connect(function()
 			I18n.set(code)

@@ -7,6 +7,8 @@ local UiSession = require(script.Parent:WaitForChild("UiSession"))
 local CollectionUI = require(script.Parent:WaitForChild("CollectionUI"))
 local Tutorial = require(script.Parent:WaitForChild("TutorialUI"))
 local ScrapData=require(ReplicatedStorage.Shared:WaitForChild("ScrapData"))
+local Config=require(ReplicatedStorage.Shared:WaitForChild("Config"))
+local TreeData=require(ReplicatedStorage.Shared:WaitForChild("TreeData"))
 local Yard = require(ReplicatedStorage.Shared:WaitForChild("YardActivities"))
 local YardUI = require(script.Parent:WaitForChild("YardUI"))
 local ActivityUI = require(script.Parent:WaitForChild("ActivityUI"))
@@ -36,7 +38,7 @@ local function label(parent, name, size, maxSize, color, heading)
 	text.BackgroundTransparency = 1
 	text.Text = ""
 	text.TextColor3 = color
-	text.Font = if heading then UITheme.Heading else UITheme.Body
+	text.FontFace = if heading then UITheme.Heading else UITheme.Body
 	text.TextScaled = true
 	text.Parent = parent
 	local limit = Instance.new("UITextSizeConstraint")
@@ -140,20 +142,20 @@ local navLayout = Instance.new("UIGridLayout")
 navLayout.CellPadding = UDim2.fromOffset(6, 6)
 navLayout.SortOrder = Enum.SortOrder.LayoutOrder
 navLayout.Parent = navigation
-local upgrades = shortcut(navigation, "ResearchShortcut")
+local upgrades = shortcut(navigation, "ResearchShortcut", true)
 upgrades.Activated:Connect(TreeUI.toggle)
 local shopButton = shortcut(navigation, "ProgramShortcut")
 shopButton.LayoutOrder = 1
 shopButton.Activated:Connect(function()
 	if Hud.state and Hud.state.biome ~= "earth" then RocketUI.toggle() else ProgramUI.toggle() end
 end)
-local collectionButton = shortcut(navigation, "CollectionShortcut")
+local collectionButton = shortcut(navigation, "CollectionShortcut", true)
 collectionButton.LayoutOrder = 2
 collectionButton.Activated:Connect(CollectionUI.toggle)
 local inviteButton = shortcut(navigation, "InviteShortcut")
 inviteButton.LayoutOrder = 3
 inviteButton.Activated:Connect(InviteUI.toggle)
-local premium=shortcut(navigation,"PremiumShortcut")
+local premium=shortcut(navigation,"PremiumShortcut",true)
 premium.LayoutOrder=4
 local bindPremium=require(script.Parent:WaitForChild("PassShopUI"))
 bindPremium(premium)
@@ -168,6 +170,8 @@ radius.Position = UDim2.fromOffset(12, 42)
 
 local pulse = shortcut(root, "PulseShortcut", true)
 pulse.AnchorPoint = Vector2.new(1, 1)
+local pulseTrack, pulseCharge = UITheme.CreateProgressBar(pulse, "Charge", UDim2.new(1, -24, 0, 4))
+pulseTrack.Position = UDim2.new(0, 12, 1, -6)
 local hintStrip = window("Controls", 410, 34)
 hintStrip.AnchorPoint = Vector2.new(.5, 1)
 hintStrip.Position = UDim2.new(.5, 0, 1, -10)
@@ -333,8 +337,8 @@ Tutorial.VisibilityChanged:Connect(fitHudOverlays)
 layoutHud()
 
 local settings = Ui.modal(panels,"settings",400,530)
-local settingsTitle = Ui.label(settings,21,13,300,30,"",{heading=true,size=22})
-local saveButton = Ui.button(settings,211,12,133,34,"")
+local settingsTitle = Ui.label(settings,21,13,180,30,"",{heading=true,size=22})
+local saveButton = Ui.button(settings,211,12,133,34,"",{id="settings.save",skin="orange"})
 saveButton.Activated:Connect(function()
 	local current=Hud.state
 	if current and current.rebirthReady and current.saveStatus~="session" and current.saveStatus~="pending" then
@@ -342,7 +346,7 @@ saveButton.Activated:Connect(function()
 	end
 end)
 local language = Ui.label(settings,21,57,351,22,"",{color=Ui.muted})
-Ui.languagePicker(settings,21,85,358,I18n.save)
+Ui.languagePicker(settings,21,85,358,"settings.language",I18n.save)
 Ui.frame(settings,21,136,358,1,Ui.line)
 local toggles = {}
 for i,key in {"sound","music","effects"} do
@@ -373,13 +377,13 @@ promo.Size = UDim2.fromOffset(223,40)
 promo.BackgroundColor3 = Ui.inset
 promo.TextColor3 = Ui.ink
 promo.PlaceholderColor3 = Ui.muted
-promo.Font = UITheme.Body
+promo.FontFace = UITheme.Body
 promo.TextSize = 17
 promo.Text = ""
 promo.ClearTextOnFocus = false
 promo.Parent = settings
 Ui.corner(promo,6)
-local redeem = Ui.button(settings,252,446,127,40,"")
+local redeem = Ui.button(settings,252,446,127,40,"",{id="settings.redeem"})
 local promoStatus = Ui.label(settings,21,494,358,22,"",{color=Ui.amber})
 local function submitPromo()
 	if redeem.Interactable and #promo.Text>0 and #promo.Text<=32 then
@@ -441,6 +445,7 @@ local function refreshModal()
 	end
 end
 
+local pulseDuration = Config.Magnet.ImpulseCooldown
 local function refreshPulse(cool)
 	pulse.Text = if cool > 0 then I18n.t("impulse.time", cool)
 		else I18n.t(if UserInputService.PreferredInput == Enum.PreferredInput.KeyboardAndMouse then "hud.pulse" else "impulse")
@@ -454,6 +459,7 @@ function Hud.setEconomy(balance, cooldown)
 	if math.ceil(state.impulseCooldown or 0) ~= math.ceil(cooldown) then
 		refreshPulse(math.ceil(cooldown))
 	end
+	pulseCharge.Size = UDim2.fromScale(math.clamp(1 - cooldown / pulseDuration, 0, 1), 1)
 	state.coins = balance
 	state.impulseCooldown = cooldown
 end
@@ -508,6 +514,7 @@ local function refresh()
 	cargoBar.Size = UDim2.fromScale(math.clamp(load/capacity,0,1),1)
 	radius.Text = I18n.t("radius").." "..(state.radius or 6)
 	refreshPulse(cool)
+	pulseCharge.Size = UDim2.fromScale(math.clamp(1 - (state.impulseCooldown or 0) / pulseDuration, 0, 1), 1)
 	hint.Text = I18n.t("controls")
 	if message then
 		toast.Text = if type(messageArg)=="number" then I18n.t(message,messageArg) else I18n.t(message)
@@ -517,6 +524,12 @@ end
 
 function Hud.setState(state)
 	Hud.state = state
+	local reduction = 0
+	for id, bought in state.purchased or {} do
+		local node = TreeData.ById[id]
+		if bought and node then reduction += node.effect.impulse or 0 end
+	end
+	pulseDuration = Config.Magnet.ImpulseCooldown * math.max(.25, 1 - reduction)
 	CampaignUI.receive(state)
 	Tutorial.receive(state)
 	CollectionUI.setState(state)

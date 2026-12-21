@@ -10,7 +10,7 @@ local Session=require(script.Parent:WaitForChild("UiSession"))
 local box=Ui.modal(Ui.screen("PremiumStore",42),"premiumStore",520,534,true)
 local title=Ui.label(box,16,8,330,32,"",{heading=true,size=24})
 local timer=Ui.label(box,16,50,365,23,"",{size=15,color=Ui.amber})
-local deposit=Ui.button(box,16,78,180,30,"",{size=15,skin="orange"})
+local deposit=Ui.button(box,16,78,180,30,"",{size=15,skin="orange",id="premiumStore.deposit"})
 local notice=Ui.label(box,16,78,400,44,"",{size=14,color=Ui.muted})
 notice.TextWrapped=true
 deposit.Activated:Connect(function() remote:FireServer("deposit") end)
@@ -41,7 +41,7 @@ for group,items in {Catalog.Passes,Catalog.Products} do
 		local desc=Ui.label(card,10,29,100,44,"",{size=13,color=Ui.muted})
 		desc.Size=UDim2.new(1,-100,0,44)
 		desc.TextWrapped=true
-		local buy=Ui.button(card,0,23,74,32,"",{skin="orange",size=13})
+		local buy=Ui.button(card,0,23,74,32,"",{skin="orange",size=13,id="premiumStore.buy." .. item.key})
 		buy.Position=UDim2.new(1,-82,0,23)
 		buy.Activated:Connect(function()
 			if item.id<=0 or not buy.Interactable then return end

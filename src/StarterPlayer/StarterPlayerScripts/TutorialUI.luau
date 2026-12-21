@@ -55,8 +55,8 @@ local title = Ui.label(panel,14,29,336,29,"",{heading=true,size=22})
 local detail = Ui.label(panel,15,59,340,48,"",{size=15})
 detail.TextWrapped = true
 detail.TextYAlignment = Enum.TextYAlignment.Top
-local skip = Ui.button(panel,13,111,139,44,"",{size=15})
-local nextButton = Ui.button(panel,222,111,134,44,"",{size=16,skin="orange"})
+local skip = Ui.button(panel,13,111,139,44,"",{size=15,id="tutorial.skip"})
+local nextButton = Ui.button(panel,222,111,134,44,"",{size=16,skin="orange",id="tutorial.next"})
 local bar = Ui.bar(panel,159,130,56,5)
 
 local marker = Instance.new("BillboardGui")

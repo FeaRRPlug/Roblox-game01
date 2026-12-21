@@ -28,16 +28,16 @@ for index,milestone in RocketProgress.Milestones do
 end
 
 local trialAvailable=false
-local blueprint=Ui.button(box,18,338,205,49,"",{size=16,skin="orange"})
+local blueprint=Ui.button(box,18,338,205,49,"",{size=16,skin="orange",id="spaceProgram.blueprint"})
 blueprint.Activated:Connect(function()
 		UiSession.show(nil)
 	if trialAvailable then trialRemote:FireServer("open")
 	else RocketUI.open() end
 end)
-local workshop=Ui.button(box,230,338,212,49,"",{heading=true,size=16})
+local workshop=Ui.button(box,230,338,212,49,"",{heading=true,size=16,id="spaceProgram.workshop"})
 workshop.Activated:Connect(Workshop.open)
 
-local spare=Ui.button(box,230,394,212,46,"",{heading=true,size=15})
+local spare=Ui.button(box,230,394,212,46,"",{heading=true,size=15,id="spaceProgram.spare"})
 spare.Activated:Connect(function()
 	if spare.Visible then expeditionRequest:FireServer() end
 end)

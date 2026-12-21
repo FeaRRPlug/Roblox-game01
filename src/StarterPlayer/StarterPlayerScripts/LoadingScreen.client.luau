@@ -9,11 +9,24 @@ local UITheme = require(script.Parent:WaitForChild("UITheme"))
 local I18n = require(script.Parent:WaitForChild("I18n"))
 local UiSession = require(script.Parent:WaitForChild("UiSession"))
 
+local fonts = {UITheme.Heading, UITheme.Body, Font.fromEnum(Enum.Font.Gotham),
+	Font.fromEnum(Enum.Font.GothamBold), Font.fromEnum(Enum.Font.GothamMedium)}
+local fontLoadFailed = false
+-- Warm the exact faces and weights before revealing the entrance.
+local sample = Instance.new("GetTextBoundsParams")
+sample.Text = "Магнит Magnet 0123456789"
+for _, font in fonts do
+	sample.Font = font
+	local ok = pcall(TextService.GetTextBoundsAsync, TextService, sample)
+	fontLoadFailed = fontLoadFailed or not ok
+end
+sample:Destroy()
+
 local box,title,status,progress,finish=Ui.loading("Entrance",100,294)
 local zone = Ui.label(box,23,78,356,17,"",{color=Ui.muted})
 local choose = Ui.label(box,23,153,356,20,"",{color=Ui.muted})
-Ui.languagePicker(box,23,179,356)
-local continue = Ui.button(box,23,229,356,36,"",{skin="orange"})
+Ui.languagePicker(box,23,179,356,"entrance.language")
+local continue = Ui.button(box,23,229,356,36,"",{skin="orange",id="entrance.continue"})
 ReplicatedFirst:RemoveDefaultLoadingScreen()
 
 local ready, incomplete = false,false
@@ -52,8 +65,6 @@ local preloadProperties = {
 	Shirt={"ShirtTemplate"}, Pants={"PantsTemplate"}, ShirtGraphic={"Graphic"},
 	Sky={"SkyboxBk","SkyboxDn","SkyboxFt","SkyboxLf","SkyboxRt","SkyboxUp","SunTextureId","MoonTextureId"},
 }
-
-local fonts = {UITheme.Heading, UITheme.Body, Enum.Font.Gotham, Enum.Font.GothamBold, Enum.Font.GothamMedium}
 
 local function collectTargets(roots)
 	local targets, seen = {}, {}
@@ -113,7 +124,8 @@ task.spawn(function()
 		and os.clock()<deadline do
 		task.wait(.12)
 	end
-	incomplete = not yard or not yard:GetAttribute("AssetsResolved") or not ReplicatedStorage:FindFirstChild("WorldReady")
+	incomplete = fontLoadFailed or not yard or not yard:GetAttribute("AssetsResolved")
+		or not ReplicatedStorage:FindFirstChild("WorldReady")
 	if yard then
 		for _, name in {"Fence","Mountain"} do
 			if yard:GetAttribute("Asset_"..name) ~= "imported" then incomplete = true end
@@ -128,20 +140,9 @@ task.spawn(function()
 	end
 	local targets = collectTargets(roots)
 	total = #fonts+#targets
+	done = #fonts
 	stage = "load.content"
 	render()
-
-	-- GetTextBoundsAsync loads the exact face, including its weight.
-	local sample = Instance.new("GetTextBoundsParams")
-	sample.Text = "Магнит Magnet 0123456789"
-	for index, font in fonts do
-		sample.Font = Font.fromEnum(font)
-		local ok = pcall(TextService.GetTextBoundsAsync,TextService,sample)
-		incomplete = incomplete or not ok
-		done = index
-		render()
-	end
-	sample:Destroy()
 
 	if #targets>0 then
 		local finished = false

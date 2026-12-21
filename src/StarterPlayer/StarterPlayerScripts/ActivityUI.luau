@@ -31,7 +31,7 @@ local title=Ui.label(card,127,11,301,25,"",{heading=true,size=21})
 local name=Ui.label(card,127,38,301,23,"",{heading=true,size=18})
 local detail=Ui.label(card,127,64,298,23,"",{size=15})
 local nextStage=Ui.label(card,127,88,298,22,"",{size=13,color=Ui.muted})
-local open=Ui.button(card,126,118,296,33,"",{size=14,skin="orange"})
+local open=Ui.button(card,126,118,296,33,"",{size=14,skin="orange",id="activity.open"})
 local lifetime=Ui.bar(card,126,156,296,3)
 
 local chip=Ui.plate(gui,0,0,77,31)
