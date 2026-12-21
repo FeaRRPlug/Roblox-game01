@@ -7,6 +7,7 @@ local GamePassId = {
 	VIP=0, -- 399
 	GoldenPress=0, -- 149
 	Generator=0, -- 99
+	ResearchDrone=0, -- Price pending
 }
 local ProductId = {
 	FinishModule=0, -- 149, sell only in the experience so a module can be reserved
@@ -17,6 +18,7 @@ local ProductId = {
 }
 
 local Catalog = {
+	ResearchDroneId = GamePassId.ResearchDrone,
 	Passes = {
 		{key="DoublePress", id=GamePassId.DoublePress},
 		{key="AutoDeposit", id=GamePassId.AutoDeposit},
@@ -24,6 +26,7 @@ local Catalog = {
 		{key="VIP", id=GamePassId.VIP},
 		{key="GoldenPress", id=GamePassId.GoldenPress},
 		{key="Generator", id=GamePassId.Generator},
+		{key="ResearchDrone", id=GamePassId.ResearchDrone},
 	},
 	Products = {
 		{key="FinishModule", id=ProductId.FinishModule},
@@ -37,7 +40,8 @@ local Catalog = {
 function Catalog.goldenHour(now,quick)
 	local interval, duration = if quick then 180 else 6*3600, if quick then 120 else 3600
 	local elapsed = now%interval
-	return elapsed<duration, if elapsed<duration then duration-elapsed else interval-elapsed
+	local active=elapsed<duration
+	return active, if active then duration-elapsed else interval-elapsed, if active then duration else interval-duration
 end
 
 function Catalog.pressCoins(base, owned, goldenHour, boosted, researchBonus)

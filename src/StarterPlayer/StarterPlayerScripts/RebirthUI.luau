@@ -7,22 +7,49 @@ local I18n=require(script.Parent:WaitForChild("I18n"))
 local UiSession=require(script.Parent:WaitForChild("UiSession"))
 
 local gui=Ui.screen("RebirthStore",42)
-local columns, cardWidth, cardHeight, gap = 2, 204, 90, 10
-local width=36+columns*cardWidth+(columns-1)*gap
-local height=108+math.ceil(#upgrades/columns)*(cardHeight+gap)
-local box=Ui.modal(gui,"rebirthShop",width,height)
-local title=Ui.label(box,18,8,width-72,32,"",{heading=true,size=24})
-local subtitle=Ui.label(box,18,52,width-36,22,"",{size=15,color=Ui.muted})
-local balance=Ui.label(box,18,76,width-36,22,"",{size=16,color=Ui.amber})
+local box=Ui.modal(gui,"rebirthShop",696,424,true)
+local title=Ui.label(box,18,8,198,32,"",{heading=true,size=24})
+title.Size=UDim2.new(1,-72,0,32)
+local subtitle=Ui.label(box,18,51,200,22,"",{size=15,color=Ui.muted})
+subtitle.Size=UDim2.new(1,-36,0,22)
+local shop=UITheme.Template("22. Мастерская")
+local wallet=Ui.plate(box,18,77,215,27,shop["Баланс 2 450"])
+local balance=Ui.label(wallet,10,1,195,24,"",{size=16,color=Ui.amber})
+local listing=Instance.new("ScrollingFrame")
+listing.Name="WorkshopUpgrades"
+listing.Position=UDim2.fromOffset(18,114)
+listing.Size=UDim2.new(1,-36,1,-127)
+listing.BackgroundTransparency=1
+listing.BorderSizePixel=0
+listing.ScrollBarThickness=4
+listing.ScrollingDirection=Enum.ScrollingDirection.Y
+listing.AutomaticCanvasSize=Enum.AutomaticSize.Y
+listing.Parent=box
+local grid=Instance.new("UIGridLayout")
+grid.CellPadding=UDim2.fromOffset(8,8)
+grid.SortOrder=Enum.SortOrder.LayoutOrder
+grid.Parent=listing
+local function arrange()
+	local columns=if box.Size.X.Offset>=570 then 3 else 2
+	grid.FillDirectionMaxCells=columns
+	grid.CellSize=UDim2.new(1/columns,-(8*(columns-1)+6)/columns,0,140)
+end
+box:GetPropertyChangedSignal("Size"):Connect(arrange)
+arrange()
+local labels={"Производство","Удача","Груз","Автосбор","Запуск","Вклад"}
+local icons={"income","luck","cap","drone","impulse","pressEngineering"}
 local cards={}
 for index,upgrade in upgrades do
-	local x=18+((index-1)%columns)*(cardWidth+gap)
-	local y=108+math.floor((index-1)/columns)*(cardHeight+gap)
-	local plate=Ui.plate(box,x,y,cardWidth,cardHeight,
-		UITheme.Template("22. Мастерская", "Апгрейд: Производство"))
+	local source=shop["Апгрейд: "..labels[index]]
+	local plate=Ui.plate(listing,0,0,0,0,source)
 	plate.Name=upgrade.id
-	local label=Ui.label(plate,10,7,cardWidth-20,32,"",{center=true,heading=true,size=17})
-	local buy=Ui.button(plate,10,44,cardWidth-20,36,"",{size=15,skin="orange",enabled=false})
+	plate.LayoutOrder=index
+	UITheme.BranchIcon(plate,icons[index],Ui.amber).Position=UDim2.new(.5,0,0,12)
+	local label=Ui.label(plate,8,55,0,31,"",{center=true,heading=true,size=17})
+	label.Size=UDim2.new(1,-16,0,31)
+	local buy=Ui.button(plate,9,92,0,36,"",{size=15,skin="orange",enabled=false,
+		source=source["Кнопка: 500"]["Поверхность"],striped=false})
+	buy.Size=UDim2.new(1,-18,0,36)
 	UITheme.RegisterElement("rebirthShop.buy."..upgrade.id,buy)
 	buy.Activated:Connect(function()
 		if buy.Interactable then remotes.RebirthShopRequest:FireServer(upgrade.id) end

@@ -24,13 +24,13 @@ listing.ScrollBarThickness=6
 listing.ScrollBarImageColor3=Ui.amber
 listing.ScrollingDirection=Enum.ScrollingDirection.Y
 listing.Parent=panel
-local list=Instance.new("UIListLayout")
-list.Padding=UDim.new(0,5)
+listing.Name="ScrapGrid"
+listing.CanvasSize=UDim2.new()
+listing.AutomaticCanvasSize=Enum.AutomaticSize.Y
+local list=Instance.new("UIGridLayout")
+list.CellPadding=UDim2.fromOffset(6,6)
 list.SortOrder=Enum.SortOrder.LayoutOrder
 list.Parent=listing
-list:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
-	listing.CanvasSize=UDim2.fromOffset(0,list.AbsoluteContentSize.Y+4)
-end)
 local all=Ui.button(panel,18,76,104,39,"",{size=15,id="collection.all",
 	source=UITheme.Template("24. Коллекция лома", "Кнопка: Все", "Поверхность")})
 local trophies=Ui.button(panel,127,76,114,39,"",{size=15,id="collection.trophies"})
@@ -100,15 +100,20 @@ local function refresh()
 		row.button.Visible=not trophyOnly or data.unique
 		row.caption.Text=I18n.t(if data.unique and not owned then "scrap.unknownRelic" else "scrap.name."..id)
 		row.caption.TextColor3=if owned then Ui.ink else Ui.muted
-		row.tag.Text=I18n.t("scrap.rarity."..data.rarity)
-		row.tag.TextColor3=data.color
-		row.mark.BackgroundColor3=if selected==id then Ui.amber else data.color
-		row.check.Text=if owned then "✓" else "·"
+		row.button.BackgroundColor3=if selected==id then UITheme.Colors.PanelTop else Ui.inset
+		row.mark.BackgroundColor3=data.color
+		row.check.Visible=not owned
+		row.icon.Visible=owned
+		if row.mounted~=owned or (owned and row.biome~=currentBiome) then
+			Collection.model(row.icon,if owned then id else nil,currentBiome)
+			row.mounted,row.biome=owned,currentBiome
+		end
 	end
 	heading.Text=I18n.t("scrap.collection")
 	claim.Text=I18n.t(if awarded then "archive.claimed" elseif found==#ScrapData.Order then "archive.claim" else "archive.prize")
 	claim.Active=ready and not awarded and found==#ScrapData.Order
 	claim.Interactable=claim.Active
+	claim.Selectable=claim.Active
 	progress.Text=if trophyOnly then I18n.t("scrap.trophyCounter",trophyCount,#ScrapData.Trophies)
 		else I18n.t("scrap.progress",found,#ScrapData.Order)
 	all.Text=I18n.t("scrap.all")
@@ -134,18 +139,22 @@ local function refresh()
 		elseif capacity<data.units then I18n.t("scrap.capacity",data.units) else ""
 end
 
+local slot=UITheme.Template("24. Коллекция лома","Слот 1","Rectangle 59")
 for index,id in ScrapData.Order do
-	local row=Ui.button(listing,0,0,100,49,"",{id="collection.item." .. id})
-	row.Size=UDim2.new(1,-10,0,49)
+	local row=Ui.button(listing,0,0,100,96,"",{id="collection.item." .. id,source=slot})
 	row.LayoutOrder=index
-	local mark=Ui.frame(row,7,9,3,33)
-	local label=Ui.label(row,16,2,172,26,"",{heading=true,size=15})
-	label.Size=UDim2.new(1,-44,0,26)
-	local tag=Ui.label(row,16,26,172,17,"",{size=13})
-	tag.Size=UDim2.new(1,-44,0,17)
-	local check=Ui.label(row,0,8,26,31,"",{size=20,center=true,color=Ui.amber})
-	check.Position=UDim2.new(1,-28,0,8)
-	rows[id]={button=row,caption=label,tag=tag,check=check,mark=mark}
+	local icon=Collection.viewport(row,5,4,0,56)
+	icon.Size=UDim2.new(1,-10,0,56)
+	icon.BackgroundTransparency=1
+	icon:FindFirstChildOfClass("UIStroke"):Destroy()
+	local mark=Ui.frame(row,5,0,0,4)
+	mark.Position=UDim2.new(0,5,1,-7)
+	mark.Size=UDim2.new(1,-10,0,4)
+	local label=Ui.label(row,4,60,0,22,"",{heading=true,size=13,center=true})
+	label.Size=UDim2.new(1,-8,0,22)
+	local check=Ui.label(row,4,6,0,52,"?",{heading=true,size=28,center=true,color=Ui.muted})
+	check.Size=UDim2.new(1,-8,0,52)
+	rows[id]={button=row,caption=label,check=check,mark=mark,icon=icon}
 	row.Activated:Connect(function()
 		selected=id
 		refresh()
@@ -169,13 +178,15 @@ local function place(element,x,y,width,height)
 end
 layout=function()
 	local compact=screenSize.X<535 and screenSize.Y>=400
-	local width,height=if compact then 344 else 624,if compact then 618 else 552
+	local width,height=if compact then 344 else 752,if compact then 618 else 552
 	panel.Size=UDim2.fromOffset(width,height)
 	scale.Scale=math.clamp(math.min((screenSize.X-18)/width,(screenSize.Y-16)/height),.01,1)
 	heading.Size=UDim2.fromOffset(width-74,36)
 	place(claim,18,height-51,width-36,42)
 	if compact then
 		place(listing,17,124,310,181)
+		list.FillDirectionMaxCells=3
+		list.CellSize=UDim2.fromOffset(96,96)
 		place(details,16,316,312,237)
 		place(view,9,11,126,126)
 		place(obscured,9,19,126,105)
@@ -185,8 +196,10 @@ layout=function()
 		place(yield,141,97,163,20)
 		place(note,141,119,163,23)
 	else
-		place(listing,18,124,222,364)
-		place(details,251,123,355,365)
+		place(listing,18,124,350,364)
+		list.FillDirectionMaxCells=4
+		list.CellSize=UDim2.fromOffset(81,96)
+		place(details,379,123,355,365)
 		place(view,14,12,326,177)
 		place(obscured,10,26,326,119)
 		place(rarity,17,192,321,24)

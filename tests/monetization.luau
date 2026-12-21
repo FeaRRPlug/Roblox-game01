@@ -45,18 +45,41 @@ assert(credit==10 and carry==0 and surplus==0)
 assert(#Tree.Branches==13)
 local accents={}
 local budgets={}
+local requirements={
+	press={"income2","cap2"},
+	luck={"radius3","force2"},
+	overload={"force3","impulse3"},
+	automation={"radius3","income3"},
+	dismantle={"force3","income3"},
+	pressEngineering={"cap3","impulse3"},
+}
 for _,branch in Tree.Branches do
 	assert(not accents[branch.accent])
 	accents[branch.accent]=true
 	for level=1,branch.levels or 6 do
 		local node=assert(Tree.ById[branch.id..level])
 		assert(node.parent==(if level==1 then "root" else branch.id..(level-1)))
-		assert(Tree.available(node,level))
-		assert(not Tree.available(node,level-1))
+		local needed=requirements[branch.id]
+		local purchased={}
+		if needed then
+			assert(not Tree.visible(node,purchased))
+			assert(not Tree.available(node,level,purchased))
+			assert(not Tree.visible(node,{[needed[2]]=true}))
+			purchased[needed[1]]=true
+			assert(not Tree.visible(node,purchased))
+			purchased[needed[2]]=true
+		end
+		assert(Tree.visible(node,purchased))
+		assert(Tree.available(node,level,purchased)==(node.id~="drone1"))
+		assert(not Tree.available(node,level-1,purchased))
 		assert(node.cost > (if level==1 then 0 else Tree.ById[node.parent].cost))
 		budgets[level]=(budgets[level] or 0)+node.cost
 	end
 end
+assert(Tree.owns("drone1",{},true))
+assert(Tree.owns("drone1",{drone1=true},false))
+assert(not Tree.owns("drone1",{},false))
+assert(not Tree.owns("drone2",{},true))
 for level, budget in {1800,2100,2400,2700,3000,3300,3300} do
 	assert(budgets[level]==budget)
 end

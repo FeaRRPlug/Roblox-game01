@@ -381,7 +381,7 @@ function Ui.loading(name, order, height)
 	return card,title,status,progress,finish
 end
 
-function Ui.modal(parent, name, w,h,adaptive)
+function Ui.modal(parent, name, w,h,adaptive,minHeight)
 	local cover = Instance.new("Frame")
 	cover.Name = name
 	cover.Size = UDim2.fromScale(1,1)
@@ -402,7 +402,7 @@ function Ui.modal(parent, name, w,h,adaptive)
 		scale.Parent = box
 		Ui.followSafeArea(box,function(view)
 			local width, height = math.max(1,view.X-18), math.max(1,view.Y-16)
-			local fit = math.min(1,width/math.min(w,280),height/math.min(h,280))
+			local fit = math.min(1,width/math.min(w,280),height/math.min(h,minHeight or 280))
 			box.Size = UDim2.fromOffset(math.min(w,width/fit),math.min(h,height/fit))
 			scale.Scale = fit
 		end)

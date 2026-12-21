@@ -1,5 +1,14 @@
 local TreeData = {}
 
+local requirements = {
+	press={"income2","cap2"},
+	luck={"radius3","force2"},
+	overload={"force3","impulse3"},
+	automation={"radius3","income3"},
+	dismantle={"force3","income3"},
+	pressEngineering={"cap3","impulse3"},
+}
+
 TreeData.Branches = {
 	{id="income", accent=0xF2C45B, cost=40, stat="income", values={.05,.07,.09}},
 	{id="press", accent=0xE58945, cost=40, stat="pressTime", values={.05,.07,.09}},
@@ -58,11 +67,24 @@ for index, branch in TreeData.Branches do
 	end
 end
 
-function TreeData.available(node,frontier)
-	return (frontier or 1)>=(node.frontier or 1)
+function TreeData.visible(node,purchased)
+	local needed = node.branch and requirements[node.branch.id]
+	if not needed then return true end
+	return purchased[needed[1]] == true and purchased[needed[2]] == true
 end
 
-function TreeData.lockReason(node)
+function TreeData.owns(id,purchased,dronePass)
+	return purchased[id] == true or (id == "drone1" and dronePass == true)
+end
+
+function TreeData.available(node,frontier,purchased)
+	return node.id ~= "drone1" and TreeData.visible(node,purchased)
+		and (frontier or 1)>=(node.frontier or 1)
+end
+
+function TreeData.lockReason(node,purchased)
+	if node.id == "drone1" then return "research.dronePass" end
+	if not TreeData.visible(node,purchased) then return "message.prerequisite" end
 	return "upgrade.world."..node.frontier
 end
 

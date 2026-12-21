@@ -894,8 +894,8 @@ TreeRequest.OnServerEvent:Connect(function(player, id)
 	if now-(state.lastTree or -math.huge)<.25 then return end
 	state.lastTree=now
 	if not campaign then return end
-	if not TreeData.available(node,campaign:frontier(state)) then
-		local message,arg=TreeData.lockReason(node)
+	if not TreeData.available(node,campaign:frontier(state),state.purchased) then
+		local message,arg=TreeData.lockReason(node,state.purchased)
 		sendState(player,message,arg)
 		return
 	end
@@ -903,7 +903,7 @@ TreeRequest.OnServerEvent:Connect(function(player, id)
 		return
 	end
 
-	if node.parent and not state.purchased[node.parent] then
+	if node.parent and not TreeData.owns(node.parent,state.purchased,state.passes.ResearchDrone) then
 		sendState(player, "message.prerequisite")
 		return
 	end
@@ -1457,8 +1457,10 @@ task.spawn(function()
 	while true do
 		task.wait(.25)
 		for player, state in states do
-			local speed=(1+state.mods.drone)*(if state.passes.Workshop then 1.5 else 1)
-			if (Profile.activeDrone(state.profile) or state.profile.saved.owned.drone) and state.load < capacityOf(state)
+			local passBonus=if state.passes.ResearchDrone and not state.purchased.drone1 then TreeData.ById.drone1.effect.drone else 0
+			local speed=(1+state.mods.drone+passBonus)*(if state.passes.Workshop then 1.5 else 1)
+			if (Profile.activeDrone(state.profile) or state.profile.saved.owned.drone or state.passes.ResearchDrone)
+				and state.load < capacityOf(state)
 				and state.initialized and not state.travelling and os.clock()-(state.droneChecked or -math.huge)>=4/speed then
 				state.droneChecked=os.clock()
 				local root = livingRoot(player)
