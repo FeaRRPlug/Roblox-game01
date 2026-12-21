@@ -367,6 +367,20 @@ local branchIcons = {
 	movement={"...##","..##.","#####","..##.","...##"},
 }
 
+local function corner(gui, radius)
+	local rounded = Instance.new("UICorner")
+	rounded.CornerRadius = radius
+	rounded.Parent = gui
+end
+
+local function stroke(gui, color, thickness)
+	local border = Instance.new("UIStroke")
+	border.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	border.Color = color
+	border.Thickness = thickness
+	border.Parent = gui
+end
+
 function UITheme.BranchIcon(parent, branch, accent)
 	local icon=frame(parent,"BranchIcon",UDim2.fromOffset(40,40),colors.Track)
 	icon.AnchorPoint=Vector2.new(.5,0)
