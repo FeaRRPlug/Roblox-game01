@@ -22,6 +22,17 @@ local function problem(id,round,random)
 	return {buttons=labels,lit=if id=="titan" then answer else nil},answer
 end
 
+local function preparePuzzle(job,id,random)
+	local signalActive=id=="titan" and job.signals<Route.titanSignalsAvailable(job.paid,job.total)
+	if not signalActive and (job.paid<job.total or job.round>3) then return end
+	job.signalActive=signalActive
+	job.puzzle,job.answer=problem(id,if signalActive then job.signals+1 else job.round,random)
+	if signalActive then
+		job.puzzle.clue=job.puzzle.buttons[job.answer]
+		job.puzzle.lit=nil
+	end
+end
+
 local function draw(job)
 	local fraction=job.paid/job.total
 	for _,part in job.parts do
@@ -83,6 +94,8 @@ function Campaign:snapshot(state)
 		summary.round=job.round
 		summary.revision=job.revision
 		summary.puzzle=job.puzzle
+		summary.signalActive=job.signalActive
+		if state.biome=="titan" then summary.signals=job.signals end
 		summary.busy=job.flying
 	end
 	return summary
@@ -97,7 +110,8 @@ end
 function Campaign:projects()
 	local projects={}
 	for id,job in self.jobs do
-		projects[id]={blocks=job.paid, checks=job.round-1, launched=job.launched}
+		projects[id]={blocks=job.paid, checks=job.round-1, launched=job.launched,
+			signals=if id=="titan" then job.signals else nil}
 	end
 	return projects
 end
@@ -108,12 +122,13 @@ function Campaign:merge(projects)
 		if not project then continue end
 		local paid=math.min(job.total,math.max(job.paid,project.blocks))
 		local round=math.max(job.round,math.min(4,project.checks+1))
+		local signals=math.max(job.signals,project.signals or 0)
 		job.launched=job.launched or project.launched
-		if paid==job.paid and round==job.round then continue end
-		job.paid,job.round=paid,round
+		if paid==job.paid and round==job.round and signals==job.signals then continue end
+		job.paid,job.round,job.signals=paid,round,signals
 		job.revision+=1
-		job.puzzle,job.answer=nil,nil
-		if paid==job.total and round<=3 then job.puzzle,job.answer=problem(id,round,self.random) end
+		job.puzzle,job.answer,job.signalActive=nil,nil,false
+		preparePuzzle(job,id,self.random)
 		if job.parts then draw(job) end
 		self:update(id)
 	end
@@ -125,9 +140,9 @@ function Campaign:deposit(id,blocks)
 	local added=if self.quick then 1 else blocks*Route.worlds[id].yield
 	job.paid=math.min(job.total,job.paid+added)
 	draw(job)
-	if job.paid==job.total then
-		job.puzzle,job.answer=problem(id,job.round,self.random)
-		job.revision+=1
+	if not job.puzzle then
+		preparePuzzle(job,id,self.random)
+		if job.puzzle then job.revision+=1 end
 	end
 	self:update(id)
 end
@@ -198,30 +213,36 @@ function Campaign.new(api)
 		preview=Route.rank[api.preview] or 1},Campaign)
 	for id in Route.worlds do
 		self.jobs[id]={paid=0,launched=false,total=if api.quick then 1 else Route.worlds[id].price,
-			round=1,revision=0,flying=false}
+			round=1,signals=0,revision=0,flying=false}
 	end
 	api.remote.OnServerEvent:Connect(function(player,id,rev,choice)
 		local state=api.states[player]
 		if not state or not state.initialized or state.travelling or id~=state.biome or not state.profile.ready then return end
 		local job=self.jobs[id]
-		if not job or not job.pad or job.flying or job.revision~=rev or job.paid<job.total then return end
+		if not job or not job.pad or job.flying or job.revision~=rev then return end
+		if not job.signalActive and job.paid<job.total then return end
 		if not Route.allowed(self:frontier(state),id) or not api.near(player,job.pad,job.prompt) then return end
 		local now=os.clock()
 		if now-(state.lastCommand or -math.huge)<.25 then return end
 		state.lastCommand=now
-		if job.round>3 then
-			if choice=="launch" then self:launch(player,id,job) end
+		if job.round>3 and not job.signalActive then
+			if choice=="launch" and (id~="titan" or job.signals==3) then self:launch(player,id,job) end
 			return
 		end
 		if type(choice)~="number" or choice%1~=0 or choice<1 or choice>3 then return end
 		if choice==job.answer then
-			job.round+=1
+			if job.signalActive then
+				job.signals+=1
+				task.defer(Profile.save,state.profile)
+			else
+				job.round+=1
+			end
 		else
 			api.remote:FireClient(player,"retry",id)
 		end
 		job.revision+=1
-		job.puzzle,job.answer=nil,nil
-		if job.round<=3 then job.puzzle,job.answer=problem(id,job.round,self.random) end
+		job.puzzle,job.answer,job.signalActive=nil,nil,false
+		preparePuzzle(job,id,self.random)
 		self:update(id)
 	end)
 	return self

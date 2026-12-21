@@ -491,6 +491,8 @@ do
  end
 end
 
+designs.titanSignal=designs.buoy
+
 function ScrapModel.create(id,biome)
 	local data = ScrapData.Types[id]
 	local model = Instance.new("Model")

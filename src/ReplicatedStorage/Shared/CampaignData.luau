@@ -5,6 +5,15 @@ Route.rank = {}
 for i,id in Route.order do Route.rank[id] = i end
 -- A full base hold produces one press block before the world's yield multiplier.
 Route.baseRocketTrips = 70
+Route.titanSignalThresholds = {.25,.5,.75}
+function Route.titanSignalsAvailable(paid,total)
+	local count=0
+	for _,threshold in Route.titanSignalThresholds do
+		if paid<math.ceil(total*threshold) then break end
+		count+=1
+	end
+	return count
+end
 Route.worlds = {
 	mars   = {yield=2, ship="Арес",    english="Ares",   scrap={"regolith","roverHub"}, tint={255,149,92}},
 	venus  = {yield=3, ship="Аврора",  english="Aurora", scrap={"aerocell","radiator"}, tint={255,194,81}},

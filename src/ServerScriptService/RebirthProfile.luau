@@ -40,6 +40,11 @@ function Profile.mergeProjects(target, source)
 		end
 		target[id] = {blocks=math.max(old.blocks,blocks), checks=math.max(old.checks,checks),
 			launched=old.launched or (incoming.launched==true and blocks==limit and checks==3)}
+		if id=="titan" then
+			local signals=tonumber(incoming.signals) or 0
+			target[id].signals=math.max(old.signals or 0,if target[id].launched then 3
+				elseif signals==signals then math.clamp(math.floor(signals),0,Route.titanSignalsAvailable(blocks,limit)) else 0)
+		end
 	end
 	return target
 end
@@ -178,6 +183,7 @@ function Profile.collection(profile)
 	local counts=table.clone(profile.saved.collection)
 	if profile.transaction then addFinds(counts,profile.transaction.scrap) end
 	addFinds(counts,profile.pendingScrap)
+	if Profile.frontier(profile)>#Route.order then counts.titanSignal=1 end
 	return counts
 end
 
@@ -260,7 +266,8 @@ local function flush(profile, item, claim, archive, release, commerce)
 		addFinds(saved.collection,transaction.scrap)
 		if transaction.archive and not saved.archiveMedal then
 			local complete=true
-			for _,id in ScrapData.Order do
+			for index,id in ScrapData.Order do
+				if index>ScrapData.ArchiveCount then break end
 				if not saved.collection[id] then complete=false; break end
 			end
 			if complete then
@@ -342,7 +349,8 @@ function Profile.claimArchive(profile)
 	if profile.writing or not profile.ready then return false,"rebirth.sync" end
 	if profile.transaction and not flush(profile) then return false,"rebirth.sync" end
 	if profile.saved.archiveMedal then return false,"archive.claimed" end
-	for _,id in ScrapData.Order do
+	for index,id in ScrapData.Order do
+		if index>ScrapData.ArchiveCount then break end
 		if not Profile.hasSpecimen(profile,id) then return false,"archive.incomplete" end
 	end
 	if not flush(profile,nil,nil,true) then return false,"rebirth.sync" end

@@ -57,6 +57,10 @@ table.insert(ScrapData.Order,"buoy")
 ScrapData.Types.buoy=table.clone(ScrapData.Types.obsidian)
 ScrapData.Types.buoy.units=10
 
+ScrapData.ArchiveCount=#ScrapData.Order
+table.insert(ScrapData.Order,"titanSignal")
+ScrapData.Types.titanSignal=table.clone(ScrapData.Types.beacon)
+
 function ScrapData.Roll(random,luck,rarity)
 	local candidates
 	if rarity then

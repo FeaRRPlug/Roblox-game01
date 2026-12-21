@@ -1,4 +1,5 @@
 local RunService = game:GetService("RunService")
+local Players = game:GetService("Players")
 local SurfaceLayout = require(script.Parent:WaitForChild("SurfaceLayout"))
 local SurfaceStations = require(script.Parent:WaitForChild("SurfaceStations"))
 
@@ -30,7 +31,7 @@ function Outposts.bind(id, region, actions)
 		local prompt=point:WaitForChild(name.." Prompt")
 		prompt.Triggered:Connect(function(player)
 			local state=actions.state(player)
-			if not state or state.biome~=id or state.travelling or not actions.near(player,point,prompt) then return end
+			if not prompt.Enabled or not state or state.biome~=id or state.travelling or not actions.near(player,point,prompt) then return end
 			callback(player,state,point)
 		end)
 		return prompt
@@ -56,9 +57,9 @@ function Outposts.bind(id, region, actions)
 		local available=true
 		local nextDrop=0
 		local loweringAt
-		local dropPrompt=connect("Cargo Drop",function(player,state,point)
+		local dropPrompt=connect("Cargo Drop",function(player,state)
 			if not available then return end
-			if not actions.grant(player,point,"gold") then return end
+			if not actions.reward(player,state,id) then return end
 			available=false
 			nextDrop=os.clock()+62
 			capsule:PivotTo(capsuleHome-Vector3.new(0,30,0))
@@ -85,13 +86,25 @@ function Outposts.bind(id, region, actions)
 			if part:IsA("BasePart") then collision[part]=part.CanCollide end
 		end
 		local function releaseTow()
-			if towOwner and actions.state(towOwner) then actions.state(towOwner).towing=false end
+			local state=towOwner and actions.state(towOwner)
+			if state then
+				state.towing=false
+				actions.towSpeed(towOwner,state,1)
+			end
 			if towBeam then towBeam:Destroy() end
 			if towHook then towHook:Destroy() end
 			if towEnd then towEnd:Destroy() end
 			towOwner,towBeam,towHook,towEnd=nil,nil,nil,nil
 			container:PivotTo(containerHome)
 			for part,solid in collision do part.CanCollide=solid end
+		end
+		local function helper(position)
+			for _,member in Players:GetPlayers() do
+				if member==towOwner then continue end
+				local state=actions.state(member)
+				local root=state and state.biome==id and not state.travelling and actions.root(member)
+				if root and (root.Position-position).Magnitude<=10 then return member,state end
+			end
 		end
 		towPrompt=connect("Tow Coupling",function(player)
 			if towOwner or os.clock()<lockedUntil then return end
@@ -118,7 +131,9 @@ function Outposts.bind(id, region, actions)
 		connect("Tow Terminal",function(player,state,point)
 			if player~=towOwner then actions.notify(player,"world.ceres.empty"); return end
 			if (container:GetPivot().Position-point.Position).Magnitude>14 then return end
-			if not actions.grant(player,point,"obsidian") then return end
+			if not actions.reward(player,state,id) then return end
+			local member,other=helper(container:GetPivot().Position)
+			if member and actions.reward(member,other,id) then actions.notify(member,"world.ceres.delivered") end
 			lockedUntil=os.clock()+28
 			releaseTow()
 			actions.fx("ceres","Local Breakdown")
@@ -138,12 +153,14 @@ function Outposts.bind(id, region, actions)
 						actions.notify(owner,"world.ceres.reconnect")
 					end
 				else
+					local assisted=helper(pivot.Position)~=nil
+					actions.towSpeed(towOwner,state,if assisted then .95 else .6)
 					local horizontal=Vector3.new(offset.X,0,offset.Z)
 					if horizontal.Magnitude>5.8 then
 						-- Match ordinary walking speed as the cable stretches, then catch up
 						-- gradually. Keep slack at rest and the original disconnect distance.
 						local slack=horizontal.Magnitude-5.8
-						local speed=math.min(20,13+slack*2.5)
+						local speed=if assisted then 19 else 12
 						local move=math.min(speed*step,slack)
 						local position=pivot.Position+horizontal.Unit*move
 						container:PivotTo(CFrame.lookAt(position, position+horizontal.Unit))
@@ -179,16 +196,21 @@ function Outposts.bind(id, region, actions)
 				state.frozenSample=true
 				iceReady[i]=os.clock()+25
 				actions.notify(player,"world.europa.picked")
-			elseif choice=="chip" and actions.grant(player,point,"common") then
+			elseif choice=="chip" and actions.chip(player,point) then
 				iceReady[i]=os.clock()+18
 			end
 		end)
-		connect("Thaw Terminal",function(player,state,point)
+		connect("Thaw Terminal",function(player,state)
+			if state.thawing then actions.notify(player,"world.europa.processing"); return end
 			if not state.frozenSample then actions.notify(player,"world.europa.empty"); return end
-			if not actions.grant(player,point,"gold") then return end
 			state.frozenSample=false
+			state.thawing=true
 			actions.fx("europa","Local Thaw")
-			actions.notify(player,"world.europa.thawed")
+			actions.notify(player,"world.europa.processing")
+			task.delay(18,function()
+				state.thawing=nil
+				if actions.reward(player,state,id) then actions.notify(player,"world.europa.thawed") end
+			end)
 		end)
 		return function() connection:Disconnect() end
 	else
@@ -237,7 +259,7 @@ function Outposts.bind(id, region, actions)
 		for i=1,2 do
 			prompts[i]=connect("Dock Unload "..i,function(player,state,point)
 				if voyage or i~=dock or boxes<=0 then actions.notify(player,"world.titan.wait"); return end
-				if not actions.grant(player,point,if boxes==3 then "gold" else "rare") then return end
+				if not actions.reward(player,state,id) then return end
 				boxes-=1
 				displayFreight(boxes)
 				showAvailable(i,boxes)

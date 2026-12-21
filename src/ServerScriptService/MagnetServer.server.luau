@@ -187,6 +187,7 @@ local function stateFor(player)
 			profile=Profile.new(player),
 			biome=previewId,
 			productionCarry=0,
+			pressBlockCarry=0,
 			lastShop=-math.huge,
 			friends={},
 			friendCount=0,
@@ -230,6 +231,7 @@ end
 
 local function applyNode(state,node)
 	state.purchased[node.id]=true
+	state.researchBought=true
 	for stat,amount in node.effect do state.mods[stat]+=amount end
 	if node.overload then state.overload=node.overload end
 end
@@ -307,6 +309,8 @@ local function sendState(player, message, messageArg, event)
 		dailyReward=state.dailyReward,
 		friendBonus=10*state.friendCount,
 		tutorialSeen=Profile.tutorialSeen(state.profile),
+		researchBought=state.researchBought==true,
+		earthPresses=state.earthPresses or 0,
 		waypoint=scrapWaypoint(player,state),
 		holdingIce=state.frozenSample,
 		towing=state.towing,
@@ -853,13 +857,17 @@ local function refineryFor(player)
 end
 local function openRefinery(player)
 	if not states[player] or not refineryFor(player) then return end
+	if not states[player].researchBought then
+		sendState(player,"refinery.researchLocked")
+		return
+	end
 	sendState(player)
 	refineryRemote:FireClient(player,"open")
 end
 sortPrompt.Triggered:Connect(openRefinery)
 refineryRemote.OnServerEvent:Connect(function(player,action)
 	local state=states[player]
-	if action~="process" or not state or not state.profile.ready then return end
+	if action~="process" or not state or not state.profile.ready or not state.researchBought then return end
 	local now=os.clock()
 	local cycle=2.15/(1+state.mods.sortSpeed)
 	if now<(state.sortReadyAt or 0) or now-(state.lastRefinery or -math.huge)<.3 then return end
@@ -938,12 +946,12 @@ RebirthShopRequest.OnServerEvent:Connect(function(player,id)
 	sendState(player,if bought then "rebirth.bought" else reason,if bought then id else nil)
 end)
 
--- Первый проход даёт доступ к десяти единицам прямо под въездной балкой.
+-- Two starter pieces can fill the base hold on the marked route.
 local seeded = 0
 for _, spot in spots do
 	if spot.Name:sub(1, 4) == "Lead" then
 		seeded += 1
-		makeScrap(spot,if seeded<=2 then "rare" else (if seeded==3 then "common" else ScrapData.Roll(random,0,"common")))
+		makeScrap(spot,if seeded<=2 then "gold" else "common")
 	end
 end
 for _ = seeded + 1, Config.World.ScrapCount do
@@ -1076,7 +1084,7 @@ local function processCargo(state)
 	local baseBlocks=applyProduction(state,blocks)
 	local produced=baseBlocks
 	if state.mods.extraBlock>0 and random:NextNumber()<math.min(.30,state.mods.extraBlock) then produced+=1 end
-	if state.passes.DoublePress then produced*=2 end
+	produced,state.pressBlockCarry=Catalog.pressBlocks(produced,state.passes,state.pressBlockCarry)
 	local base=baseBlocks*Config.Economy.DepositBonus
 	local goldenHour=Catalog.goldenHour(math.floor(workspace:GetServerTimeNow()),quickGoldenHour)
 	state.coins+=Catalog.pressCoins(base,state.passes,goldenHour,
@@ -1085,11 +1093,18 @@ local function processCargo(state)
 end
 
 local function pressEarth(player,state)
+	local warmup=(state.firstPressReadyAt or 0)-os.clock()
+	if warmup>0 and state.load>=Config.Economy.UnitsPerBlock then
+		sendState(player,"message.pressWarmup",math.ceil(warmup))
+		return false
+	end
 	local blocks,message=processCargo(state)
 	if not blocks then
 		if message then sendState(player,message) end
 		return false
 	end
+	state.earthPresses=(state.earthPresses or 0)+1
+	state.firstPressReadyAt=nil
 	press:enqueue(math.max(.3,1-state.mods.pressTime))
 	campaignRemote:FireClient(player,"stationFeedback","press",depositPoint.Position)
 	local tier=station.state.tier
@@ -1361,16 +1376,27 @@ travel=function(player,action,origin,landings,skipping)
 	return true
 end
 
-local function grantExpeditionScrap(player,point,rarity)
+local function chipExpeditionScrap(player,point)
 	local state=states[player]
 	if not state or not state.initialized or not state.profile.ready or occupied[point] then return false end
-	local scrapId=Route.worlds[state.biome].scrap[if rarity=="common" then 1 else 2]
+	local scrapId=Route.worlds[state.biome].scrap[1]
 	if state.load+ScrapData.Types[scrapId].units>capacityOf(state) then
 		sendState(player,"world.full")
 		return false
 	end
 	local model=makeScrap(point,scrapId,state.biome)
 	return model~=nil and collect(player,model,scrapParts[model])
+end
+
+local function rewardExpedition(player,state,id)
+	if states[player]~=state or not state.profile.ready or state.profile.closing then return false end
+	local scrapId=Route.worlds[id].scrap[2]
+	local item=ScrapData.Types[scrapId]
+	local reward=math.floor(item.units*refineryWeights[item.rarity]*refineryQuote(state).rate)
+	Profile.findScrap(state.profile,scrapId)
+	Profile.creditRefinery(state.profile,reward)
+	task.defer(Profile.save,state.profile)
+	return true
 end
 
 campaign=Campaign.new({
@@ -1396,6 +1422,7 @@ local function initializePlayer(player,state)
 	state.coins=finite(gameplay.coins,Config.Economy.StartCoins)
 	state.blocks=finite(gameplay.blocks,0)
 	state.productionCarry=finite(gameplay.productionCarry,0)%10
+	state.pressBlockCarry=finite(gameplay.pressBlockCarry,0)%1
 	state.launchRewards={}
 	state.launchWork={}
 	for _,id in Profile.ProjectIds do
@@ -1412,6 +1439,10 @@ local function initializePlayer(player,state)
 			applyNode(state,node)
 		end
 	end
+	local earthPressDone=gameplay.earthPressDone==true or state.blocks>0 or state.researchBought
+	if not earthPressDone and not (saved.projects.earth and saved.projects.earth.blocks>0) and not quickTest then
+		state.firstPressReadyAt=os.clock()+60
+	end
 
 	local worldId=saved.world or saved.destination
 	if previewId=="earth" and worldId and maps[worldId] and Route.allowed(Profile.frontier(profile),worldId) then
@@ -1424,6 +1455,8 @@ local function initializePlayer(player,state)
 		rememberEarth()
 		local projects=Profile.mergeProjects(campaign:projects(),earthProjects)
 		return {coins=state.coins, blocks=state.blocks, productionCarry=state.productionCarry,
+			pressBlockCarry=state.pressBlockCarry,
+			earthPressDone=earthPressDone or (state.earthPresses or 0)>0,
 			purchased=table.clone(state.purchased), banked=table.clone(state.banked),
 			workCarry=table.clone(state.workCarry), launchRewards=table.clone(state.launchRewards),
 			launchWork=table.clone(state.launchWork),
@@ -1440,7 +1473,7 @@ local function initializePlayer(player,state)
 	Profile.mergeProjects(earthProjects,{earth=saved.projects.earth,earthBonus=saved.projects.earthBonus})
 	campaign:merge(saved.projects)
 	restoreEarth()
-	local reward=Rewards.login(state.rewards,Yard.day())
+	local reward=Rewards.login(state.rewards,Yard.day(),Config.Economy.DailyRewards)
 	state.dailyReward=reward
 	if reward then
 		state.coins+=reward
@@ -1475,7 +1508,12 @@ local outpostActions={
 	near=isNearby,
 	root=livingRoot,
 	notify=sendState,
-	grant=grantExpeditionScrap,
+	chip=chipExpeditionScrap,
+	reward=rewardExpedition,
+	towSpeed=function(player,state,scale)
+		local humanoid=player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+		if humanoid then humanoid.WalkSpeed=16*(1+state.mods.movement)*scale end
+	end,
 	press=function(player) pressRequest:FireClient(player) end,
 	remote=campaignRemote,fx=motion,
 }
@@ -1530,9 +1568,9 @@ local function spawnMarsScrap()
 	end
 	if #available==0 then return end
 	local roll=random:NextNumber()
-	local rarity=if roll<.57 or roll>=.95 and roll<.95+maxLuck("mars") then "rare"
-		elseif roll<.84 then "gold" elseif roll<.95 then "obsidian" else "common"
-	makeScrap(available[random:NextInteger(1,#available)],localScrap("mars",rarity,marsCount==0),true)
+	local id=if marsCount==0 or roll<.36 then "regolith" elseif roll<.52 then "roverHub"
+		elseif roll<.87+maxLuck("mars")*.3 then ScrapData.Roll(random,0,"rare") else ScrapData.Roll(random,0,"common")
+	makeScrap(available[random:NextInteger(1,#available)],id,true)
 end
 
 local fieldRarity={venus=.44,ceres=.34,europa=.38,titan=.35}

@@ -31,6 +31,15 @@ assert(Catalog.pressCoins(22,{DoublePress=true},true,false)==44)
 assert(Catalog.pressCoins(22,{GoldenPress=true,VIP=true,DoublePress=true},true,true)==176)
 assert(Catalog.pressCoins(20,{GoldenPress=true,VIP=true,DoublePress=true},true,true,.25)==180)
 
+local blocks,blockCarry=Catalog.pressBlocks(1,{},0)
+assert(blocks==1 and blockCarry==0)
+blocks,blockCarry=Catalog.pressBlocks(1,{ExtraBlocks=true},blockCarry)
+assert(blocks==1 and blockCarry==.5)
+blocks,blockCarry=Catalog.pressBlocks(1,{ExtraBlocks=true},blockCarry)
+assert(blocks==2 and blockCarry==0)
+blocks,blockCarry=Catalog.pressBlocks(3,{DoublePress=true,ExtraBlocks=true},.5)
+assert(blocks==6 and blockCarry==.5)
+
 local credit,carry,surplus=Pace.credit(10,2,false,0,3)
 assert(credit==3 and carry==0 and surplus==5)
 credit,carry,surplus=Pace.credit(10,1,true,0,0)
@@ -92,14 +101,21 @@ assert(not Tree.owns("drone1",{},false))
 assert(not Tree.owns("drone2",{},true))
 assert(Rocket.ProjectPrices[1]==70 and Rocket.ProjectPrices[2]==140)
 for _,world in Route.worlds do assert(world.price/world.yield==70) end
+for stage,threshold in {105,210,315} do
+	assert(Route.titanSignalsAvailable(threshold-1,Route.worlds.titan.price)==stage-1)
+	assert(Route.titanSignalsAvailable(threshold,Route.worlds.titan.price)==stage)
+end
+for branch in starters do assert(Tree.ById[branch.."1"].cost==60) end
 
 local progress={codes={}}
+local daily={15,20,25,30,35,45,60}
 for day,amount in {15,20,25,30,35,45,60,15} do
-	assert(Rewards.login(progress,day)==amount)
-	assert(Rewards.login(progress,day)==nil)
+	assert(Rewards.login(progress,day,daily)==amount)
+	assert(Rewards.login(progress,day,daily)==nil)
 end
-assert(Rewards.login(progress,9)==20)
-assert(Rewards.login(progress,11)==15 and progress.streak==1)
+assert(Rewards.login(progress,9,daily)==20)
+assert(Rewards.login(progress,11,daily)==25 and progress.streak==3)
+assert(Rewards.login(progress,10,daily)==nil)
 assert(Rewards.redeem(progress,"  magnet ")==30)
 local amount, reason=Rewards.redeem(progress,"MAGNET")
 assert(amount==nil and reason=="rewards.used")

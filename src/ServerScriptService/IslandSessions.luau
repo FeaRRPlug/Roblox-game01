@@ -21,7 +21,7 @@ end
 
 local function hasFriend(player, userIds)
 	for _,userId in userIds do
-		local ok, friend = pcall(player.IsFriendsWith, player, userId)
+		local ok, friend = pcall(player.IsFriendsWithAsync, player, userId)
 		if ok and friend then return true end
 	end
 	return false
@@ -103,7 +103,8 @@ local function redirect(player, friendCode)
 		if entry.attempts>=3 then
 			player:Kick("Не удалось открыть остров. Зайди ещё раз. / Could not open your island. Please rejoin.")
 		else
-			task.delay(2, attempt)
+			-- Retry a friend teleport once before opening a personal island.
+			task.delay(2, attempt, if entry.attempts==1 then friendCode else nil)
 		end
 	end
 	attempt(friendCode)
@@ -125,18 +126,21 @@ if reserved or IslandSessions.public then
 end
 
 function IslandSessions.startPublic()
+	if not IslandSessions.public then return end
 	local function route(player)
 		if checking[player] or redirects[player] then return end
 		checking[player] = true
-		local friendId = player.FollowUserId
-		if friendId==0 then
-			friendId = tonumber(string.match(player:GetJoinData().LaunchData or "", "^island:(%d+)$")) or 0
-		end
+		local launchData = player:GetJoinData().LaunchData
+		local inviter = if type(launchData)=="string" then tonumber(launchData:match("^island:(%d+)$")) else nil
 		local code
-		if friendId>0 then
+		for _,friendId in {inviter or 0, player.FollowUserId} do
+			if friendId<=0 or friendId>=math.huge or friendId==player.UserId then continue end
 			local ok, entry = pcall(presence.GetAsync, presence, tostring(friendId))
 			if ok and entry and entry.accessCode and entry.count>0 and entry.count<capacity
-				and hasFriend(player, entry.userIds) then code = entry.accessCode end
+				and hasFriend(player, {friendId}) then
+				code = entry.accessCode
+				break
+			end
 		end
 		redirect(player, code)
 		checking[player] = nil

@@ -8,6 +8,7 @@ local UITheme = require(script.Parent:WaitForChild("UITheme"))
 local I18n = require(script.Parent:WaitForChild("I18n"))
 local UiSession = require(script.Parent:WaitForChild("UiSession"))
 local RocketProgress = require(ReplicatedStorage.Shared:WaitForChild("RocketProgress"))
+local TreeData = require(ReplicatedStorage.Shared:WaitForChild("TreeData"))
 local request = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("YardRequest")
 local player = Players.LocalPlayer
 
@@ -26,7 +27,7 @@ local fieldSteps = {
 	venus={id="venus",path={"Other Destinations","venus","Cargo Drop"},done="world.venus.opened"},
 	ceres={id="ceres",path={"Other Destinations","ceres","Tow Coupling"},done="world.ceres.delivered"},
 	europa={id="europa",path={"Other Destinations","europa","Frozen Gather 1"},done="world.europa.thawed"},
-	titan={id="titan",done="world.titan.unloaded"},
+	titan={id="titan",path={"Other Destinations","titan","Flight Complex","Ignition control","Ignition"}},
 }
 local fieldSeen = {}
 
@@ -104,8 +105,7 @@ end)
 local index
 local seenSession = false
 local lastState
-local researchOpened = false
-local blockBaseline
+local pressBaseline
 local pendingConfirmation = false
 local retryAt = 0
 local targetOutline = Instance.new("UIStroke")
@@ -136,7 +136,11 @@ local function currentStep()
 end
 
 local function stepMarker(step)
+	if step.id=="research" and not lastState.researchBought and (lastState.coins or 0)<TreeData.ById.radius1.cost then
+		return findMarker({"ScrapWorld",table.unpack(steps[2].path)})
+	end
 	if not step.path then return nil end
+	if step.id=="titan" and not (lastState.campaign and lastState.campaign.signalActive) then return nil end
 	if lastState.biome == "earth" then return findMarker({"ScrapWorld",table.unpack(step.path)}) end
 	if lastState.towing and step.id == "ceres" then return findMarker({"Other Destinations","ceres","Tow Terminal"}) end
 	if lastState.holdingIce and step.id == "europa" then return findMarker({"Other Destinations","europa","Thaw Terminal"}) end
@@ -149,8 +153,8 @@ local function refresh()
 	local earth = lastState and lastState.biome == "earth"
 	local visible = step ~= nil and lastState.rebirthReady and UiSession.started and UiSession.modal == nil
 	local target = if visible then step.target else nil
-	if step and step.id == "research" and UiSession.modal == "upgrades" then
-		researchOpened = true
+	if visible and step.id == "research" and not lastState.researchBought and (lastState.coins or 0)<TreeData.ById.radius1.cost then
+		target = nil
 	elseif visible and step.id == "launch" then
 		target = if launchReady() then "RocketProgressShortcut" else "ProgramShortcut"
 	end
@@ -173,7 +177,9 @@ local function refresh()
 	title.Size = UDim2.fromOffset(textWidth,24)
 	detail.Size = UDim2.fromOffset(textWidth,39)
 	local key = "tutorial."..step.id.."Info"
-	if step.id == "ceres" and lastState.towing then
+	if step.id == "research" and not lastState.researchBought and (lastState.coins or 0)<TreeData.ById.radius1.cost then
+		key = "tutorial.researchEarn"
+	elseif step.id == "ceres" and lastState.towing then
 		key = "tutorial.ceresTowInfo"
 	elseif step.id == "europa" and lastState.holdingIce then
 		key = "tutorial.europaThawInfo"
@@ -182,6 +188,8 @@ local function refresh()
 	end
 	detail.Text = if step.id == "press" then I18n.t(key,lastState.unitsPerBlock or 10) else I18n.t(key)
 	skip.Visible = earth
+	nextButton.Interactable = step.id~="research" or lastState.researchBought==true
+	nextButton.Selectable = nextButton.Interactable
 	nextButton.Text = if not earth or index==#steps then I18n.t("tutorial.close") else I18n.t("tutorial.next") .. " >"
 	nextButton.Position = UDim2.fromOffset(if earth then 135 else 15,145)
 	nextButton.Size = UDim2.fromOffset(if earth then 220 else 340,42)
@@ -206,17 +214,17 @@ end
 
 local function goNext()
 	if not index then return end
+	if index==3 and not lastState.researchBought then return end
 	if index == #steps then finish(); return end
 	index += 1
 	direction.Text = ""
-	if index == 2 then blockBaseline = lastState and lastState.blocks or 0 end
+	if index == 2 then pressBaseline = lastState.earthPresses or 0 end
 	refresh()
 end
 
 function Tutorial.start()
 	if not lastState or lastState.biome~="earth" or not lastState.rebirthReady then return false end
 	seenSession = true
-	researchOpened = false
 	direction.Text = ""
 	index = 1
 	refresh()
@@ -235,6 +243,7 @@ function Tutorial.receive(state)
 	if state.biome~="earth" then
 		local step = fieldSteps[state.biome]
 		if step and step.done and state.message == step.done then fieldSeen[state.biome] = true end
+		if state.biome=="titan" and state.campaign and (state.campaign.signals or 0)>0 then fieldSeen.titan=true end
 		refresh()
 		return
 	end
@@ -243,12 +252,13 @@ function Tutorial.receive(state)
 	if pendingConfirmation and state.rebirthReady and time() >= retryAt then
 		confirm()
 	end
-	if (index==1 and (state.scrapPickup or state.load >= (state.unitsPerBlock or 10)))
-		or (index==2 and blockBaseline and state.blocks > blockBaseline)
+	if (index==1 and state.load >= (state.unitsPerBlock or 10))
+		or (index==2 and pressBaseline and (state.earthPresses or 0)>pressBaseline)
+		or (index==3 and state.researchBought)
 		or (index==4 and state.message=="yard.accepted")
 		or (index==5 and state.message=="refinery.success") then
 		goNext()
-	elseif changedBiome or index==#steps then
+	elseif changedBiome or index==3 or index==#steps then
 		refresh()
 	end
 end
@@ -267,8 +277,7 @@ UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(refresh)
 UiSession.Changed:Connect(function()
 	autoStart()
 	if lastState and lastState.biome=="earth" and (
-		(index==3 and researchOpened and UiSession.modal~="upgrades")
-		or (index==6 and UiSession.modal=="collection")
+		(index==6 and UiSession.modal=="collection")
 		or (index==7 and UiSession.modal=="yardDrones")
 	) then goNext() end
 	refresh()
@@ -278,7 +287,7 @@ local icons={"↑","↗","→","↘","↓","↙","←","↖"}
 local timer = 0
 RunService.RenderStepped:Connect(function(dt)
 	local step = currentStep()
-	if not shown or not step or not step.path then return end
+	if not shown or not step then return end
 	timer += dt
 	if timer < .12 then return end
 	timer = 0

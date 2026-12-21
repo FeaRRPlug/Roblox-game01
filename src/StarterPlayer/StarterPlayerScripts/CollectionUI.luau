@@ -95,11 +95,12 @@ local shown,shownBiome
 local currentBiome="earth"
 
 local function refresh()
-	local found,trophyCount=0,0
-	for _,id in ScrapData.Order do
+	local found,archiveFound,trophyCount=0,0,0
+	for index,id in ScrapData.Order do
 		local data=ScrapData.Types[id]
 		local owned=(counts[id] or 0)>0
 		if owned then found+=1; if data.unique then trophyCount+=1 end end
+		if owned and index<=ScrapData.ArchiveCount then archiveFound+=1 end
 		local row=rows[id]
 		row.button.Visible=not trophyOnly or data.unique
 		row.button.Surface.UIStroke.Color=if selected==id and owned then Ui.amber else UITheme.Colors.Steel
@@ -119,13 +120,14 @@ local function refresh()
 	trophies.Visible=browsing
 	listing.Visible=browsing
 	details.Visible=not browsing
-	claim.Text=I18n.t(if awarded then "archive.claimed" elseif found==#ScrapData.Order then "archive.claim" else "archive.prize")
-	claim.Active=ready and not awarded and found==#ScrapData.Order
+	local archiveReady=archiveFound==ScrapData.ArchiveCount
+	claim.Text=I18n.t(if awarded then "archive.claimed" elseif archiveReady then "archive.claim" else "archive.prize")
+	claim.Active=ready and not awarded and archiveReady
 	claim.Interactable=claim.Active
 	claim.Selectable=claim.Active
-	claim.Visible=browsing and (awarded or found==#ScrapData.Order)
+	claim.Visible=browsing and (awarded or archiveReady)
 	listing.Size=UDim2.new(1,-36,1,if claim.Visible then -156 else -114)
-	progress.Text=if trophyOnly then string.format("%d / %d",trophyCount,#ScrapData.Trophies)
+	progress.Text=if trophyOnly then string.format("%d / %d",trophyCount,#ScrapData.Trophies+1)
 		else string.format("%d / %d",found,#ScrapData.Order)
 	all.Text=I18n.t("scrap.all")
 	trophies.Text=I18n.t("scrap.trophies")
