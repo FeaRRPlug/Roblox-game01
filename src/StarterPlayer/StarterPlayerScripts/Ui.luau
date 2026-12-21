@@ -67,9 +67,9 @@ function Ui.frame(parent, x,y,w,h, tint)
 	return frame
 end
 
-function Ui.plate(parent,x,y,w,h)
-	local plate = Ui.frame(parent,x,y,w,h,colors.Inset)
-	UITheme.StylePlate(plate)
+function Ui.plate(parent,x,y,w,h,source)
+	local plate = UITheme.CreatePlate(parent,"Plate",UDim2.fromOffset(w,h),source)
+	plate.Position = UDim2.fromOffset(x,y)
 	return plate
 end
 
@@ -82,7 +82,8 @@ end
 function Ui.label(parent, x,y,w,h, content, options)
 	local opts = options or {}
 	local heading = opts.heading == true
-	local label = Instance.new("TextLabel")
+	local label = UITheme.CloneVisual(opts.source or UITheme.Template("7. Обучение 2/5", "Обучение 2 / 5"))
+	label.AnchorPoint = Vector2.zero
 	label.Position = UDim2.fromOffset(x,y)
 	label.Size = UDim2.fromOffset(w,h)
 	label.Text = content or ""
@@ -138,8 +139,8 @@ end
 function Ui.button(parent,x,y,w,h,content,options)
 	local opts = options or {}
 	local size = UDim2.fromOffset(w,h)
-	local button = if opts.skin == "orange" then UITheme.CreateHazardButton(parent, "Button", size, content or "")
-		else UITheme.CreateMetalButton(parent, "Button", size, content or "", opts.background)
+	local button = if opts.skin == "orange" then UITheme.CreateHazardButton(parent, "Button", size, content or "", opts.source)
+		else UITheme.CreateMetalButton(parent, "Button", size, content or "", opts.background, opts.source)
 	button.Position = UDim2.fromOffset(x,y)
 	button.TextSize = opts.size or 14
 	button.TextColor3 = opts.color or button.TextColor3
@@ -157,54 +158,12 @@ function Ui.button(parent,x,y,w,h,content,options)
 	return button
 end
 
-local function capsule(control)
-	local corner = Instance.new("UICorner")
-	corner.CornerRadius = UDim.new(1, 0)
-	corner.Parent = control
-end
-
-local rgb = Color3.fromRGB
-local steel = ColorSequence.new({
-	ColorSequenceKeypoint.new(0, rgb(55, 59, 66)),
-	ColorSequenceKeypoint.new(.18, rgb(138, 146, 156)),
-	ColorSequenceKeypoint.new(.52, rgb(49, 53, 59)),
-	ColorSequenceKeypoint.new(.82, rgb(41, 44, 49)),
-	ColorSequenceKeypoint.new(1, rgb(116, 124, 134)),
-})
-local white = Color3.new(1, 1, 1)
-local switchOff = rgb(89, 101, 114)
+local switchOff = Color3.fromRGB(89, 101, 114)
 local switchOn = colors.Mint
--- Spectrum strip from ExportedUI's sensitivity control.
-local sliderSpectrum = ColorSequence.new({
-	ColorSequenceKeypoint.new(0, Color3.new(1, .278, .341)),
-	ColorSequenceKeypoint.new(.08, Color3.new(1, .278, .341)),
-	ColorSequenceKeypoint.new(.28, Color3.new(1, .549, .141)),
-	ColorSequenceKeypoint.new(.5, Color3.new(1, .824, .2)),
-	ColorSequenceKeypoint.new(.72, Color3.new(.604, .91, .294)),
-	ColorSequenceKeypoint.new(.9, Color3.new(.259, .922, .58)),
-	ColorSequenceKeypoint.new(1, Color3.new(.259, .922, .58)),
-})
-local spectrumKeys = sliderSpectrum.Keypoints
 local switchMotion = TweenInfo.new(.20, Enum.EasingStyle.Quad, Enum.EasingDirection.InOut)
 local sliderMotion = TweenInfo.new(.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 
-local function controlLayer(parent, name, size, tint)
-	local layer = Ui.frame(parent, 0, 0, 0, 0, tint)
-	layer.Name = name
-	layer.Size = size
-	layer.AnchorPoint = Vector2.new(.5, .5)
-	layer.Position = UDim2.fromScale(.5, .5)
-	capsule(layer)
-	return layer
-end
-
-local function steelLayer(parent, name, size, rotation)
-	local layer = controlLayer(parent, name, size, white)
-	UITheme.Gradient(layer, white, white, rotation).Color = steel
-	return layer
-end
-
-local function analogControl(parent, name, x, y, w, h, diameter, railHeight)
+local function analogControl(source, parent, name, x, y, w, h)
 	local button = Instance.new("TextButton")
 	button.Name = name
 	button.Position = UDim2.fromOffset(x, y)
@@ -214,23 +173,24 @@ local function analogControl(parent, name, x, y, w, h, diameter, railHeight)
 	button.Text = ""
 	button.AutoButtonColor = false
 	button.SelectionOrder = y
+
+	local skin = UITheme.CloneVisual(source)
+	skin.Name = "ExportedSkin"
+	skin.AnchorPoint = Vector2.zero
+	skin.Position = UDim2.fromScale(0, 0)
+	skin.Size = UDim2.fromScale(1, 1)
+	local rail = skin["Внешняя рамка"]
+	rail.BackgroundColor3 = colors.Metal
+	skin["Желоб"].BackgroundColor3 = colors.Track
+
+	local thumb = skin["Бегунок"]
+	thumb.AnchorPoint = Vector2.new(.5, .5)
+	local rim = thumb:FindFirstChild("Кольцо") or thumb["Внешнее кольцо"]
+	rim.BackgroundColor3 = colors.PanelTop
+	rim.Size = UDim2.fromScale(1, 1)
+	skin.Parent = button
 	button.Parent = parent
-
-	local rim = steelLayer(button, "SteelRail", UDim2.new(1, 0, 0, railHeight), 75)
-	local bed = controlLayer(rim, "Groove", UDim2.new(1, -3, 1, -3), rgb(21, 24, 25))
-	Ui.outline(bed, rgb(39, 43, 47))
-	local fill = controlLayer(bed, "Fill", UDim2.fromScale(0, 1), white)
-	fill.AnchorPoint = Vector2.new(0, .5)
-	fill.Position = UDim2.fromScale(0, .5)
-
-	local ring = steelLayer(button, "SteelThumb", UDim2.fromOffset(diameter, diameter), 55)
-	Ui.outline(ring, rgb(13, 15, 17))
-	local bezel = controlLayer(ring, "Bezel", UDim2.new(1, -5, 1, -5), rgb(22, 25, 28))
-	local face = controlLayer(bezel, "Face", UDim2.new(1, -4, 1, -4), white)
-	UITheme.Gradient(face, Color3.new(.19, .21, .24), Color3.new(.08, .095, .11), 90)
-	local dot = controlLayer(face, "Indicator", UDim2.fromOffset(diameter * .34, diameter * .34), switchOff)
-	UITheme.Gradient(dot, white, rgb(195, 216, 213), 90)
-	return button, fill, ring, dot
+	return button, skin, thumb
 end
 
 local function animateControl(control, draw)
@@ -267,16 +227,21 @@ local function animateControl(control, draw)
 	end
 end
 
-function Ui.toggle(parent,x,y,w,h)
-	local diameter = math.round(w * .42)
-	local button, fill, ring, dot = analogControl(parent, "Toggle", x, y, w, h, diameter, diameter + 2)
+function Ui.toggle(parent,x,y,w,h,row)
+	local source = row:WaitForChild("Тумблер: " .. string.sub(row.Name, #"Строка: " + 1))
+	local diameter = math.min(h, math.round(w * .42))
+	local button, skin, ring = analogControl(source, parent, "Toggle", x, y, w, h)
+	local dot = ring["Индикатор"]
+	local fill = skin["Подсветка"]
+	fill.AnchorPoint = Vector2.new(0, .5)
+	fill.Position = UDim2.new(0, 2, .5, 0)
 	local setPosition = animateControl(button, function(alpha)
 		local stretch = math.sin(math.pi * alpha)
 		ring.Position = UDim2.new(alpha, (diameter / 2 + 1) * (1 - 2 * alpha), .5, 0)
 		ring.Size = UDim2.fromOffset(diameter * (1 + .62 * stretch), diameter)
 		dot.Size = UDim2.fromOffset(diameter * (.34 + .66 * stretch), diameter * .34)
 		dot.BackgroundColor3 = switchOff:Lerp(switchOn, math.min(1, alpha * 2))
-		fill.Size = UDim2.new(alpha, diameter * (1 - alpha), 1, 0)
+		fill.Size = UDim2.new(alpha, diameter * (1 - alpha) - 4, .8, 0)
 		fill.BackgroundColor3 = switchOn
 		fill.BackgroundTransparency = 1 - math.min(1, alpha * 2)
 	end)
@@ -287,13 +252,20 @@ function Ui.toggle(parent,x,y,w,h)
 end
 
 function Ui.slider(parent,x,y,w,h)
-	local button, fill, ring, dot = analogControl(parent, "Slider", x, y, w, h, h, math.round(h * .72414))
+	local source = UITheme.Template("8. Настройки", "Строка: Чувствительность", "Ползунок: Чувствительность")
+	local button, skin, ring = analogControl(source, parent, "Slider", x, y, w, h)
+	ring.Size = UDim2.fromOffset(h, h)
+	local dot = ring["Индикатор"]
+	dot.BackgroundTransparency = 0
+	dot["Спектр диода"].Visible = false
+	local fill = skin["Заполнение"]
+	fill.AnchorPoint = Vector2.new(0, .5)
+	fill.Position = UDim2.fromScale(0, .5)
 	fill.ClipsDescendants = true
-	fill.BackgroundTransparency = 1
-	local strip = controlLayer(fill, "Spectrum", UDim2.fromScale(1, 1), white)
+	local strip = fill["Спектр полосы"]
 	strip.AnchorPoint = Vector2.zero
 	strip.Position = UDim2.fromScale(0, 0)
-	UITheme.Gradient(strip, white, white, 0).Color = sliderSpectrum
+	local spectrumKeys = strip:FindFirstChildOfClass("UIGradient").Color.Keypoints
 	local setPosition = animateControl(button, function(alpha)
 		for i = 2, #spectrumKeys do
 			local left, right = spectrumKeys[i - 1], spectrumKeys[i]
@@ -303,7 +275,7 @@ function Ui.slider(parent,x,y,w,h)
 			end
 		end
 		ring.Position = UDim2.new(alpha, (h / 2) * (1 - 2 * alpha), .5, 0)
-		fill.Size = UDim2.fromScale(alpha, 1)
+		fill.Size = UDim2.fromScale(alpha, .51724)
 		fill.Visible = alpha > 0
 		if alpha > 0 then strip.Size = UDim2.fromScale(1 / alpha, 1) end
 	end)
@@ -410,11 +382,10 @@ function Ui.modal(parent, name, w,h,adaptive)
 	cover.Visible = false
 	cover.Parent = parent
 
-	local box = Ui.frame(cover,0,0,w,h,Ui.paper)
+	local box = UITheme.CreateWindow(cover,name,UDim2.fromOffset(w,h),40)
 	UITheme.RegisterElement(name, box)
 	box.AnchorPoint = Vector2.new(.5,.5)
 	box.Position = UDim2.fromScale(.5,.5)
-	UITheme.StyleWindow(box, 40)
 	if type(adaptive)=="function" then
 		Ui.followSafeArea(box,function(view) adaptive(box,view) end)
 	elseif adaptive then

@@ -82,7 +82,7 @@ UserInputService.InputEnded:Connect(function(input)
 	end
 end)
 
-local footer=Ui.plate(box,14,0,100,76)
+local footer=Ui.plate(box,14,0,100,76,UITheme.Template("21. Исследования", "Детали улучшения"))
 footer.Name="ResearchDetails"
 local selectedName=Ui.label(footer,14,9,200,25,"",{heading=true,size=19})
 local detail=Ui.label(footer,14,36,200,31,"",{size=14,color=Ui.ink})

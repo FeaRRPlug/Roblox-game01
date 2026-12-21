@@ -15,7 +15,8 @@ local colors=UITheme.Colors
 local tints={colors.Steel,colors.Yellow,colors.Mint}
 local rows={}
 for i,key in keys do
-	local row=Ui.plate(box,18,101+(i-1)*39,418,34)
+	local row=Ui.plate(box,18,101+(i-1)*39,418,34,
+		UITheme.Template("18. Разборочная станция", "Контейнер: " .. ({"Металл","Механизмы","Сплавы"})[i]))
 	Ui.corner(Ui.frame(row,10,9,4,16,tints[i]),2)
 	local label=Ui.label(row,25,1,285,32,"",{size=16})
 	local amount=Ui.label(row,316,1,90,32,"",{size=17,right=true})

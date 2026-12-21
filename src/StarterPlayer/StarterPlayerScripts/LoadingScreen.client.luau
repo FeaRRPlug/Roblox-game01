@@ -26,7 +26,8 @@ local box,title,status,progress,finish=Ui.loading("Entrance",100,294)
 local zone = Ui.label(box,23,78,356,17,"",{color=Ui.muted})
 local choose = Ui.label(box,23,153,356,20,"",{color=Ui.muted})
 Ui.languagePicker(box,23,179,356,"entrance.language")
-local continue = Ui.button(box,23,229,356,36,"",{skin="orange",id="entrance.continue"})
+local continue = Ui.button(box,23,229,356,36,"",{skin="orange",id="entrance.continue",
+	source=UITheme.Template("5. Главное меню", "Кнопка: Продолжить", "Поверхность")})
 ReplicatedFirst:RemoveDefaultLoadingScreen()
 
 local ready, incomplete = false,false

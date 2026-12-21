@@ -78,7 +78,8 @@ local amount=Ui.label(card,209,264,84,25,"",{size=15,right=true,color=Ui.amber})
 local track,bar=UITheme.CreateProgressBar(card,"BuildProgress",UDim2.fromOffset(278,7))
 track.Position=UDim2.fromOffset(16,294)
 local program=Ui.label(card,16,306,278,23,"",{size=14,color=Ui.muted})
-local launch=Ui.button(card,16,335,278,36,"",{size=16,skin="orange"})
+local launch=Ui.button(card,16,335,278,36,"",{size=16,skin="orange",
+	source=UITheme.Template("15. Ракета · Арес", "Кнопка: Запустить", "Поверхность")})
 UITheme.RegisterElement("rocket.launch",launch)
 local titleStatus=Ui.label(card,16,336,278,34,"",{size=13,color=Ui.muted})
 titleStatus.TextWrapped=true

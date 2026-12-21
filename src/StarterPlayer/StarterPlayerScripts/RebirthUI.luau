@@ -18,7 +18,8 @@ local cards={}
 for index,upgrade in upgrades do
 	local x=18+((index-1)%columns)*(cardWidth+gap)
 	local y=108+math.floor((index-1)/columns)*(cardHeight+gap)
-	local plate=Ui.plate(box,x,y,cardWidth,cardHeight)
+	local plate=Ui.plate(box,x,y,cardWidth,cardHeight,
+		UITheme.Template("22. Мастерская", "Апгрейд: Производство"))
 	plate.Name=upgrade.id
 	local label=Ui.label(plate,10,7,cardWidth-20,32,"",{center=true,heading=true,size=17})
 	local buy=Ui.button(plate,10,44,cardWidth-20,36,"",{size=15,skin="orange",enabled=false})

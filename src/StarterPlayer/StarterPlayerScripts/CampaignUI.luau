@@ -8,6 +8,7 @@ local Route=require(Storage:WaitForChild("Shared"):WaitForChild("CampaignData"))
 local remote=Storage:WaitForChild("Remotes"):WaitForChild("CampaignAction")
 local travel=Storage.Remotes:WaitForChild("MarsTravel")
 local Ui=require(script.Parent:WaitForChild("Ui"))
+local UITheme=require(script.Parent:WaitForChild("UITheme"))
 local FlightPanel=require(script.Parent:WaitForChild("FlightPanel"))
 local Flight=require(script.Parent:WaitForChild("FlightUI"))
 local Session=require(script.Parent:WaitForChild("UiSession"))
@@ -223,11 +224,11 @@ for i=1,110 do
 	star.Position=UDim2.fromScale(stars:NextNumber(),stars:NextNumber())
 	star.BackgroundTransparency=stars:NextNumber(.1,.75)
 end
-local radio=Ui.frame(cinema,0,0,554,370,Ui.dark)
+local radio=UITheme.CreateWindow(cinema,"Signal",UDim2.fromOffset(554,370),28)
 black:GetPropertyChangedSignal("Visible"):Connect(function() radio.Visible=black.Visible end)
 radio.AnchorPoint=Vector2.new(.5,.5)
 radio.Position=UDim2.fromScale(.5,.5)
-radio.BackgroundTransparency=1
+radio.Visible=black.Visible
 Ui.scaleWithViewport(radio,575,408)
 local channel=label(radio,0,0,554,25,15,Ui.amber)
 local reveal=label(radio,0,34,554,65,28)

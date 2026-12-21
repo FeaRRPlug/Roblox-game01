@@ -32,11 +32,14 @@ root.Size = UDim2.fromScale(1, 1)
 root.BackgroundTransparency = 1
 
 local function label(parent, name, size, maxSize, color, heading)
-	local text = Instance.new("TextLabel")
+	local text = UITheme.CloneVisual(UITheme.Template("6. Игровой HUD", "Баланс", "Баланс: 1240"))
 	text.Name = name
+	text.AnchorPoint = Vector2.zero
+	text.Position = UDim2.fromScale(0, 0)
 	text.Size = size
 	text.BackgroundTransparency = 1
 	text.Text = ""
+	text.TextXAlignment = Enum.TextXAlignment.Center
 	text.TextColor3 = color
 	text.FontFace = if heading then UITheme.Heading else UITheme.Body
 	text.TextScaled = true
@@ -56,13 +59,15 @@ local function list(parent, direction, gap)
 	return layout
 end
 
-local function window(name, width, height, headerHeight)
-	local panel = UITheme.CreateWindow(root, name, UDim2.fromOffset(width, height), headerHeight)
+local function window(name, width, height, headerHeight, plate)
+	local size = UDim2.fromOffset(width, height)
+	local panel = if plate then UITheme.CreatePlate(root, name, size, UITheme.Template("6. Игровой HUD", plate))
+		else UITheme.CreateWindow(root, name, size, headerHeight)
 	UITheme.RegisterElement(name, panel)
 	return panel
 end
 
-local stats = window("Resources", 224, 62)
+local stats = window("Resources", 224, 62, nil, "Баланс")
 local resourceRow = stats.Inset
 resourceRow.Name = "ResourceReadouts"
 local resourceLayout = list(resourceRow, Enum.FillDirection.Horizontal, 6)
@@ -113,10 +118,12 @@ local function bar(parent, name, y, padding, height)
 end
 local objectiveBar = bar(objective, "BuildProgress", 46, 12, 8)
 
-local function shortcut(parent, name, hazard)
-	local create = if hazard then UITheme.CreateHazardButton else UITheme.CreateMetalButton
-	local button = create(parent, name, UDim2.fromOffset(144, 44), "")
-	if not hazard then
+local function shortcut(parent, name, hudName)
+	local size = UDim2.fromOffset(144, 44)
+	local button = if hudName then UITheme.CreateHazardButton(parent, name, size, "",
+		UITheme.Template("6. Игровой HUD", "HUD: " .. hudName, "Кнопка: " .. hudName, "Поверхность"))
+		else UITheme.CreateMetalButton(parent, name, size, "")
+	if not hudName then
 		local padding = Instance.new("UIPadding")
 		padding.PaddingLeft, padding.PaddingRight = UDim.new(0, 7), UDim.new(0, 7)
 		padding.Parent = button
@@ -142,20 +149,20 @@ local navLayout = Instance.new("UIGridLayout")
 navLayout.CellPadding = UDim2.fromOffset(6, 6)
 navLayout.SortOrder = Enum.SortOrder.LayoutOrder
 navLayout.Parent = navigation
-local upgrades = shortcut(navigation, "ResearchShortcut", true)
+local upgrades = shortcut(navigation, "ResearchShortcut", "Исследования")
 upgrades.Activated:Connect(TreeUI.toggle)
 local shopButton = shortcut(navigation, "ProgramShortcut")
 shopButton.LayoutOrder = 1
 shopButton.Activated:Connect(function()
 	if Hud.state and Hud.state.biome ~= "earth" then RocketUI.toggle() else ProgramUI.toggle() end
 end)
-local collectionButton = shortcut(navigation, "CollectionShortcut", true)
+local collectionButton = shortcut(navigation, "CollectionShortcut", "Коллекция")
 collectionButton.LayoutOrder = 2
 collectionButton.Activated:Connect(CollectionUI.toggle)
 local inviteButton = shortcut(navigation, "InviteShortcut")
 inviteButton.LayoutOrder = 3
 inviteButton.Activated:Connect(InviteUI.toggle)
-local premium=shortcut(navigation,"PremiumShortcut",true)
+local premium=shortcut(navigation,"PremiumShortcut","Магазин")
 premium.LayoutOrder=4
 local bindPremium=require(script.Parent:WaitForChild("PassShopUI"))
 bindPremium(premium)
@@ -168,9 +175,10 @@ local cargoBar = bar(cargoBox, "Capacity", 29, 12, 10)
 local radius = label(cargoBox, "MagnetRadius", UDim2.new(1, -24, 0, 17), 13, colors.Muted)
 radius.Position = UDim2.fromOffset(12, 42)
 
-local pulse = shortcut(root, "PulseShortcut", true)
+local pulse = shortcut(root, "PulseShortcut", "Импульс")
 pulse.AnchorPoint = Vector2.new(1, 1)
-local pulseTrack, pulseCharge = UITheme.CreateProgressBar(pulse, "Charge", UDim2.new(1, -24, 0, 4))
+local pulseTrack, pulseCharge = UITheme.CreateProgressBar(pulse, "Charge", UDim2.new(1, -24, 0, 4),
+	UITheme.Template("6. Игровой HUD", "HUD: Импульс", "Заряд импульса 60%"))
 pulseTrack.Position = UDim2.new(0, 12, 1, -6)
 local hintStrip = window("Controls", 410, 34)
 hintStrip.AnchorPoint = Vector2.new(.5, 1)
@@ -178,7 +186,7 @@ hintStrip.Position = UDim2.new(.5, 0, 1, -10)
 local hint = label(hintStrip, "Hint", UDim2.new(1, -20, 1, -6), 14, colors.Muted)
 hint.Position = UDim2.fromOffset(10, 3)
 
-local tracker = window("ContractProgress", 224, 120, 24)
+local tracker = window("ContractProgress", 224, 120, nil, "Контракты HUD")
 tracker.AnchorPoint = Vector2.new(1, 0)
 local trackerTitle = label(tracker, "Title", UDim2.new(1, -20, 0, 24), 15, colors.Text, true)
 trackerTitle.Position = UDim2.fromOffset(10, 4)
@@ -338,7 +346,8 @@ layoutHud()
 
 local settings = Ui.modal(panels,"settings",400,530)
 local settingsTitle = Ui.label(settings,21,13,180,30,"",{heading=true,size=22})
-local saveButton = Ui.button(settings,211,12,133,34,"",{id="settings.save",skin="orange"})
+local saveButton = Ui.button(settings,211,12,133,34,"",{id="settings.save",skin="orange",
+	source=UITheme.Template("8. Настройки", "Кнопка: Сохранить", "Поверхность")})
 saveButton.Activated:Connect(function()
 	local current=Hud.state
 	if current and current.rebirthReady and current.saveStatus~="session" and current.saveStatus~="pending" then
@@ -351,9 +360,10 @@ Ui.frame(settings,21,136,358,1,Ui.line)
 local toggles = {}
 for i,key in {"sound","music","effects"} do
 	local y = 149+(i-1)*44
-	local row = Ui.plate(settings,21,y,358,36)
+	local rowSource = UITheme.Template("8. Настройки", "Строка: " .. ({"Звук","Музыка","Эффекты"})[i])
+	local row = Ui.plate(settings,21,y,358,36,rowSource)
 	local label = Ui.label(row,10,1,250,34,"")
-	local button, set = Ui.toggle(row,280,4,69,28)
+	local button, set = Ui.toggle(row,280,4,69,28,rowSource)
 	UITheme.RegisterElement("settings." .. key, button)
 	button.Activated:Connect(function() UiSession.set(key,not UiSession[key]) end)
 	toggles[key] = {label=label,set=set}

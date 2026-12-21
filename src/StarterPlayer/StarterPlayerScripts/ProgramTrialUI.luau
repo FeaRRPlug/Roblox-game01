@@ -26,7 +26,8 @@ targetZone.Size=UDim2.fromScale(Rules.Engine.high-Rules.Engine.low,1)
 local needle=Ui.frame(engine,0,0,5,39,Ui.ink)
 needle.AnchorPoint=Vector2.new(.5,.5)
 local progress, progressTrack=Ui.bar(box,20,192,398,9)
-local pump=Ui.button(box,20,223,398,60,"",{size=20,skin="orange",id="programTrial.pump"})
+local pump=Ui.button(box,20,223,398,60,"",{size=20,skin="orange",id="programTrial.pump",
+	source=UITheme.Template("9. Испытание двигателя", "Кнопка: Подкачать", "Поверхность")})
 
 local slots=Ui.frame(box,20,109,398,43)
 slots.BackgroundTransparency=1

@@ -15,8 +15,10 @@ local title=Ui.label(box,19,10,378,35,"",{heading=true,size=26})
 local progress=Ui.label(box,20,47,418,23,"",{size=16,color=Ui.amber})
 local totalBar=Ui.bar(box,20,75,420,6)
 local rows={}
+local rowTemplates={"Этап: Двигатель","Этап: Мост","Этап: Питание"}
 for index,milestone in RocketProgress.Milestones do
-	local row=Ui.plate(box,18,94+(index-1)*77,424,70)
+	local row=Ui.plate(box,18,94+(index-1)*77,424,70,
+		UITheme.Template("13. Космическая программа",rowTemplates[index]))
 	local badge=Ui.frame(row,8,11,45,46,UITheme.Colors.Header)
 	Ui.corner(badge,8)
 	Ui.label(badge,0,0,45,46,("%02d"):format(index),{center=true,heading=true,size=19,color=Ui.amber})

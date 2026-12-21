@@ -2,6 +2,7 @@ local Shared=game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local ScrapData=require(Shared:WaitForChild("ScrapData"))
 local ScrapModel=require(Shared:WaitForChild("ScrapModel"))
 local Ui=require(script.Parent:WaitForChild("Ui"))
+local UITheme=require(script.Parent:WaitForChild("UITheme"))
 local UiSession=require(script.Parent:WaitForChild("UiSession"))
 local I18n=require(script.Parent:WaitForChild("I18n"))
 
@@ -30,7 +31,8 @@ list.Parent=listing
 list:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
 	listing.CanvasSize=UDim2.fromOffset(0,list.AbsoluteContentSize.Y+4)
 end)
-local all=Ui.button(panel,18,76,104,39,"",{size=15,id="collection.all"})
+local all=Ui.button(panel,18,76,104,39,"",{size=15,id="collection.all",
+	source=UITheme.Template("24. Коллекция лома", "Кнопка: Все", "Поверхность")})
 local trophies=Ui.button(panel,127,76,114,39,"",{size=15,id="collection.trophies"})
 local rows={}
 local selected="common"
@@ -75,7 +77,7 @@ function Collection.model(view,id,biome)
 	return model
 end
 
-local details=Ui.plate(panel,258,123,348,365)
+local details=Ui.plate(panel,258,123,348,365,UITheme.Template("32. Карточка находки", "Экспонат"))
 local view=Collection.viewport(details,14,12,316,177)
 local obscured=Ui.label(details,10,26,320,119,"?",{heading=true,size=62,center=true,color=Ui.muted})
 local rarity=Ui.label(details,17,192,310,24,"",{size=16})

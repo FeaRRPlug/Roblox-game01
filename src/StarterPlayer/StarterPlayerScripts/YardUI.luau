@@ -50,7 +50,8 @@ local function fetch(verb, id)
 	request:FireServer(verb, id)
 end
 for i, job in Yard.Contracts do
-	local row = Ui.plate(contracts, 18, 83 + (i-1)*96, 448, 89)
+	local row = Ui.plate(contracts, 18, 83 + (i-1)*96, 448, 89,
+		UITheme.Template("17. Контракты", "Контракт: Сбор"))
 	local name = Ui.label(row, 13, 7, 269, 26, "", {heading=true, size=18})
 	local hint = Ui.label(row, 13, 34, 278, 22, "", {size=13, color=Ui.muted})
 	local progress = Ui.label(row, 13, 56, 277, 19, "", {size=13, color=Ui.amber})

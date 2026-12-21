@@ -66,7 +66,7 @@ marker.AlwaysOnTop = true
 marker.Size = UDim2.fromOffset(194,48)
 marker.StudsOffsetWorldSpace = Vector3.new(0,4.4,0)
 marker.Parent = gui
-local markerBox = Ui.plate(marker,0,0,194,44)
+local markerBox = Ui.plate(marker,0,0,194,44,UITheme.Template("7. Обучение 2/5", "Подсказка шага"))
 local markerText = Ui.label(markerBox,8,2,178,38,"",{center=true,heading=true,size=15})
 markerText.TextWrapped = true
 

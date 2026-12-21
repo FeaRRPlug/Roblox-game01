@@ -46,7 +46,8 @@ shade.Size=UDim2.fromScale(1,1)
 shade.BackgroundTransparency=1
 shade.ZIndex=10
 
-local caption=UITheme.CreateWindow(gui,"FlightCaption",UDim2.fromOffset(306,65))
+local caption=UITheme.CreatePlate(gui,"FlightCaption",UDim2.fromOffset(306,65),
+	UITheme.Template("16. Посадка (HUD)", "Телеметрия: Высота"))
 caption.AnchorPoint=Vector2.new(.5,0)
 caption.Position=UDim2.new(.5,0,0,10)
 Ui.scaleWithViewport(caption,365,400)

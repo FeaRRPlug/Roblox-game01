@@ -15,7 +15,10 @@
         }
       },
       "$ignoreUnknownInstances": true,
-      "$path": "src/ReplicatedStorage"
+      "$path": "src/ReplicatedStorage",
+      "ExportedUI": {
+        "$path": "ExportedUI.rbxmx"
+      }
     },
     "ServerScriptService": {
       "$properties": {

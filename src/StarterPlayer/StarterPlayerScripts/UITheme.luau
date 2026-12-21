@@ -1,8 +1,10 @@
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local GuiService = game:GetService("GuiService")
 local TweenService = game:GetService("TweenService")
 local UiSession = require(script.Parent:WaitForChild("UiSession"))
 
 local UITheme = {}
+local exported = ReplicatedStorage:WaitForChild("ExportedUI")
 UITheme.Colors = table.freeze({
 	PanelTop = Color3.new(.239, .255, .29),
 	PanelBottom = Color3.new(.08, .095, .11),
@@ -38,20 +40,6 @@ function UITheme.GetElement(id: string): GuiObject?
 	return elements[id]
 end
 
-local function corner(gui, radius)
-	local rounded = Instance.new("UICorner")
-	rounded.CornerRadius = radius
-	rounded.Parent = gui
-end
-
-local function stroke(gui, color, thickness)
-	local border = Instance.new("UIStroke")
-	border.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	border.Color = color
-	border.Thickness = thickness
-	border.Parent = gui
-end
-
 local function frame(parent, name, size, color)
 	local gui = Instance.new("Frame")
 	gui.Name = name
@@ -62,48 +50,100 @@ local function frame(parent, name, size, color)
 	return gui
 end
 
-function UITheme.Gradient(gui, top, bottom, rotation)
-	local gradient = Instance.new("UIGradient")
-	gradient.Color = ColorSequence.new(top, bottom)
-	gradient.Rotation = rotation or 35
-	gradient.Parent = gui
-	return gradient
-end
-
-function UITheme.StyleWindow(window, headerHeight)
-	-- ExportedUI: outer frame, inner keyline, header and recessed canvas.
-	window.BackgroundColor3 = colors.PanelTop
-	corner(window, UDim.new(0, 12))
-	local rim = frame(window, "InnerRim", UDim2.new(1, -6, 1, -6), colors.Outline)
-	rim.BackgroundTransparency = 1
-	rim.Position = UDim2.fromOffset(3, 3)
-	corner(rim, UDim.new(0, 10))
-	stroke(rim, colors.Outline, 2)
-	local top = if headerHeight then headerHeight + 4 else 4
-	local inset = frame(window, "Inset", UDim2.new(1, -8, 1, -top - 4), Color3.new(1, 1, 1))
-	inset.Position = UDim2.fromOffset(4, top)
-	corner(inset, UDim.new(0, 8))
-	UITheme.Gradient(inset, colors.Inset, colors.PanelBottom, 90)
-	if headerHeight then
-		local header = frame(window, "Header", UDim2.new(1, -8, 0, headerHeight), colors.Header)
-		header.Position = UDim2.fromOffset(4, 4)
-		corner(header, UDim.new(0, 8))
+function UITheme.Template(screen, ...)
+	local node = exported:WaitForChild(screen)
+	for _, name in {...} do
+		node = node:WaitForChild(name)
 	end
+	return node
 end
 
-function UITheme.StylePlate(plate)
-	plate.BackgroundColor3 = colors.Metal
-	corner(plate, UDim.new(0, 8))
-	local face = frame(plate, "Recess", UDim2.new(1, -4, 1, -4), Color3.new(1, 1, 1))
-	face.Position = UDim2.fromOffset(2, 2)
-	corner(face, UDim.new(0, 6))
-	stroke(face, colors.Steel, 1)
-	UITheme.Gradient(face, colors.Inset, colors.PanelBottom, 90)
+function UITheme.CloneVisual(source)
+	local visual = source:Clone()
+	visual.Active = false
+	visual.Selectable = false
+	for _, child in visual:GetDescendants() do
+		if child:IsA("UIAspectRatioConstraint") then
+			child:Destroy()
+		elseif child:IsA("GuiObject") then
+			child.Active = false
+			child.Selectable = false
+		end
+	end
+	return visual
+end
+
+local function layer(source, parent, name, size, position)
+	local visual = UITheme.CloneVisual(source)
+	visual.Name = name
+	visual.AnchorPoint = Vector2.zero
+	visual.Position = position or UDim2.fromOffset(0, 0)
+	visual.Size = size
+	visual.Parent = parent
+	return visual
+end
+
+local function from(parent, name)
+	return parent:WaitForChild(name)
+end
+
+local template = UITheme.Template
+local panelNames = {
+	settings = "8. Настройки",
+	programTrial = "9. Испытание двигателя",
+	spaceProgram = "13. Космическая программа",
+	islandInvite = "14. Команда острова",
+	rocket = "15. Ракета · Арес",
+	yardContracts = "17. Контракты",
+	refinery = "18. Разборочная станция",
+	premiumStore = "19. Магазин",
+	upgrades = "21. Исследования",
+	rebirthShop = "22. Мастерская",
+	yardDrones = "23. Станция дронов (вкладки)",
+	collection = "24. Коллекция лома",
+	expedition = "1. Европа · Запуск",
+	iceMenu = "34. Оттаивание",
+	Panel = "7. Обучение 2/5",
+	Loading = "5. Главное меню",
+	RocketProgress = "26. Чертёж ракеты",
+	RouteWaypoint = "33. Навигация к станции",
+	Cargo = "30. Рюкзак",
+	Toast = "37. Уведомления",
+	Signal = "4. Сигнал из неизвестной системы",
+	Event = "20. Золотой час",
+}
+
+function UITheme.CreatePlate(parent, name, size, source)
+	source = source or template("8. Настройки", "Строка: Звук")
+	local balance = source:FindFirstChild("Rectangle 58") ~= nil
+	local plate = layer(from(source, if balance then "Rectangle 58" else "Rectangle 55"), nil, name, size)
+	local rim = layer(from(source, if balance then "Rectangle 60" else "Rectangle 56"), plate,
+		"InnerRim", UDim2.new(1, -2, 1, -2), UDim2.fromOffset(1, 1))
+	rim.BackgroundTransparency = 1
+	local inset = layer(from(source, if balance then "Rectangle 59" else "Rectangle 57"), plate,
+		"Inset", UDim2.new(1, -4, 1, -4), UDim2.fromOffset(2, 2))
+	-- The exported white placeholder is a recessed surface behind live text.
+	inset.BackgroundColor3 = colors.Inset
+	plate.Parent = parent
+	return plate
 end
 
 function UITheme.CreateWindow(parent, name, size, headerHeight)
-	local window = frame(parent, name, size, colors.PanelTop)
-	UITheme.StyleWindow(window, headerHeight)
+	local source = template(panelNames[name] or "24. Коллекция лома")
+	local namedOuter = source:FindFirstChild("Рамка внешняя")
+	local outer = namedOuter or from(source, "Rectangle 51")
+	local window = layer(outer, nil, name, size)
+	layer(from(source, if namedOuter then "Обводка внутренняя" else "Rectangle 52"), window,
+		"InnerRim", UDim2.new(1, -6, 1, -6), UDim2.fromOffset(3, 3))
+	local top = if headerHeight then headerHeight + 4 else 4
+	local inset = layer(from(source, if namedOuter then "Полотно фон" else "Rectangle 54"), window,
+		"Inset", UDim2.new(1, -8, 1, -top - 4), UDim2.fromOffset(4, top))
+	inset.BackgroundColor3 = colors.Inset
+	if headerHeight then
+		layer(from(source, if namedOuter then "Шапка фон" else "Rectangle 53"), window,
+			"Header", UDim2.new(1, -8, 0, headerHeight), UDim2.fromOffset(4, 4))
+	end
+	window.Parent = parent
 	return window
 end
 
@@ -182,7 +222,7 @@ function UITheme.BindPress(control, face, color, glyph)
 	end
 end
 
-local function button(parent, name, size, content, hazard, tint)
+local function button(parent, name, size, content, hazard, tint, source)
 	tint = tint or colors.Metal
 	local control = Instance.new("TextButton")
 	control.Name = name
@@ -195,49 +235,45 @@ local function button(parent, name, size, content, hazard, tint)
 	control.TextTransparency = 1
 	control.AutoButtonColor = false
 	control.Selectable = true
-	local radius = UDim.new(0, 8)
-	local base = frame(control, "KeyBase", UDim2.new(1, 0, 1, -4), colors.Outline)
-	base.Position = UDim2.fromOffset(0, 4)
-	corner(base, radius)
-	local face = frame(control, "KeyFace", base.Size, tint)
-	corner(face, radius)
-	stroke(face, colors.Steel, 1)
-
-	local gradient = if hazard then UITheme.Gradient(face, colors.Yellow, colors.Orange, 90)
-		else UITheme.Gradient(face, Color3.new(1, 1, 1), Color3.new(.70, .72, .76), 90)
-	local stripes
-	if hazard and content ~= "×" then
-		local edgeWidth = 12
-		stripes = Instance.new("CanvasGroup")
-		stripes.Name = "SafetyStripes"
-		stripes.Size = UDim2.fromScale(1, 1)
-		stripes.BackgroundTransparency = 1
-		stripes.BorderSizePixel = 0
-		stripes.Interactable = false
-		corner(stripes, radius)
-		stripes.Parent = face
-		for side = 0, 1 do
-			local edge = frame(stripes, if side == 0 then "Left" else "Right", UDim2.new(0, edgeWidth, 1, 0), Color3.new())
-			edge.BackgroundTransparency = 1
-			edge.ClipsDescendants = true
-			edge.AnchorPoint = Vector2.new(side, 0)
-			edge.Position = UDim2.fromScale(side, 0)
-			for index = 1, 3 do
-				local stripe = frame(edge, "Stripe", UDim2.fromOffset(12, 2), colors.Outline)
-				stripe.BackgroundTransparency = .25
-				stripe.AnchorPoint = Vector2.new(.5, .5)
-				stripe.Position = UDim2.fromScale(.5, index / 4)
-				stripe.Rotation = -45
+	local metal = template("24. Коллекция лома", "Вкладка: Трофеи")
+	local action = template("7. Обучение 2/5", "Кнопка: Далее >")
+	local close = content == "×"
+	local faceSize = UDim2.new(1, 0, 1, -4)
+	local base = layer(from(metal, "Rectangle 58"), control, "KeyBase", faceSize, UDim2.fromOffset(0, 4))
+	base.BackgroundColor3 = colors.Outline
+	local faceSource = if source then source
+		elseif close then template("24. Коллекция лома", "Кнопка выход (v2)", "Поверхность")
+		elseif hazard then from(action, "Поверхность") else from(metal, "Rectangle 59")
+	local face = layer(faceSource, control, "KeyFace", faceSize)
+	local gradient = face:FindFirstChildOfClass("UIGradient")
+	local stripes = {}
+	if hazard and not close and not source then
+		for _, strip in action:GetChildren() do
+			if strip.Name == "Трипалоски" then
+				local side = #stripes
+				local decoration = UITheme.CloneVisual(strip)
+				decoration.AnchorPoint = Vector2.new(side, .5)
+				decoration.Position = UDim2.fromScale(side, .5)
+				decoration.Size = UDim2.new(0, 12, 1, 0)
+				for index = 1, 3 do
+					local band = decoration["Rectangle " .. (72 + index)]
+					band.AnchorPoint = Vector2.new(.5, .5)
+					band.Position = UDim2.fromScale(.5, index / 4)
+					band.Size = UDim2.fromOffset(14, 2)
+				end
+				decoration.Parent = face
+				table.insert(stripes, decoration)
 			end
 		end
 	end
-	local label = Instance.new("TextLabel")
-	label.Name = "KeyLabel"
-	label.BackgroundTransparency = 1
-	label.AnchorPoint = Vector2.new(.5, .5)
-	label.Position = UDim2.fromScale(.5, .5)
-	label.Size = if stripes then UDim2.new(1, -26, 1, 0) else UDim2.fromScale(1, 1)
-	label.Parent = face
+	local label = layer(from(from(action, "Контент"), "Текст"), face, "KeyLabel",
+		if #stripes > 0 then UDim2.new(1, -26, 1, 0) else UDim2.fromScale(1, 1),
+		UDim2.fromOffset(if #stripes > 0 then 13 else 0, 0))
+	label.TextXAlignment = Enum.TextXAlignment.Center
+	label.TextYAlignment = Enum.TextYAlignment.Center
+	label.ClipsDescendants = true
+	control.TextXAlignment = label.TextXAlignment
+	control.TextYAlignment = label.TextYAlignment
 	local glyph
 	if content == "×" then
 		glyph = Instance.new("UIScale")
@@ -268,7 +304,7 @@ local function button(parent, name, size, content, hazard, tint)
 	syncLayer()
 
 	local function keyColor(hovered)
-		if hazard and gradient.Enabled then
+		if gradient and gradient.Enabled then
 			local shade = if hovered then 1 else 1 / 1.08
 			return Color3.new(shade, shade, shade)
 		end
@@ -279,8 +315,8 @@ local function button(parent, name, size, content, hazard, tint)
 		local bright = hazard and enabled
 		control.BackgroundColor3 = if bright then Color3.new(1, 1, 1) elseif enabled then tint else colors.Metal
 		control.TextColor3 = if bright then colors.DarkText elseif enabled then colors.Text else colors.Muted
-		gradient.Enabled = not hazard or bright
-		if stripes then stripes.Visible = bright end
+		if gradient then gradient.Enabled = bright end
+		for _, decoration in stripes do decoration.Visible = bright end
 	end
 	updateStyle()
 	face.BackgroundColor3 = keyColor(false)
@@ -296,23 +332,22 @@ local function button(parent, name, size, content, hazard, tint)
 	return control
 end
 
-function UITheme.CreateHazardButton(parent, name, size, content)
-	return button(parent, name, size, content, true)
+function UITheme.CreateHazardButton(parent, name, size, content, source)
+	return button(parent, name, size, content, true, nil, source)
 end
 
-function UITheme.CreateMetalButton(parent, name, size, content, tint)
-	return button(parent, name, size, content, false, tint)
+function UITheme.CreateMetalButton(parent, name, size, content, tint, source)
+	return button(parent, name, size, content, false, tint, source)
 end
 
-function UITheme.CreateProgressBar(parent, name, size)
-	local track = frame(parent, name, size, colors.Metal)
-	local groove = frame(track, "Groove", UDim2.new(1, -2, 1, -2), colors.Track)
-	groove.Position = UDim2.fromOffset(1, 1)
-	local fill = frame(groove, "Fill", UDim2.fromScale(0, 1), colors.Mint)
-	corner(track, UDim.new(1, 0))
-	corner(groove, UDim.new(1, 0))
-	corner(fill, UDim.new(1, 0))
-	stroke(track, colors.Steel, 1)
+function UITheme.CreateProgressBar(parent, name, size, source)
+	source = source or template("3. Новая находка", "Полоса прогресса 100%")
+	local track = layer(from(source, "Внешняя рамка"), parent, name, size)
+	track.BackgroundColor3 = colors.Metal
+	local groove = layer(from(source, "Желоб"), track, "Groove",
+		UDim2.new(1, -2, 1, -2), UDim2.fromOffset(1, 1))
+	groove.BackgroundColor3 = colors.Track
+	local fill = layer(from(source, "Заполнение"), groove, "Fill", UDim2.fromScale(0, 1))
 	return track, fill
 end
 
