@@ -262,7 +262,6 @@ local function display()
 	end
 end
 
-local renamePrompts
 local YardUI = {}
 function YardUI.setState(nextState)
 	local prior, priorLevel = state.yardDrone, state.yardDroneLevel
@@ -285,21 +284,6 @@ function YardUI.setState(nextState)
 	if UiSession.modal == "yardContracts" or UiSession.modal == "yardDrones" then refresh() end
 end
 
-local localizedPrompts = {
-	["Contract Desk Prompt"] = {"yard.open", "yard.contracts"},
-	["Drone Terminal Prompt"] = {"yard.open", "tutorial.drones"},
-	["Collection Terminal Prompt"] = {"yard.open", "yard.collection"},
-	["Sorting Terminal Prompt"] = {"refinery.open", "refinery.title"},
-}
-renamePrompts = function()
-	for _, prompt in area:GetDescendants() do
-		local keys = prompt:IsA("ProximityPrompt") and localizedPrompts[prompt.Name]
-		if keys then
-			prompt.ActionText=I18n.t(keys[1])
-			prompt.ObjectText = I18n.t(keys[2])
-		end
-	end
-end
 local prompts = game:GetService("ProximityPromptService")
 local function isDock(prompt)
 	if prompt.Name~="Outpost Drones Prompt" then return false end
@@ -308,24 +292,6 @@ local function isDock(prompt)
 	return region and region.Parent==workspace:FindFirstChild("Other Destinations")
 		and state.biome==region.Name
 end
-local function translateDock(prompt)
-	if prompt.Name=="Contract Desk Prompt" or prompt.Name=="Collection Terminal Prompt" then
-		local keys = localizedPrompts[prompt.Name]
-		prompt.ActionText=I18n.t("yard.open")
-		prompt.ObjectText=I18n.t(keys[2])
-	elseif isDock(prompt) or prompt.Name=="Mars Drones Prompt" or prompt.Name=="Drone Terminal Prompt" then
-		prompt.ActionText=I18n.t("yard.open")
-		prompt.ObjectText=I18n.t("tutorial.drones")
-	end
-end
-prompts.PromptShown:Connect(translateDock)
-I18n.Changed:Connect(function()
-	local maps=workspace:FindFirstChild("Other Destinations")
-	local here=maps and state.biome and maps:FindFirstChild(state.biome)
-	local dock=here and here:FindFirstChild("Drone service pad")
-	local prompt=dock and dock:FindFirstChild("Outpost Drones Prompt",true)
-	if prompt then translateDock(prompt) end
-end)
 prompts.PromptTriggered:Connect(function(prompt, player)
 	if player ~= Players.LocalPlayer or not UiSession.started or UiSession.modal then return end
 	if isDock(prompt) then
@@ -392,8 +358,7 @@ Players.PlayerRemoving:Connect(function(player)
 	if old then old.model:Destroy(); companions[player] = nil end
 end)
 UiSession.Changed:Connect(refresh)
-I18n.Changed:Connect(function() renamePrompts(); refresh() end)
-renamePrompts()
+I18n.Changed:Connect(refresh)
 refresh()
 
 return YardUI

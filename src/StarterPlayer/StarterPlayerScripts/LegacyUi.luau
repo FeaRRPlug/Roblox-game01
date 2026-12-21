@@ -45,6 +45,7 @@ function Ui.label(parent, x,y,w,h, content, options)
 	label.TextSize = opts.size or (if heading then 20 else 14)
 	label.TextColor3 = opts.color or Ui.ink
 	label.BackgroundTransparency = 1
+	label.TextYAlignment = Enum.TextYAlignment.Center
 	label.TextXAlignment = if opts.center then align.Center elseif opts.right then align.Right else align.Left
 	label.Parent = parent
 	label.TextWrapped=h>=label.TextSize*2.15
@@ -68,6 +69,7 @@ function Ui.button(parent,x,y,w,h,content,options)
 	button.BackgroundColor3 = opts.background or Ui.inset
 	button.TextColor3 = opts.color or Ui.ink
 	button.TextSize = opts.size or 14
+	button.TextYAlignment = Enum.TextYAlignment.Center
 	button.TextXAlignment = if opts.left then align.Left else align.Center
 	button.BorderSizePixel = 0
 	button.AutoButtonColor = true

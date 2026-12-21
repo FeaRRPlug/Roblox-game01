@@ -209,12 +209,13 @@ beacon.Adornee=point
 beacon.ResetOnSpawn=false
 beacon.Parent=Players.LocalPlayer:WaitForChild("PlayerGui")
 local beaconText=Ui.label(Ui.plate(beacon,0,0,168,34),4,0,160,34,"",{size=15,heading=true,center=true})
+local interacting=false
 local function refreshBeacon()
-	beacon.Enabled=prompt.Enabled and UiSession.started and UiSession.modal==nil
+	beacon.Enabled=not interacting and prompt.Enabled and UiSession.started and UiSession.modal==nil
 	beaconText.Text=I18n.t("trial.station")
-	prompt.ActionText=I18n.t("trial.open")
-	prompt.ObjectText=I18n.t("trial.station")
 end
+prompt.PromptShown:Connect(function() interacting=true; refreshBeacon() end)
+prompt.PromptHidden:Connect(function() interacting=false; refreshBeacon() end)
 prompt:GetPropertyChangedSignal("Enabled"):Connect(refreshBeacon)
 UiSession.Changed:Connect(refreshBeacon)
 I18n.Changed:Connect(refreshBeacon)

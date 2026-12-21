@@ -62,7 +62,6 @@ local stepCard = Ui.plate(panel,15,62,340,74,UITheme.Template("7. Обучени
 local title = Ui.label(stepCard,50,5,241,24,"",{heading=true,size=17})
 local detail = Ui.label(stepCard,50,31,241,39,"",{size=13})
 detail.TextWrapped = true
-detail.TextYAlignment = Enum.TextYAlignment.Top
 local keyHint = Ui.plate(stepCard,294,19,36,36,UITheme.Template("7. Обучение 2/5", "Подсказка шага", "Клавиша E"))
 Ui.label(keyHint,0,0,36,36,"E",{heading=true,size=20,color=Ui.amber,center=true})
 local skip = Ui.button(panel,15,145,111,42,"",{size=14,id="tutorial.skip"})
@@ -72,12 +71,19 @@ local marker = Instance.new("BillboardGui")
 marker.Name = "TutorialTarget"
 marker.Enabled = false
 marker.AlwaysOnTop = true
-marker.Size = UDim2.fromOffset(194,48)
+marker.Size = UDim2.fromOffset(158,36)
+marker.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 marker.StudsOffsetWorldSpace = Vector3.new(0,4.4,0)
 marker.Parent = gui
-local markerBox = Ui.plate(marker,0,0,194,44,UITheme.Template("7. Обучение 2/5", "Подсказка шага"))
-local markerText = Ui.label(markerBox,8,2,178,38,"",{center=true,heading=true,size=15})
-markerText.TextWrapped = true
+local markerBox = Ui.plate(marker,1,1,156,34,UITheme.Template("7. Обучение 2/5", "Подсказка шага"))
+local markerText = Ui.label(markerBox,7,0,142,34,"",{center=true,heading=true,size=15})
+markerText.TextWrapped = false
+
+local function updateMarker(part)
+	marker.Adornee = part
+	local prompt = part and part:FindFirstChildOfClass("ProximityPrompt")
+	marker.Enabled = part ~= nil and not (prompt and UITheme.GetElement("station." .. prompt:GetFullName()))
+end
 
 function Tutorial.cardBounds(view)
 	local portrait = view.X < 760 and (view.X < 460 or view.Y >= 425)
@@ -171,8 +177,7 @@ local function refresh()
 		visibilityChanged:Fire()
 	end
 	local part = if visible then stepMarker(step) else nil
-	marker.Adornee = part
-	marker.Enabled = part ~= nil
+	updateMarker(part)
 	if not step then return end
 	tracker.Text = if earth then I18n.t("tutorial.step",index,#steps) else I18n.t("flight."..step.id)
 	title.Text = I18n.t("tutorial."..step.id)
@@ -306,8 +311,7 @@ RunService.RenderStepped:Connect(function(dt)
 	if timer < .12 then return end
 	timer = 0
 	local part = stepMarker(step)
-	marker.Adornee = part
-	marker.Enabled = part ~= nil
+	updateMarker(part)
 	local camera = workspace.CurrentCamera
 	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
 	directionArrow.Visible = part ~= nil and camera ~= nil and root ~= nil

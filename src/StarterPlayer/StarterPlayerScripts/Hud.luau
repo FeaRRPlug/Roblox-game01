@@ -39,6 +39,7 @@ local function label(parent, name, size, maxSize, color, heading)
 	text.BackgroundTransparency = 1
 	text.Text = ""
 	text.TextXAlignment = Enum.TextXAlignment.Center
+	text.TextYAlignment = Enum.TextYAlignment.Center
 	text.TextColor3 = color
 	text.FontFace = if heading then UITheme.Heading else UITheme.Body
 	text.TextScaled = true
@@ -66,13 +67,13 @@ local function window(name, width, height, headerHeight, plate)
 	return panel
 end
 
-local stats = window("Resources", 224, 62, nil, "Баланс")
+local stats = window("Resources", 204, 52, nil, "Баланс")
 local resourceRow = stats.Inset
 resourceRow.Name = "ResourceReadouts"
 local resourceLayout = list(resourceRow, Enum.FillDirection.Horizontal, 6)
 resourceLayout.HorizontalFlex = Enum.UIFlexAlignment.Fill
 local function readout(name, order, color)
-	local cell = Ui.frame(resourceRow, 0, 0, 0, 54)
+	local cell = Ui.frame(resourceRow, 0, 0, 0, 48)
 	cell.Name = name
 	cell.LayoutOrder = order
 	cell.BackgroundTransparency = 1
@@ -80,8 +81,8 @@ local function readout(name, order, color)
 	local caption = label(cell, "Label", UDim2.new(1, -22, 0, 19), 13, colors.Muted)
 	caption.Position = UDim2.fromOffset(22, 1)
 	caption.TextWrapped = true
-	local value = label(cell, "Value", UDim2.new(1, 0, 0, 30), 22, color, true)
-	value.Position = UDim2.fromOffset(0, 18)
+	local value = label(cell, "Value", UDim2.new(1, -6, 0, 26), 20, color, true)
+	value.Position = UDim2.fromOffset(3, 20)
 	return caption, value
 end
 local coinsLabel, coins = readout("Coins", 1, colors.Yellow)
@@ -136,7 +137,6 @@ end
 
 local utility = shortcut(root, "SettingsShortcut", nil, "settings")
 utility.AnchorPoint = Vector2.new(1, 0)
-utility.Position = UDim2.new(1, -10, 0, 10)
 utility.Activated:Connect(function() UiSession.toggle("settings") end)
 
 local navigation = Ui.frame(root, 0, 0, 0, 0)
@@ -201,58 +201,17 @@ do
 	local close=Ui.button(box,16,193,388,42,"",{skin="orange",striped=false,id="backpack.dismiss"})
 	close.Activated:Connect(function() UiSession.show(nil) end)
 
-	local press=Ui.modal(panels,"press",438,248)
-	local pressTitle=Ui.modalTitle(press,"press")
-	local pressSource=UITheme.Template("25. Пресс")
-	local input=Ui.plate(press,16,57,195,121,pressSource["Входящий груз"])
-	local output=Ui.plate(press,227,57,195,121,pressSource["Выход пресса"])
-	output.InnerRim.UIStroke.Color=colors.Mint
-	local inputTitle=Ui.label(input,11,7,173,27,"",{heading=true})
-	local loadValue=Ui.label(input,11,34,173,42,"",{heading=true,size=29})
-	local loadFill=Ui.bar(input,11,94,173,10)
-	loadFill.BackgroundColor3=Ui.amber
-	local outputTitle=Ui.label(output,11,7,173,27,"",{heading=true})
-	local blocks=Ui.label(output,11,39,173,33,"",{heading=true,size=18,color=colors.Mint})
-	local coins=Ui.label(output,11,80,173,28,"",{heading=true,color=Ui.amber})
-	local cancel=Ui.button(press,16,190,195,44,"",{id="press.cancel"})
-	local process=Ui.button(press,227,190,195,44,"",{skin="orange",striped=false,id="press.process",
-		source=pressSource["Кнопка: Переработать"]["Поверхность"]})
-	local pressRemote=remotes:WaitForChild("PressRequest")
-	pressRemote.OnClientEvent:Connect(function()
-		if UiSession.started and UiSession.modal==nil then UiSession.show("press") end
-	end)
-	cancel.Activated:Connect(function() UiSession.show(nil) end)
-	process.Activated:Connect(function()
-		if UiSession.modal~="press" or not process.Interactable then return end
-		UiSession.show(nil)
-		pressRemote:FireServer()
-	end)
 	refreshCargoPanels=function(state,load,capacity)
-		local fraction=math.clamp(load/math.max(capacity,1),0,1)
-		if UiSession.modal=="backpack" then
-			title.Text=I18n.t("backpack.title")
-			total.Text=("%d / %d"):format(load,capacity)
-			local values=state.refinery or {}
-			for i,key in {"steel","machines","alloys"} do
-				stock[i].name.Text=I18n.t(if i==1 then "backpack.metal" else "refinery."..key)
-				stock[i].value.Text=tostring(values[key] or 0)
-			end
-			fill.Size=UDim2.fromScale(fraction,1)
-			close.Text=I18n.t("ui.close")
-		elseif UiSession.modal=="press" then
-			local batch=math.floor(load/(state.unitsPerBlock or Config.Economy.UnitsPerBlock))
-			pressTitle.Text=I18n.t("press.title")
-			inputTitle.Text=I18n.t("press.input")
-			outputTitle.Text=I18n.t("press.output")
-			loadValue.Text=("%d / %d"):format(load,capacity)
-			loadFill.Size=UDim2.fromScale(fraction,1)
-			blocks.Text=I18n.t("press.blocks",batch)
-			coins.Text=I18n.t("press.coins",batch*Config.Economy.DepositBonus)
-			cancel.Text=I18n.t("ui.close")
-			process.Text=I18n.t("press.process")
-			process.Interactable=batch>0 and state.rebirthReady==true
-			process.Selectable=process.Interactable
+		if UiSession.modal~="backpack" then return end
+		title.Text=I18n.t("backpack.title")
+		total.Text=("%d / %d"):format(load,capacity)
+		local values=state.refinery or {}
+		for i,key in {"steel","machines","alloys"} do
+			stock[i].name.Text=I18n.t(if i==1 then "backpack.metal" else "refinery."..key)
+			stock[i].value.Text=tostring(values[key] or 0)
 		end
+		fill.Size=UDim2.fromScale(math.clamp(load/math.max(capacity,1),0,1),1)
+		close.Text=I18n.t("ui.close")
 	end
 end
 pulse.AnchorPoint = Vector2.new(1, 1)
@@ -332,18 +291,17 @@ local function layoutHud()
 	local dockOpen = UiSession.modal=="rocket"
 	local dockWidth = if compactNav then math.min(240,width - 370) elseif portrait then math.floor(width * .48) else 300
 	local compactHudWidth = if compactNav and dockOpen then width - dockWidth - 10 else width
-	local settingsWidth = if narrow then 96 else 144
-	utility.Size = UDim2.fromOffset(settingsWidth, 44)
-	stats.AnchorPoint = Vector2.new(if narrow then 0 else 1, 0)
-	stats.Position = if narrow then UDim2.fromOffset(10,10) else UDim2.new(1,-settingsWidth-18,0,10)
-	stats.Size = UDim2.fromOffset(if narrow then math.min(224, width - settingsWidth - 28) else 224, 62)
-	topStack.Position = UDim2.new(.5, 0, 0, if narrow then 72 else 10)
-	local objectiveWidth = compactHudWidth - 20
-	if compactNav and dockOpen then topStack.Position = UDim2.fromOffset(compactHudWidth / 2, 72) end
-	if not narrow then
-		local totalRight = settingsWidth + stats.Size.X.Offset + 26
-		topStack.Position = UDim2.fromOffset(math.min(width / 2, width - totalRight - 144), 10)
-	end
+	local stackWidth = if narrow then math.min(190, math.floor((width-28)*.52)) else 204
+	stats.AnchorPoint = Vector2.new(1,0)
+	stats.Position = UDim2.new(1,-10,0,10)
+	stats.Size = UDim2.fromOffset(stackWidth,52)
+	utility.Size = UDim2.fromOffset(stackWidth,44)
+	utility.Position = UDim2.new(1,-10,0,68)
+	local objectiveWidth = math.min(280, width-stackWidth-28)
+	local center = math.min(width/2, width-stackWidth-18-objectiveWidth/2)
+	topStack.Position = UDim2.fromOffset(center,10)
+	topStack.Size = UDim2.fromOffset(objectiveWidth,98)
+	waypoint.Size = UDim2.fromOffset(math.min(168,objectiveWidth),28)
 	local sidebar = not narrow and height >= (if touch then 640 else 540)
 	for _, control in {pulse, upgrades, collectionButton, shopButton, inviteButton, premium} do
 		control:SetAttribute("Stacked",sidebar)
@@ -369,7 +327,7 @@ local function layoutHud()
 	local trackerWidth = if portrait then math.min(224, width - cellWidth - 26) else 224
 	tracker.AnchorPoint = Vector2.new(1,0)
 	tracker.Size = UDim2.fromOffset(trackerWidth, tracker.Size.Y.Offset)
-	tracker.Position = UDim2.new(1, -10, 0, if compactNav then 224 elseif portrait then 296 else 84)
+	tracker.Position = UDim2.new(1, -10, 0, if compactNav then 224 elseif portrait then 296 else 120)
 	if compactNav then
 		toastBox.AnchorPoint = Vector2.new(0, 0)
 		toastBox.Position = UDim2.fromOffset(10, 294)
@@ -413,9 +371,9 @@ local function layoutHud()
 		cargoBox.Size = UDim2.fromOffset(122, 64)
 		tracker.Position = UDim2.fromOffset(352, 224)
 		tracker.Size = UDim2.fromOffset(212, tracker.Size.Y.Offset)
-		pulse.AnchorPoint = Vector2.new(1, 0)
-		pulse.Position = UDim2.new(1, -settingsWidth - 18, 0, 10)
-		pulse.Size = UDim2.fromOffset(math.min(126, width - stats.Size.X.Offset - settingsWidth - 36), 46)
+		pulse.AnchorPoint = Vector2.new(.5,0)
+		pulse.Position = UDim2.fromOffset(math.min(center,compactHudWidth/2),116)
+		pulse.Size = UDim2.fromOffset(146,46)
 	elseif portrait then
 		cargoBox.AnchorPoint = Vector2.new(1,0)
 		cargoBox.Position = UDim2.new(1,-10,0,226)
@@ -442,10 +400,10 @@ local function layoutHud()
 		pulse.Position = UDim2.new(1, -10, 1, -bottomGap)
 		pulse.Size = UDim2.fromOffset(pulseWidth, 46)
 	end
-	local dockTop = if compactNav then 72 elseif portrait then 296 else 212
+	local dockTop = if compactNav then 118 elseif portrait then 296 else 212
 	if dockOpen then
 		if short and not narrow then
-			dockTop = 80
+			dockTop = 118
 			tracker.Position = UDim2.fromOffset(388, if touch then 114 else 162)
 		elseif portrait then
 			tracker.AnchorPoint = Vector2.zero
@@ -500,14 +458,17 @@ effectsButton.Activated:Connect(function() UiSession.set("effects",not UiSession
 
 local sensitivityRow = Ui.plate(body,0,49,358,43)
 UITheme.CreateIcon(sensitivityRow,"target",21,UDim2.fromOffset(22,21),Ui.ink)
-local mouse = Ui.label(sensitivityRow,42,0,155,43,"",{heading=true,size=14})
-local amount = Ui.label(sensitivityRow,195,0,40,43,"",{size=12,right=true})
+local mouse = Ui.label(sensitivityRow,42,10,144,23,"",{heading=true,size=14})
+local amount = Ui.label(sensitivityRow,188,0,50,43,"",{size=13,center=true})
 local slider, setSlider = Ui.slider(sensitivityRow,245,8,102,27)
 UITheme.RegisterElement("settings.sensitivity", slider)
 local languageRow = Ui.plate(body,0,98,358,43)
+languageRow.Visible = UiSession.started
+languageRow.ZIndex = 3
+languageRow.ClipsDescendants = false
 UITheme.CreateIcon(languageRow,"language",21,UDim2.fromOffset(22,21),Ui.ink)
 local language = Ui.label(languageRow,42,0,148,43,"",{heading=true,size=16})
-Ui.languagePicker(body,206,100,144,"settings.language",I18n.save)
+Ui.languagePicker(languageRow,206,2,144,"settings.language",I18n.save)
 
 local tutorialButton = Ui.button(body,0,147,358,43,"",{size=16})
 UITheme.RegisterElement("settings.tutorial", tutorialButton)
@@ -560,6 +521,7 @@ do
 	promo.TextColor3=Ui.ink
 	promo.PlaceholderColor3=Ui.muted
 	promo.FontFace=UITheme.Body
+	promo.TextYAlignment=Enum.TextYAlignment.Center
 	promo.TextSize=17
 	promo.Text=""
 	promo.ClearTextOnFocus=false
@@ -661,7 +623,8 @@ local function refreshModal()
 		saveStatus.Text = I18n.t("save." .. status)
 		saveStatus.TextColor3 = if status == "saved" then colors.Mint else colors.Muted
 		tutorialButton.Visible=UiSession.started and current~=nil and current.biome=="earth" and current.rebirthReady==true
-		settings.Size=UDim2.fromOffset(400,if tutorialButton.Visible then 386 elseif UiSession.started then 337 else 261)
+		languageRow.Visible=UiSession.started
+		settings.Size=UDim2.fromOffset(400,if tutorialButton.Visible then 386 elseif UiSession.started then 337 else 212)
 		tutorialButton.Text = I18n.t("tutorial.replay")
 		language.Text = I18n.t("language")
 		effectsLabel.Text = I18n.t("settings.effects")

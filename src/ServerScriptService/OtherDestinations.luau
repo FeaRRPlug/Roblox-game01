@@ -36,7 +36,6 @@ function Outposts.bind(id, region, actions)
 		end)
 		return prompt
 	end
-	connect("Outer Press",actions.press)
 
 	local function tick(update)
 		local elapsed=0

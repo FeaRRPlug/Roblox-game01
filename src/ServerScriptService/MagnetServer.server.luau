@@ -65,7 +65,6 @@ require(script.Parent:WaitForChild("LanguagePreferences")).Start()
 local random = Random.new(os.clock() * 1000)
 local Route=require(Shared:WaitForChild("CampaignData"))
 local Campaign=require(script.Parent:WaitForChild("Campaign"))
-local pressRequest=Remotes:WaitForChild("PressRequest")
 local campaignRemote=Remotes:WaitForChild("CampaignAction")
 local campaign
 local states = {}
@@ -96,6 +95,7 @@ local SurfaceLayout=require(script.Parent:WaitForChild("SurfaceLayout"))
 local earthSpawn=world:WaitForChild("PlayerRoute"):WaitForChild("Start")
 local function configurePrompt(instance)
 	if instance:IsA("ProximityPrompt") then
+		instance.Style=Enum.ProximityPromptStyle.Custom
 		instance.HoldDuration=0
 		instance.Exclusivity=Enum.ProximityPromptExclusivity.OneGlobally
 	end
@@ -1127,12 +1127,6 @@ local function pressEarth(player,state)
 	return true
 end
 
-depositPrompt.Triggered:Connect(function(player)
-	local state=states[player]
-	if state and state.initialized and state.profile.ready and not state.travelling and state.biome=="earth"
-		and depositPrompt.Enabled and isNearby(player,depositPoint,depositPrompt) then pressRequest:FireClient(player) end
-end)
-
 local travel
 travelRemote.OnServerEvent:Connect(function(player, action)
 	local state=states[player]
@@ -1482,23 +1476,19 @@ local function initializePlayer(player,state)
 	sendState(player,if reward then "rewards.daily" else nil,reward)
 end
 
-pressRequest.OnServerEvent:Connect(function(player)
-	local state=states[player]
-	if not state or not state.initialized or not state.profile.ready or state.travelling then return end
-	local now=os.clock()
-	if now-(state.lastPressRequest or -math.huge)<.25 then return end
-	state.lastPressRequest=now
-	if state.biome=="earth" then
-		if depositPrompt.Enabled and isNearby(player,depositPoint,depositPrompt) then pressEarth(player,state) end
-		return
-	end
-	local surface=loaded[state.biome]
-	local prompt=surface and surface.pressPrompt
-	local point=prompt and prompt.Parent
-	if point and prompt.Enabled and prompt:IsDescendantOf(workspace) and isNearby(player,point,prompt) then
-		pressLocal(player,state)
-	end
-end)
+local function bindDeposit(prompt, biome)
+	prompt.KeyboardKeyCode=Enum.KeyCode.E
+	prompt.Triggered:Connect(function(player)
+		local state=states[player]
+		if not state or not state.initialized or not state.profile.ready or state.travelling or state.biome~=biome then return end
+		if not prompt.Enabled or not prompt:IsDescendantOf(workspace) or not isNearby(player,prompt.Parent,prompt) then return end
+		local now=os.clock()
+		if now-(state.lastDeposit or -math.huge)<.25 then return end
+		state.lastDeposit=now
+		if biome=="earth" then pressEarth(player,state) else pressLocal(player,state) end
+	end)
+end
+bindDeposit(depositPrompt,"earth")
 
 local outpostActions={
 	state=function(player)
@@ -1514,7 +1504,6 @@ local outpostActions={
 		local humanoid=player.Character and player.Character:FindFirstChildOfClass("Humanoid")
 		if humanoid then humanoid.WalkSpeed=16*(1+state.mods.movement)*scale end
 	end,
-	press=function(player) pressRequest:FireClient(player) end,
 	remote=campaignRemote,fx=motion,
 }
 
@@ -1617,13 +1606,6 @@ loadSurface=function(id)
 		marsRefinery,stopRefinery=Animation.refinery(sorting:WaitForChild("Material Recovery Unit"))
 		marsDrones=buildings:WaitForChild("Drone service shelter"):WaitForChild("Mars Drones")
 		pressPoint=buildings:WaitForChild("Press building"):WaitForChild("Mars Press")
-		local pressPrompt=pressPoint:WaitForChild("Mars Press Prompt")
-		pressPrompt.Triggered:Connect(function(player)
-			local state=states[player]
-			if state and state.biome==id and not state.travelling and isNearby(player,pressPoint,pressPrompt) then
-				if state.initialized and state.profile.ready then pressRequest:FireClient(player) end
-			end
-		end)
 		local help=region:WaitForChild("Exterior arrival court"):WaitForChild("Mars Arrival Help")
 		local helpPrompt=help:WaitForChild("Mars Arrival Help Prompt")
 		helpPrompt.Triggered:Connect(function(player)
@@ -1649,7 +1631,8 @@ loadSurface=function(id)
 		for _=1,7 do spawnExpeditionScrap(id,site) end
 	end
 	contractStations[id]={point=contract.Parent,prompt=contract}
-	surface.pressPrompt=pressPoint:FindFirstChildWhichIsA("ProximityPrompt")
+	surface.pressPrompt=pressPoint:WaitForChild(if id=="mars" then "Mars Press Prompt" else "Outer Press Prompt")
+	bindDeposit(surface.pressPrompt,id)
 	campaign:attach(id,region,pressPoint)
 	loaded[id]=surface
 	region.Parent=if id=="mars" then workspace else destinations

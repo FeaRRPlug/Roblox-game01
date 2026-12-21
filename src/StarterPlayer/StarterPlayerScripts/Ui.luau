@@ -90,6 +90,7 @@ function Ui.label(parent, x,y,w,h, content, options)
 	label.TextSize = opts.size or (if heading then 20 else 14)
 	label.TextColor3 = opts.color or Ui.ink
 	label.BackgroundTransparency = 1
+	label.TextYAlignment = Enum.TextYAlignment.Center
 	label.TextXAlignment = if opts.center then align.Center elseif opts.right then align.Right else align.Left
 	label.FontFace = if heading then UITheme.Heading else UITheme.Body
 	label.Parent = parent

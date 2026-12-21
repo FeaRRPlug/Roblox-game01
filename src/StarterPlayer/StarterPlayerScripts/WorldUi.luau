@@ -62,6 +62,24 @@ local function bindSigns()
 	updateSigns()
 end
 
+local stationText = {
+	DepositPrompt = {"prompt.press", "prompt.deposit"},
+	LaunchPrompt = {"prompt.pad", "prompt.launch"},
+	TrialPrompt = {"trial.station", "trial.open"},
+	["Contract Desk Prompt"] = {"yard.contracts", "yard.open"},
+	["Drone Terminal Prompt"] = {"tutorial.drones", "yard.open"},
+	["Collection Terminal Prompt"] = {"yard.collection", "yard.open"},
+	["Sorting Terminal Prompt"] = {"refinery.title", "refinery.open"},
+	["Mars Press Prompt"] = {"press.title", "prompt.deposit"},
+	["Ignition Prompt"] = {"prompt.pad", "yard.open"},
+}
+stationText["Mars Collection Prompt"] = stationText["Collection Terminal Prompt"]
+stationText["Mars Drones Prompt"] = stationText["Drone Terminal Prompt"]
+stationText["Outpost Drones Prompt"] = stationText["Drone Terminal Prompt"]
+stationText["Mars Sorting Prompt"] = stationText["Sorting Terminal Prompt"]
+stationText["Outer Sorting Prompt"] = stationText["Sorting Terminal Prompt"]
+stationText["Outer Press Prompt"] = stationText["Mars Press Prompt"]
+
 function WorldUi.start()
 	local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
 	local shown = {}
@@ -72,9 +90,14 @@ function WorldUi.start()
 	end
 
 	local function updatePrompt(info)
-		info.name.Text = I18n.t(info.nameKey)
-		local actionKey = if info.launch then "prompt.launch" else "prompt.deposit"
-		info.action.Text = I18n.t(actionKey)
+		local prompt = info.prompt
+		local keys = stationText[prompt.Name]
+		info.name.Text = if keys then I18n.t(keys[1]) else prompt.ObjectText
+		info.action.Text = if keys then I18n.t(keys[2]) elseif prompt.ActionText ~= "" then prompt.ActionText else I18n.t("yard.open")
+		local hasName = info.name.Text ~= ""
+		info.name.Visible = hasName
+		info.action.Position = UDim2.fromOffset(48, if hasName then 23 else 0)
+		info.action.Size = UDim2.new(1,-55,1,if hasName then -25 else 0)
 		local show = UiSession.started and UiSession.modal == nil
 		if not show then cancelInput(info) end
 		info.gui.Enabled = show
@@ -89,12 +112,11 @@ function WorldUi.start()
 	end
 	ProximityPromptService.PromptShown:Connect(function(prompt,inputType)
 		if prompt.Style ~= Enum.ProximityPromptStyle.Custom then return end
-		local isLaunch = prompt.Name == "LaunchPrompt"
-		if not isLaunch and prompt.Name ~= "DepositPrompt" then return end
 		hide(prompt)
 		local billboard = Instance.new("BillboardGui")
 		billboard.Name = prompt.Name
-		billboard.Size = UDim2.fromOffset(260,64)
+		billboard.Size = UDim2.fromOffset(218,58)
+		billboard.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 		billboard.Adornee = prompt.Parent
 		billboard.StudsOffsetWorldSpace = Vector3.new(0,2.2,0)
 		billboard.AlwaysOnTop = true
@@ -107,15 +129,17 @@ function WorldUi.start()
 		local touch = inputType == Enum.ProximityPromptInputType.Touch
 		local key = if touch then ">" elseif inputType==Enum.ProximityPromptInputType.Gamepad
 			then prompt.GamepadKeyCode.Name:gsub("Button","") else prompt.KeyboardKeyCode.Name
-		local badge = Ui.frame(button,7,8,36,37,UITheme.Colors.Yellow)
+		local foreground = button.Surface.Foreground
+		local badge = Ui.frame(foreground,7,0,36,36,UITheme.Colors.Yellow)
+		badge.AnchorPoint = Vector2.new(0,.5)
+		badge.Position = UDim2.new(0,7,.5,0)
 		Ui.corner(badge,6)
-		Ui.label(badge,3,2,30,31,key,{center=true,heading=true,color=Ui.amberInk,size=18})
-		local name = Ui.label(button,54,5,195,20,"",{size=14,color=Ui.muted,center=true})
-		local action = Ui.label(button,54,26,195,25,"",{size=17,center=true})
+		local letter = Ui.label(badge,2,0,32,36,key,{center=true,heading=true,color=Ui.amberInk,size=21})
+		letter.ZIndex = badge.ZIndex + 1
+		local name = Ui.label(foreground,48,3,163,20,"",{size=14,color=Ui.muted,center=true})
+		local action = Ui.label(foreground,48,23,163,30,"",{size=17,heading=true,center=true})
 		local info = {
 			gui=billboard, prompt=prompt, name=name, action=action,
-			launch=isLaunch,
-			nameKey=if isLaunch then "prompt.pad" else "prompt.press",
 		}
 		button.InputBegan:Connect(function(input)
 			if not info.input and billboard.Enabled and (input.UserInputType == Enum.UserInputType.Touch
