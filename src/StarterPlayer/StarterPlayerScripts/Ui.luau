@@ -110,10 +110,14 @@ function Ui.press(button, surface)
 		surface.Size = UDim2.fromScale(1,1)
 		surface.BackgroundTransparency = 1
 		local function attach(child)
-			if child.Parent == button and child ~= surface and child:IsA("GuiObject") then child.Parent = surface end
+			if child.Parent == button and child ~= surface and surface.Parent == button and child:IsA("GuiObject") then
+				child.Parent = surface
+			end
 		end
 		for _, child in button:GetChildren() do attach(child) end
-		button.ChildAdded:Connect(attach)
+		button.ChildAdded:Connect(function(child)
+			task.defer(attach, child)
+		end)
 	end
 	UITheme.BindPress(button, surface)
 end

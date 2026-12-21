@@ -250,12 +250,14 @@ local function button(parent, name, size, content, hazard, tint)
 		sync()
 	end
 	control.ChildAdded:Connect(function(child)
-		if child.Parent ~= control then return end
-		if child:IsA("UIPadding") or child:IsA("UITextSizeConstraint") then
-			child.Parent = label
-		elseif child:IsA("GuiObject") then
-			child.Parent = face
-		end
+		task.defer(function()
+			if child.Parent ~= control or child == face or child == base or face.Parent ~= control then return end
+			if child:IsA("UIPadding") or child:IsA("UITextSizeConstraint") then
+				child.Parent = label
+			elseif child:IsA("GuiObject") then
+				child.Parent = face
+			end
+		end)
 	end)
 	local function syncLayer()
 		base.ZIndex = control.ZIndex
