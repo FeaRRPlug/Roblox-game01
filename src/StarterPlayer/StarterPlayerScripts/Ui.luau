@@ -107,7 +107,7 @@ end
 function Ui.press(button, surface)
 	if not surface then
 		surface = Ui.frame(button,0,0,0,0)
-		surface.Name = "KeyFace"
+		surface.Name = "PressContent"
 		surface.Size = UDim2.fromScale(1,1)
 		surface.BackgroundTransparency = 1
 		local function attach(child)
@@ -139,7 +139,7 @@ end
 function Ui.button(parent,x,y,w,h,content,options)
 	local opts = options or {}
 	local size = UDim2.fromOffset(w,h)
-	local button = if opts.skin == "orange" then UITheme.CreateHazardButton(parent, "Button", size, content or "", opts.source)
+	local button = if opts.skin == "orange" then UITheme.CreateHazardButton(parent, "Button", size, content or "", opts.source, opts.striped)
 		else UITheme.CreateMetalButton(parent, "Button", size, content or "", opts.background, opts.source)
 	button.Position = UDim2.fromOffset(x,y)
 	button.TextSize = opts.size or 14
@@ -236,14 +236,13 @@ function Ui.toggle(parent,x,y,w,h,row)
 	fill.AnchorPoint = Vector2.new(0, .5)
 	fill.Position = UDim2.new(0, 2, .5, 0)
 	local setPosition = animateControl(button, function(alpha)
-		local stretch = math.sin(math.pi * alpha)
 		ring.Position = UDim2.new(alpha, (diameter / 2 + 1) * (1 - 2 * alpha), .5, 0)
-		ring.Size = UDim2.fromOffset(diameter * (1 + .62 * stretch), diameter)
-		dot.Size = UDim2.fromOffset(diameter * (.34 + .66 * stretch), diameter * .34)
-		dot.BackgroundColor3 = switchOff:Lerp(switchOn, math.min(1, alpha * 2))
-		fill.Size = UDim2.new(alpha, diameter * (1 - alpha) - 4, .8, 0)
+		ring.Size = UDim2.fromOffset(diameter, diameter)
+		dot.Size = UDim2.fromOffset(diameter * .34, diameter * .34)
+		dot.BackgroundColor3 = switchOff:Lerp(switchOn, alpha)
+		fill.Size = UDim2.new(1, -4, .78, 0)
 		fill.BackgroundColor3 = switchOn
-		fill.BackgroundTransparency = 1 - math.min(1, alpha * 2)
+		fill.BackgroundTransparency = 1 - alpha
 	end)
 	return button, function(active, text)
 		button.Text = text
@@ -265,7 +264,16 @@ function Ui.slider(parent,x,y,w,h)
 	local strip = fill["Спектр полосы"]
 	strip.AnchorPoint = Vector2.zero
 	strip.Position = UDim2.fromScale(0, 0)
-	local spectrumKeys = strip:FindFirstChildOfClass("UIGradient").Color.Keypoints
+	for _, child in skin:GetChildren() do
+		if child:IsA("GuiObject") and child.Name:sub(1, #"Зона") == "Зона" then child.Visible = false end
+	end
+	local gradient = strip:FindFirstChildOfClass("UIGradient")
+	gradient.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(244, 77, 81)),
+		ColorSequenceKeypoint.new(.5, Color3.fromRGB(255, 207, 59)),
+		ColorSequenceKeypoint.new(1, colors.Mint),
+	})
+	local spectrumKeys = gradient.Color.Keypoints
 	local setPosition = animateControl(button, function(alpha)
 		for i = 2, #spectrumKeys do
 			local left, right = spectrumKeys[i - 1], spectrumKeys[i]
@@ -341,18 +349,19 @@ function Ui.loading(name, order, height)
 	local background=Ui.frame(Ui.backdrop(screen),0,0,0,0,colors.Track)
 	background.Size=UDim2.fromScale(1,1)
 	local group=Instance.new("CanvasGroup")
-	group.Size=UDim2.fromOffset(410,height)
+	group.Size=UDim2.fromOffset(340,height)
 	group.AnchorPoint=Vector2.new(.5,.5)
 	group.Position=UDim2.fromScale(.5,.5)
 	group.BackgroundTransparency=1
 	group.Parent=screen
-	Ui.scaleWithViewport(group,410,height)
+	Ui.scaleWithViewport(group,340,height)
 	local card=UITheme.CreateWindow(group,"Loading",UDim2.new(1,-8,1,-8))
 	card.Position=UDim2.fromOffset(4,4)
-	Ui.frame(card,23,24,30,3,colors.Mint)
-	local title=Ui.label(card,23,40,356,36,"",{heading=true,size=32})
-	local status=Ui.label(card,23,96,356,23,"",{color=colors.Muted})
-	local fill=Ui.bar(card,23,125,356,8)
+	local logo=Ui.plate(card,16,16,300,66,UITheme.Template("5. Главное меню", "Логотип игры"))
+	Ui.label(logo,12,0,38,66,"∪",{heading=true,size=34,color=colors.Yellow,center=true})
+	local title=Ui.label(logo,54,0,232,66,"",{heading=true,size=25,color=colors.Yellow})
+	local status=Ui.label(card,24,246,284,24,"",{color=colors.Muted,center=true})
+	local fill=Ui.bar(card,26,277,280,8)
 	local progressTween
 	local function progress(amount)
 		if progressTween then progressTween:Cancel() end
@@ -400,42 +409,47 @@ function Ui.modal(parent, name, w,h,adaptive)
 	else
 		Ui.scaleWithViewport(box,w,h)
 	end
-	local close = Ui.button(box,0,14,32,28,"×",{size=17,zIndex=10,skin="orange",id=name .. ".close"})
-	close.Position=UDim2.new(1,-46,0,14)
+	local close = Ui.button(box,0,9,30,30,"×",{size=17,zIndex=10,skin="orange",id=name .. ".close"})
+	close.Position=UDim2.new(1,-40,0,9)
 	close:SetAttribute("ModalClose",true)
 	close.ZIndex=10
 	close.Activated:Connect(function()
 		UiSession.show(nil)
 	end)
 	local function visibility()
-		cover.Visible = UiSession.started and UiSession.modal == name
+		cover.Visible = (UiSession.started or name == "settings") and UiSession.modal == name
 	end
 	UiSession.Changed:Connect(visibility)
 	visibility()
 	return box
 end
 
-function Ui.languagePicker(parent,x,y,width,id,onChange)
-	local gap = 7
-	local side = (width-gap)/2
-	local ru = Ui.button(parent,x,y,side,34,"Русский",{id=id .. ".ru"})
-	local en = Ui.button(parent,x+side+gap,y,side,34,"English",{id=id .. ".en"})
-	for code, button in {ru=ru,en=en} do
-		button.Activated:Connect(function()
+function Ui.languagePicker(parent,x,y,width,id,onChange,icon)
+	local picker = Ui.button(parent,x,y,width,38,"",{id=id,zIndex=7})
+	local menu = Ui.plate(parent,x,y-79,width,77)
+	menu.Name = "LanguageOptions"
+	menu.ZIndex = 8
+	menu.Visible = false
+	local function update()
+		local language = if I18n.code() == "ru" then "Русский" else "English"
+		picker.Text = (if icon then "◎  " else "") .. language .. "  ⌄"
+	end
+	picker.Activated:Connect(function() menu.Visible = not menu.Visible end)
+	for i, code in {"ru", "en"} do
+		local option = Ui.button(menu,3,(i-1)*35+3,width-6,34,if code == "ru" then "Русский" else "English",
+			{id=id .. "." .. code,zIndex=9})
+		option.Activated:Connect(function()
+			menu.Visible = false
 			I18n.set(code)
-			if onChange then
-				onChange()
-			end
+			if onChange then onChange() end
 		end)
 	end
-	local function update()
-		for code, button in {ru=ru,en=en} do
-			local current = I18n.code() == code
-			button.BackgroundColor3 = if current then Ui.amber else Ui.inset
-			button.TextColor3 = if current then Ui.amberInk else Ui.ink
-		end
-	end
-	I18n.Changed:Connect(update)
+	local languageChanged = I18n.Changed:Connect(update)
+	local sessionChanged = UiSession.Changed:Connect(function() menu.Visible = false end)
+	picker.Destroying:Once(function()
+		languageChanged:Disconnect()
+		sessionChanged:Disconnect()
+	end)
 	update()
 end
 

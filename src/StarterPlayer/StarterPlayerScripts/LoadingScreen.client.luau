@@ -22,23 +22,27 @@ for _, font in fonts do
 end
 sample:Destroy()
 
-local box,title,status,progress,finish=Ui.loading("Entrance",100,294)
-local zone = Ui.label(box,23,78,356,17,"",{color=Ui.muted})
-local choose = Ui.label(box,23,153,356,20,"",{color=Ui.muted})
-Ui.languagePicker(box,23,179,356,"entrance.language")
-local continue = Ui.button(box,23,229,356,36,"",{skin="orange",id="entrance.continue",
+local box,title,status,progress,finish=Ui.loading("Entrance",100,310)
+title.Text = "MAGNET JUNKYARD"
+local continue = Ui.button(box,30,99,272,46,"",{size=19,skin="orange",striped=true,id="entrance.continue",
 	source=UITheme.Template("5. Главное меню", "Кнопка: Продолжить", "Поверхность")})
+local settings = Ui.button(box,30,154,272,41,"",{size=17,id="entrance.settings"})
+settings.Activated:Connect(function() UiSession.show("settings") end)
+Ui.languagePicker(box,30,204,272,"entrance.language",nil,true)
+local group = box.Parent
+local settingsChanged = UiSession.Changed:Connect(function()
+	group.Visible = UiSession.modal ~= "settings"
+end)
+group.Destroying:Once(function() settingsChanged:Disconnect() end)
 ReplicatedFirst:RemoveDefaultLoadingScreen()
 
 local ready, incomplete = false,false
 local stage = "load.server"
 local done,total = 0,0
 local function render()
-	title.Text = I18n.t("game")
-	zone.Text = I18n.t("biome")
+	settings.Text = "⚙  " .. I18n.t("settings")
 	status.Text = if stage=="load.content" then I18n.t(stage,done,total) else I18n.t(stage)
-	choose.Text = I18n.t("load.language")
-	continue.Text = I18n.t("continue")
+	continue.Text = "▶  " .. I18n.t("continue")
 	continue.Active = ready
 	continue.Interactable = ready
 	continue.Selectable = ready

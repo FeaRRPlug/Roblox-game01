@@ -24,7 +24,7 @@ local FlightUI=require(script.Parent:WaitForChild("FlightUI"))
 local CampaignUI=require(script.Parent:WaitForChild("CampaignUI"))
 local Hud = {}
 local gui = Ui.screen("MagnetHud", 10)
-local panels = Ui.screen("MagnetPanels", 41)
+local panels = Ui.screen("MagnetPanels", 101)
 local colors = UITheme.Colors
 local root = Ui.frame(gui, 0, 0, 0, 0)
 root.Name = "SafeArea"
@@ -116,12 +116,12 @@ local function bar(parent, name, y, padding, height)
 	track.Position = UDim2.fromOffset(padding, y)
 	return fill
 end
-local objectiveBar = bar(objective, "BuildProgress", 46, 12, 8)
+local objectiveBar = bar(objective, "BuildProgress", 44, 12, 10)
 
 local function shortcut(parent, name, hudName)
 	local size = UDim2.fromOffset(144, 44)
 	local button = if hudName then UITheme.CreateHazardButton(parent, name, size, "",
-		UITheme.Template("6. Игровой HUD", "HUD: " .. hudName, "Кнопка: " .. hudName, "Поверхность"))
+		UITheme.Template("6. Игровой HUD", "HUD: " .. hudName, "Кнопка: " .. hudName, "Поверхность"), false)
 		else UITheme.CreateMetalButton(parent, name, size, "")
 	if not hudName then
 		local padding = Instance.new("UIPadding")
@@ -150,36 +150,48 @@ navLayout.CellPadding = UDim2.fromOffset(6, 6)
 navLayout.SortOrder = Enum.SortOrder.LayoutOrder
 navLayout.Parent = navigation
 local upgrades = shortcut(navigation, "ResearchShortcut", "Исследования")
+upgrades.LayoutOrder = 0
 upgrades.Activated:Connect(TreeUI.toggle)
 local shopButton = shortcut(navigation, "ProgramShortcut")
-shopButton.LayoutOrder = 1
+shopButton.LayoutOrder = 2
 shopButton.Activated:Connect(function()
 	if Hud.state and Hud.state.biome ~= "earth" then RocketUI.toggle() else ProgramUI.toggle() end
 end)
 local collectionButton = shortcut(navigation, "CollectionShortcut", "Коллекция")
-collectionButton.LayoutOrder = 2
+collectionButton.LayoutOrder = 1
 collectionButton.Activated:Connect(CollectionUI.toggle)
 local inviteButton = shortcut(navigation, "InviteShortcut")
 inviteButton.LayoutOrder = 3
 inviteButton.Activated:Connect(InviteUI.toggle)
 local premium=shortcut(navigation,"PremiumShortcut","Магазин")
 premium.LayoutOrder=4
+premium.AnchorPoint = Vector2.new(1, 1)
 local bindPremium=require(script.Parent:WaitForChild("PassShopUI"))
 bindPremium(premium)
 
-local cargoBox = window("Cargo", 188, 64, 21)
+local cargoBox = window("Cargo", 188, 64)
 cargoBox.AnchorPoint = Vector2.new(0, 1)
 local cargo = label(cargoBox, "Load", UDim2.new(1, -24, 0, 23), 17, colors.Text, true)
 cargo.Position = UDim2.fromOffset(12, 5)
-local cargoBar = bar(cargoBox, "Capacity", 29, 12, 10)
+local cargoTrack, cargoBar = UITheme.CreateProgressBar(cargoBox, "Capacity", UDim2.new(1,-56,0,10))
+cargoTrack.Position = UDim2.fromOffset(45,29)
+cargoBar.BackgroundColor3 = colors.Yellow
 local radius = label(cargoBox, "MagnetRadius", UDim2.new(1, -24, 0, 17), 13, colors.Muted)
 radius.Position = UDim2.fromOffset(12, 42)
 
 local pulse = shortcut(root, "PulseShortcut", "Импульс")
+local cargoBadge = Ui.frame(cargoBox,7,9,32,44,colors.Yellow)
+Ui.corner(cargoBadge,5)
+Ui.label(cargoBadge,0,0,32,44,"▤",{heading=true,size=22,color=colors.DarkText,center=true})
+cargo.Position = UDim2.fromOffset(44, 5)
+cargo.Size = UDim2.new(1, -50, 0, 23)
+radius.Position = UDim2.fromOffset(44,42)
+radius.Size = UDim2.new(1,-50,0,17)
 pulse.AnchorPoint = Vector2.new(1, 1)
 local pulseTrack, pulseCharge = UITheme.CreateProgressBar(pulse, "Charge", UDim2.new(1, -24, 0, 4),
 	UITheme.Template("6. Игровой HUD", "HUD: Импульс", "Заряд импульса 60%"))
 pulseTrack.Position = UDim2.new(0, 12, 1, -6)
+pulseCharge.BackgroundColor3 = colors.Yellow
 local hintStrip = window("Controls", 410, 34)
 hintStrip.AnchorPoint = Vector2.new(.5, 1)
 hintStrip.Position = UDim2.new(.5, 0, 1, -10)
@@ -252,18 +264,30 @@ local function layoutHud()
 	local compactHudWidth = if compactNav and dockOpen then width - dockWidth - 10 else width
 	local settingsWidth = if narrow then 96 else 124
 	utility.Size = UDim2.fromOffset(settingsWidth, 44)
-	stats.Position = UDim2.fromOffset(10, 10)
+	stats.AnchorPoint = Vector2.new(if narrow then 0 else 1, 0)
+	stats.Position = if narrow then UDim2.fromOffset(10,10) else UDim2.new(1,-settingsWidth-18,0,10)
 	stats.Size = UDim2.fromOffset(if narrow then math.min(224, width - settingsWidth - 28) else 224, 62)
 	topStack.Position = UDim2.new(.5, 0, 0, if narrow then 72 else 10)
 	local objectiveWidth = if compactNav and dockOpen then width - 2 * (dockWidth + 18) else width - 20
+	if not narrow then
+		local totalRight = settingsWidth + stats.Size.X.Offset + 26
+		topStack.Position = UDim2.fromOffset(math.min(width / 2, width - totalRight - 144), 10)
+	end
+	local sidebar = not narrow and height >= 500
+	premium.Parent = if sidebar then root else navigation
+	premium.AnchorPoint = if sidebar then Vector2.one else Vector2.zero
+	if sidebar then
+		premium.Size = UDim2.fromOffset(120,44)
+		premium.Position = UDim2.new(1,-10,1,if touch then -126 else -10)
+	end
 	objective.Size = UDim2.fromOffset(math.min(280, objectiveWidth), 62)
 	local columns = if compactNav then 5 elseif portrait then 2 else 1
 	local cellWidth = if compactNav then math.min(146,math.floor((compactHudWidth - 38) / 5))
 		elseif portrait then math.min(146, math.floor((width - 32) / 3)) else 146
 	navLayout.FillDirectionMaxCells = columns
 	navLayout.CellSize = UDim2.fromOffset(cellWidth, 44)
-	navigation.Size = UDim2.fromOffset(columns * (cellWidth + 6) - 6, math.ceil(5 / columns) * 50 - 6)
-	local navY = if narrow then 174 elseif short then 112 else math.max(112, math.floor(height * .28))
+	navigation.Size = UDim2.fromOffset(columns * (cellWidth + 6) - 6, math.ceil((if sidebar then 4 else 5) / columns) * 50 - 6)
+	local navY = if narrow then 174 elseif sidebar then 222 else 112
 	navigation.Position = UDim2.fromOffset(10, navY)
 
 	local trackerWidth = if portrait then math.min(224, width - cellWidth - 26) else 224
@@ -286,7 +310,14 @@ local function layoutHud()
 	end
 
 	local bottomGap = if touch then (if short then 82 else 126) else 10
-	if compactNav then
+	if sidebar then
+		cargoBox.AnchorPoint = Vector2.zero
+		cargoBox.Position = UDim2.fromOffset(10,100)
+		cargoBox.Size = UDim2.fromOffset(146,64)
+		pulse.AnchorPoint = Vector2.zero
+		pulse.Position = UDim2.fromOffset(10,170)
+		pulse.Size = UDim2.fromOffset(146,46)
+	elseif compactNav then
 		cargoBox.AnchorPoint = Vector2.zero
 		cargoBox.Position = UDim2.fromOffset(10, 224)
 		cargoBox.Size = UDim2.fromOffset(122, 64)
@@ -337,52 +368,73 @@ local function layoutHud()
 	local dockBottom = if narrow then 16 else bottomGap + 48
 	RocketUI.dock(dockTop, dockWidth, height - dockTop - dockBottom)
 	hintStrip.Visible = UserInputService.PreferredInput == Enum.PreferredInput.KeyboardAndMouse
-		and width >= 820 and not short
+		and (sidebar or width >= 820) and not short
 	fitHudOverlays()
 end
 root:GetPropertyChangedSignal("AbsoluteSize"):Connect(layoutHud)
 Tutorial.VisibilityChanged:Connect(fitHudOverlays)
 layoutHud()
 
-local settings = Ui.modal(panels,"settings",400,530)
-local settingsTitle = Ui.label(settings,21,13,180,30,"",{heading=true,size=22})
-local saveButton = Ui.button(settings,211,12,133,34,"",{id="settings.save",skin="orange",
-	source=UITheme.Template("8. Настройки", "Кнопка: Сохранить", "Поверхность")})
+local settings = Ui.modal(panels,"settings",400,372)
+Ui.label(settings,16,6,24,36,"⚙",{heading=true,size=21,color=colors.Yellow,center=true})
+local settingsTitle = Ui.label(settings,46,6,155,36,"",{heading=true,size=22})
+local balanceBadge = Ui.plate(settings,207,11,70,25)
+local balanceValue = Ui.label(balanceBadge,4,0,62,25,"",{heading=true,color=colors.Yellow,center=true,size=13})
+local workshopBadge = Ui.plate(settings,283,11,70,25)
+local workshopValue = Ui.label(workshopBadge,4,0,62,25,"",{heading=true,color=colors.Mint,center=true,size=13})
+local saveStatus = Ui.label(settings,17,313,196,42,"",{color=Ui.muted})
+local saveButton = Ui.button(settings,218,313,165,42,"",{id="settings.save",skin="orange",striped=true})
 saveButton.Activated:Connect(function()
 	local current=Hud.state
 	if current and current.rebirthReady and current.saveStatus~="session" and current.saveStatus~="pending" then
 		remotes.StateRequest:FireServer("save")
 	end
+	if not UiSession.started then UiSession.show(nil) end
 end)
-local language = Ui.label(settings,21,57,351,22,"",{color=Ui.muted})
-Ui.languagePicker(settings,21,85,358,"settings.language",I18n.save)
-Ui.frame(settings,21,136,358,1,Ui.line)
+
+local body = Instance.new("ScrollingFrame")
+body.Name = "SettingsRows"
+body.Position = UDim2.fromOffset(16,54)
+body.Size = UDim2.fromOffset(368,250)
+body.BackgroundTransparency = 1
+body.BorderSizePixel = 0
+body.ScrollBarThickness = 4
+body.CanvasSize = UDim2.fromOffset(0,395)
+body.Parent = settings
 local toggles = {}
 for i,key in {"sound","music","effects"} do
-	local y = 149+(i-1)*44
+	local y = (i-1)*49
 	local rowSource = UITheme.Template("8. Настройки", "Строка: " .. ({"Звук","Музыка","Эффекты"})[i])
-	local row = Ui.plate(settings,21,y,358,36,rowSource)
-	local label = Ui.label(row,10,1,250,34,"")
-	local button, set = Ui.toggle(row,280,4,69,28,rowSource)
+	local row = Ui.plate(body,0,y,358,43,rowSource)
+	Ui.label(row,9,0,26,43,({"◖","♫","✦"})[i],{size=18,color=Ui.ink,center=true})
+	local caption = Ui.label(row,42,0,225,43,"",{heading=true,size=16})
+	local button, set = Ui.toggle(row,288,9,58,25,rowSource)
 	UITheme.RegisterElement("settings." .. key, button)
 	button.Activated:Connect(function() UiSession.set(key,not UiSession[key]) end)
-	toggles[key] = {label=label,set=set}
+	toggles[key] = {label=caption,set=set}
 end
 
-local mouse = Ui.label(settings,21,288,275,19,"",{size=13})
-local amount = Ui.label(settings,310,288,66,19,"",{size=13,right=true})
-local slider, setSlider = Ui.slider(settings,21,322,358,18)
+local sensitivityRow = Ui.plate(body,0,147,358,43)
+Ui.label(sensitivityRow,9,0,26,43,"⊙",{size=18,center=true})
+local mouse = Ui.label(sensitivityRow,42,0,155,43,"",{heading=true,size=14})
+local amount = Ui.label(sensitivityRow,195,0,40,43,"",{size=12,right=true})
+local slider, setSlider = Ui.slider(sensitivityRow,245,8,102,27)
 UITheme.RegisterElement("settings.sensitivity", slider)
-local tutorialButton = Ui.button(settings,21,366,358,43,"",{size=17,skin="orange"})
+local languageRow = Ui.plate(body,0,196,358,43)
+Ui.label(languageRow,9,0,26,43,"◎",{size=19,center=true})
+local language = Ui.label(languageRow,42,0,148,43,"",{heading=true,size=16})
+Ui.languagePicker(body,206,198,144,"settings.language",I18n.save)
+
+local tutorialButton = Ui.button(body,0,245,358,43,"",{size=16})
 UITheme.RegisterElement("settings.tutorial", tutorialButton)
 tutorialButton.Activated:Connect(function()
 	UiSession.show(nil)
 	Tutorial.start()
 end)
-local rewardStatus = Ui.label(settings,21,418,358,22,"",{color=Ui.muted})
+local rewardStatus = Ui.label(body,0,293,358,22,"",{color=Ui.muted})
 local promo = Instance.new("TextBox")
 promo.Name = "PromoCode"
-promo.Position = UDim2.fromOffset(21,446)
+promo.Position = UDim2.fromOffset(0,320)
 promo.Size = UDim2.fromOffset(223,40)
 promo.BackgroundColor3 = Ui.inset
 promo.TextColor3 = Ui.ink
@@ -391,10 +443,10 @@ promo.FontFace = UITheme.Body
 promo.TextSize = 17
 promo.Text = ""
 promo.ClearTextOnFocus = false
-promo.Parent = settings
+promo.Parent = body
 Ui.corner(promo,6)
-local redeem = Ui.button(settings,252,446,127,40,"",{id="settings.redeem"})
-local promoStatus = Ui.label(settings,21,494,358,22,"",{color=Ui.amber})
+local redeem = Ui.button(body,231,320,127,40,"",{id="settings.redeem"})
+local promoStatus = Ui.label(body,0,367,358,22,"",{color=Ui.amber})
 local function submitPromo()
 	if redeem.Interactable and #promo.Text>0 and #promo.Text<=32 then
 		remotes.YardRequest:FireServer("promo",promo.Text)
@@ -431,8 +483,16 @@ local function refreshModal()
 		settingsTitle.Text = I18n.t("settings")
 		local current=Hud.state
 		local status=current and current.saveStatus or "loading"
-		saveButton.Text=I18n.t(if status=="saved" then "save.action" else "save."..status)
-		if status=="saved" then settingsTitle.Text..=" · "..I18n.t("save.saved") end
+		balanceBadge.Visible = current ~= nil
+		workshopBadge.Visible = current ~= nil
+		balanceValue.Text = "● " .. math.floor(current and current.coins or 0)
+		workshopValue.Text = "◆ " .. math.floor(current and current.rebirthCoins or 0)
+		saveButton.Text = I18n.t("save.action")
+		saveButton.Interactable = not UiSession.started or (current ~= nil and current.rebirthReady
+			and status ~= "session" and status ~= "pending")
+		saveStatus.Text = (if status == "saved" then "✓  " else "") .. I18n.t("save." .. status)
+		saveStatus.TextColor3 = if status == "saved" then colors.Mint else colors.Muted
+		body.CanvasSize = UDim2.fromOffset(0,if UiSession.started then 395 else 239)
 		tutorialButton.Visible=current~=nil and current.biome=="earth" and current.rebirthReady
 		tutorialButton.Text = I18n.t("tutorial.replay")
 		rewardStatus.Text = I18n.t("rewards.status",current and current.dailyStreak or 0,current and current.friendBonus or 0)
@@ -457,8 +517,8 @@ end
 
 local pulseDuration = Config.Magnet.ImpulseCooldown
 local function refreshPulse(cool)
-	pulse.Text = if cool > 0 then I18n.t("impulse.time", cool)
-		else I18n.t(if UserInputService.PreferredInput == Enum.PreferredInput.KeyboardAndMouse then "hud.pulse" else "impulse")
+	pulse.Text = "ϟ  " .. (if cool > 0 then I18n.t("impulse.time", cool)
+		else I18n.t(if UserInputService.PreferredInput == Enum.PreferredInput.KeyboardAndMouse then "hud.pulse" else "impulse"))
 	pulse.Interactable = cool <= 0
 end
 
@@ -480,7 +540,7 @@ local function refresh()
 	local built, total = state.rocketBlocks or 0,state.rocketTotal or RocketProgress.TotalBlocks
 	local cool = math.ceil(state.impulseCooldown or 0)
 	gui.Enabled = UiSession.started and (UiSession.modal==nil or UiSession.modal=="rocket")
-	coinsLabel.Text = I18n.t("money")
+	coinsLabel.Text = "●  " .. I18n.t("money")
 	coins.Text = tostring(math.floor(state.coins or 0))
 	incomeLabel.Text = I18n.t("income")
 	income.Text = string.format("+%.1f",state.income or 0)
@@ -495,16 +555,16 @@ local function refresh()
 	end
 	progressButton.TextColor3=if waiting then colors.Yellow else colors.Text
 	objectiveBar.Size=UDim2.fromScale(math.clamp(built/total,0,1),1)
-	utility.Text = I18n.t("settings")
-	upgrades.Text = I18n.t("research.title")
+	utility.Text = "⚙  " .. I18n.t("settings")
+	upgrades.Text = "⚗  " .. I18n.t("research.title")
 	shopButton.Text=I18n.t(if localJob then "route.short" else "program.shortcut")
 	local found=0
 	for _,count in state.scrapCollection or {} do
 		if count>0 then found+=1 end
 	end
-	collectionButton.Text=I18n.t("scrap.button",found,#ScrapData.Order)
+	collectionButton.Text="▱  " .. I18n.t("scrap.button",found,#ScrapData.Order)
 	inviteButton.Text=I18n.t("hud.invite")
-	trackerTitle.Text=I18n.t("yard.contracts")
+	trackerTitle.Text="☷  " .. I18n.t("yard.contracts")
 	activeRows=0
 	for _,job in Yard.Contracts do
 		local ui=trackerRows[job.id]

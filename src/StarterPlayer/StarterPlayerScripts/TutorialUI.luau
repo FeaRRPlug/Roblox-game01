@@ -38,26 +38,33 @@ function Tutorial.isVisible()
 	return shown
 end
 
+local cardWidth, cardHeight = 370, 196
 local gui = Ui.screen("JunkyardTutorial",21)
 local card = Instance.new("CanvasGroup")
 card.Name = "TutorialCard"
-card.Size = UDim2.fromOffset(370,164)
+card.Size = UDim2.fromOffset(cardWidth,cardHeight)
 card.AnchorPoint = Vector2.new(.5,0)
 card.BackgroundTransparency = 1
 card.Parent = gui
-local panel = UITheme.CreateWindow(card,"Panel",UDim2.fromScale(1,1))
+local panel = UITheme.CreateWindow(card,"Panel",UDim2.fromScale(1,1),50)
 local showCard = Ui.fade(card)
 local cardScale = Instance.new("UIScale")
 cardScale.Parent = card
-local tracker = Ui.label(panel,14,9,180,22,"",{size=14,color=Ui.amber})
-local direction = Ui.label(panel,236,9,118,22,"",{size=14,right=true,color=Ui.amber})
-local title = Ui.label(panel,14,29,336,29,"",{heading=true,size=22})
-local detail = Ui.label(panel,15,59,340,48,"",{size=15})
+Ui.label(panel,14,6,24,28,"◆",{size=17,color=Ui.amber,center=true})
+local tracker = Ui.label(panel,43,6,188,28,"",{size=19,heading=true})
+local direction = Ui.label(panel,235,6,120,28,"",{size=14,right=true,color=Ui.amber})
+local bar, track = Ui.bar(panel,15,37,340,9)
+bar.BackgroundColor3 = UITheme.Colors.Orange
+local stepCard = Ui.plate(panel,15,62,340,74,UITheme.Template("7. Обучение 2/5", "Подсказка шага"))
+local stepIcon = Ui.label(stepCard,8,2,35,69,"",{heading=true,size=24,color=Color3.fromRGB(180,212,239),center=true})
+local title = Ui.label(stepCard,50,5,241,24,"",{heading=true,size=17})
+local detail = Ui.label(stepCard,50,31,241,39,"",{size=13})
 detail.TextWrapped = true
 detail.TextYAlignment = Enum.TextYAlignment.Top
-local skip = Ui.button(panel,13,111,139,44,"",{size=15,id="tutorial.skip"})
-local nextButton = Ui.button(panel,222,111,134,44,"",{size=16,skin="orange",id="tutorial.next"})
-local bar = Ui.bar(panel,159,130,56,5)
+local keyHint = Ui.plate(stepCard,294,19,36,36,UITheme.Template("7. Обучение 2/5", "Подсказка шага", "Клавиша E"))
+Ui.label(keyHint,0,0,36,36,"E",{heading=true,size=20,color=Ui.amber,center=true})
+local skip = Ui.button(panel,15,145,111,42,"",{size=14,id="tutorial.skip"})
+local nextButton = Ui.button(panel,135,145,220,42,"",{size=17,skin="orange",id="tutorial.next"})
 
 local marker = Instance.new("BillboardGui")
 marker.Name = "TutorialTarget"
@@ -77,9 +84,9 @@ function Tutorial.cardBounds(view)
 	local touch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
 	local desiredGap = if touch and not compact then 105 elseif touch then 72 else 46
 	local availableHeight = math.max(1, view.Y - safeTop - 8)
-	local scale = math.min(1, math.max(1,view.X-20)/370, availableHeight/164)
-	local bottomGap = math.clamp(view.Y-safeTop-164*scale,8,desiredGap)
-	local width, height = 370*scale, 164*scale
+	local scale = math.min(1, math.max(1,view.X-20)/cardWidth, availableHeight/cardHeight)
+	local bottomGap = math.clamp(view.Y-safeTop-cardHeight*scale,8,desiredGap)
+	local width, height = cardWidth*scale, cardHeight*scale
 	return Rect.new((view.X-width)/2,view.Y-bottomGap-height,(view.X+width)/2,view.Y-bottomGap), scale
 end
 
@@ -136,6 +143,7 @@ local function stepMarker(step)
 	return findMarker(step.path)
 end
 
+local stepIcons = {collect="◆", press="▰", research="⚗", contracts="☷", sort="⚙", collection="▱", drones="✦", launch="▲"}
 local function refresh()
 	local step = currentStep()
 	local earth = lastState and lastState.biome == "earth"
@@ -159,6 +167,11 @@ local function refresh()
 	tracker.Text = if earth then I18n.t("tutorial.step",index,#steps) else I18n.t("flight."..step.id)
 	title.Text = I18n.t("tutorial."..step.id)
 	markerText.Text = title.Text
+	stepIcon.Text = stepIcons[step.id] or "◆"
+	keyHint.Visible = step.id == "press" and UserInputService.PreferredInput == Enum.PreferredInput.KeyboardAndMouse
+	local textWidth = if keyHint.Visible then 241 else 278
+	title.Size = UDim2.fromOffset(textWidth,24)
+	detail.Size = UDim2.fromOffset(textWidth,39)
 	local key = "tutorial."..step.id.."Info"
 	if step.id == "ceres" and lastState.towing then
 		key = "tutorial.ceresTowInfo"
@@ -169,8 +182,10 @@ local function refresh()
 	end
 	detail.Text = if step.id == "press" then I18n.t(key,lastState.unitsPerBlock or 10) else I18n.t(key)
 	skip.Visible = earth
-	nextButton.Text = I18n.t(if not earth or index==#steps then "tutorial.close" else "tutorial.next")
-	bar.Visible = earth
+	nextButton.Text = if not earth or index==#steps then I18n.t("tutorial.close") else I18n.t("tutorial.next") .. " >"
+	nextButton.Position = UDim2.fromOffset(if earth then 135 else 15,145)
+	nextButton.Size = UDim2.fromOffset(if earth then 220 else 340,42)
+	track.Visible = earth
 	bar.Size = UDim2.fromScale((index or 0)/#steps,1)
 	if not part then direction.Text = "" end
 end
@@ -248,6 +263,7 @@ nextButton.Activated:Connect(function()
 end)
 skip.Activated:Connect(finish)
 I18n.Changed:Connect(refresh)
+UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(refresh)
 UiSession.Changed:Connect(function()
 	autoStart()
 	if lastState and lastState.biome=="earth" and (
