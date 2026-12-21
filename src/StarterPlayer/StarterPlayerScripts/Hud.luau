@@ -185,6 +185,88 @@ Ui.corner(cargoBadge,5)
 Ui.label(cargoBadge,0,0,32,44,"▤",{heading=true,size=22,color=colors.DarkText,center=true})
 cargo.Position = UDim2.fromOffset(44, 5)
 cargo.Size = UDim2.new(1, -50, 0, 23)
+local cargoButton=Instance.new("TextButton")
+cargoButton.Name="BackpackShortcut"
+cargoButton.Text=""
+cargoButton.BackgroundTransparency=1
+cargoButton.Size=UDim2.fromScale(1,1)
+cargoButton.Parent=cargoBox
+cargoButton.Activated:Connect(function() UiSession.toggle("backpack") end)
+
+local refreshCargoPanels
+do
+	local box=Ui.modal(panels,"backpack",420,248)
+	local title=Ui.label(box,16,8,232,32,"",{heading=true,size=24})
+	local total=Ui.label(box,249,8,119,32,"",{right=true,color=Ui.amber})
+	local source=UITheme.Template("30. Рюкзак")
+	local stock={}
+	for i,item in {"Металл","Механизмы","Сплавы"} do
+		local plate=Ui.plate(box,16+(i-1)*131,56,126,91,source["Ресурс: "..item])
+		plate.InnerRim.UIStroke.Color=({Color3.fromRGB(205,105,110),Color3.fromRGB(98,157,236),Color3.fromRGB(171,120,222)})[i]
+		local name=Ui.label(plate,5,8,116,29,"",{center=true})
+		local value=Ui.label(plate,5,38,116,42,"",{heading=true,size=30,center=true})
+		stock[i]={name=name,value=value}
+	end
+	local groove=Ui.plate(box,16,155,388,30,source["Заполнение рюкзака"])
+	local fill=Ui.bar(groove,12,10,364,10)
+	fill.BackgroundColor3=Ui.amber
+	local close=Ui.button(box,16,193,388,42,"",{skin="orange",striped=false})
+	close.Activated:Connect(function() UiSession.show(nil) end)
+
+	local press=Ui.modal(panels,"press",438,248)
+	local pressTitle=Ui.label(press,16,8,364,32,"",{heading=true,size=24})
+	local pressSource=UITheme.Template("25. Пресс")
+	local input=Ui.plate(press,16,57,195,121,pressSource["Входящий груз"])
+	local output=Ui.plate(press,227,57,195,121,pressSource["Выход пресса"])
+	output.InnerRim.UIStroke.Color=colors.Mint
+	local inputTitle=Ui.label(input,11,7,173,27,"",{heading=true})
+	local loadValue=Ui.label(input,11,34,173,42,"",{heading=true,size=29})
+	local loadFill=Ui.bar(input,11,94,173,10)
+	loadFill.BackgroundColor3=Ui.amber
+	local outputTitle=Ui.label(output,11,7,173,27,"",{heading=true})
+	local blocks=Ui.label(output,11,39,173,33,"",{heading=true,size=18,color=colors.Mint})
+	local coins=Ui.label(output,11,80,173,28,"",{heading=true,color=Ui.amber})
+	local cancel=Ui.button(press,16,190,195,44,"")
+	local process=Ui.button(press,227,190,195,44,"",{skin="orange",striped=false,
+		source=pressSource["Кнопка: Переработать"]["Поверхность"]})
+	local pressRemote=remotes:WaitForChild("PressRequest")
+	pressRemote.OnClientEvent:Connect(function()
+		if UiSession.started and UiSession.modal==nil then UiSession.show("press") end
+	end)
+	cancel.Activated:Connect(function() UiSession.show(nil) end)
+	process.Activated:Connect(function()
+		if UiSession.modal~="press" or not process.Interactable then return end
+		UiSession.show(nil)
+		pressRemote:FireServer()
+	end)
+	refreshCargoPanels=function(state,load,capacity)
+		local fraction=math.clamp(load/math.max(capacity,1),0,1)
+		if UiSession.modal=="backpack" then
+			title.Text=I18n.t("backpack.title")
+			total.Text=("%d / %d"):format(load,capacity)
+			local values=state.refinery or {}
+			for i,key in {"steel","machines","alloys"} do
+				stock[i].name.Text=I18n.t(if i==1 then "backpack.metal" else "refinery."..key)
+				stock[i].value.Text=tostring(values[key] or 0)
+			end
+			fill.Size=UDim2.fromScale(fraction,1)
+			close.Text=I18n.t("ui.close")
+		elseif UiSession.modal=="press" then
+			local batch=math.floor(load/(state.unitsPerBlock or Config.Economy.UnitsPerBlock))
+			pressTitle.Text=I18n.t("press.title")
+			inputTitle.Text=I18n.t("press.input")
+			outputTitle.Text=I18n.t("press.output")
+			loadValue.Text=("%d / %d"):format(load,capacity)
+			loadFill.Size=UDim2.fromScale(fraction,1)
+			blocks.Text=I18n.t("press.blocks",batch)
+			coins.Text=I18n.t("press.coins",batch*Config.Economy.DepositBonus)
+			cancel.Text=I18n.t("ui.close")
+			process.Text=I18n.t("press.process")
+			process.Interactable=batch>0 and state.rebirthReady==true
+			process.Selectable=process.Interactable
+		end
+	end
+end
 radius.Position = UDim2.fromOffset(44,42)
 radius.Size = UDim2.new(1,-50,0,17)
 pulse.AnchorPoint = Vector2.new(1, 1)
@@ -431,31 +513,111 @@ tutorialButton.Activated:Connect(function()
 	UiSession.show(nil)
 	Tutorial.start()
 end)
-local rewardStatus = Ui.label(body,0,293,358,22,"",{color=Ui.muted})
-local promo = Instance.new("TextBox")
-promo.Name = "PromoCode"
-promo.Position = UDim2.fromOffset(0,320)
-promo.Size = UDim2.fromOffset(223,40)
-promo.BackgroundColor3 = Ui.inset
-promo.TextColor3 = Ui.ink
-promo.PlaceholderColor3 = Ui.muted
-promo.FontFace = UITheme.Body
-promo.TextSize = 17
-promo.Text = ""
-promo.ClearTextOnFocus = false
-promo.Parent = body
-Ui.corner(promo,6)
-local redeem = Ui.button(body,231,320,127,40,"",{id="settings.redeem"})
-local promoStatus = Ui.label(body,0,367,358,22,"",{color=Ui.amber})
-local function submitPromo()
-	if redeem.Interactable and #promo.Text>0 and #promo.Text<=32 then
-		remotes.YardRequest:FireServer("promo",promo.Text)
+local refreshRewards
+local dailyReward,dailyShown
+local receiveRewards
+do
+	local daily=Ui.modal(panels,"dailyReward",432,325)
+	local dailyTitle=Ui.label(daily,17,8,355,32,"",{heading=true,size=23})
+	local subtitle=Ui.label(daily,16,49,400,27,"",{color=Ui.amber})
+	local source=UITheme.Template("39. Ежедневная награда")
+	local days={}
+	for i,amount in Config.Economy.DailyRewards do
+		local last=i==7
+		local skin=source[if last then "День 7 · награда" else "День "..i]
+		local x,y,w=if last then 16 else 16+(i-1)%3*135, if last then 218 else 80+math.floor((i-1)/3)*69, if last then 400 else 130
+		local plate=Ui.plate(daily,x,y,w,if last then 43 else 61,skin)
+		local day=Ui.label(plate,8,4,112,22,"",{heading=true})
+		local value=Ui.label(plate,if last then 264 else 8,if last then 4 else 26,114,29,"+"..amount,{heading=true,size=19,right=last})
+		days[i]={plate=plate,day=day,value=value}
+	end
+	local later=Ui.button(daily,16,270,194,41,"")
+	local acknowledge=Ui.button(daily,222,270,194,41,"",{skin="orange",striped=false,
+		source=source["Кнопка: Забрать"]["Поверхность"]})
+	for _,button in {later,acknowledge} do
+		button.Activated:Connect(function() UiSession.show(nil) end)
+	end
+
+	local rewardStatus=Ui.label(body,0,293,358,23,"",{color=Ui.muted})
+	local promoButton=Ui.button(body,0,320,178,43,"",{id="settings.redeem"})
+	local dailyButton=Ui.button(body,185,320,173,43,"",{id="settings.dailyReward"})
+	dailyButton.Activated:Connect(function() UiSession.show("dailyReward") end)
+	promoButton.Activated:Connect(function() UiSession.show("promoCode") end)
+	local promoBox=Ui.modal(panels,"promoCode",408,248)
+	local promoTitle=Ui.label(promoBox,16,8,338,32,"",{heading=true,size=24})
+	local skin=UITheme.Template("38. Промокод")
+	local field=Ui.plate(promoBox,16,56,376,47,skin["Поле ввода кода"])
+	field.InnerRim.UIStroke.Color=Ui.amber
+	local promo=Instance.new("TextBox")
+	promo.Name="PromoCode"
+	promo.Position=UDim2.fromOffset(10,4)
+	promo.Size=UDim2.new(1,-20,1,-8)
+	promo.BackgroundTransparency=1
+	promo.TextColor3=Ui.ink
+	promo.PlaceholderColor3=Ui.muted
+	promo.FontFace=UITheme.Body
+	promo.TextSize=17
+	promo.Text=""
+	promo.ClearTextOnFocus=false
+	promo.Parent=field
+	local promoStatus=Ui.label(Ui.plate(promoBox,16,112,376,32,skin["Статус ввода"]),10,0,356,32,"",{color=colors.Mint})
+	local hint=Ui.label(promoBox,16,151,376,32,"",{color=Ui.muted})
+	local back=Ui.button(promoBox,16,190,178,42,"")
+	local redeem=Ui.button(promoBox,204,190,188,42,"",{skin="orange",striped=false,
+		source=skin["Кнопка: Активировать"]["Поверхность"]})
+	back.Activated:Connect(function() UiSession.show("settings") end)
+	local lastPromo,promoArg
+	local function submitPromo()
+		if UiSession.modal=="promoCode" and redeem.Interactable and #promo.Text>0 and #promo.Text<=32 then
+			remotes.YardRequest:FireServer("promo",promo.Text)
+		end
+	end
+	redeem.Activated:Connect(submitPromo)
+	promo.FocusLost:Connect(function(enterPressed)
+		if enterPressed then submitPromo() end
+	end)
+	refreshRewards=function(state)
+		promoButton.Text=I18n.t("rewards.code")
+		dailyButton.Text=I18n.t("rewards.title")
+		dailyButton.Interactable=state~=nil and (state.dailyStreak or 0)>0
+		dailyButton.Selectable=dailyButton.Interactable
+		rewardStatus.Text=I18n.t("rewards.status",state and state.dailyStreak or 0,state and state.friendBonus or 0)
+		if UiSession.modal=="promoCode" then
+			promoTitle.Text=I18n.t("rewards.code")
+			promo.PlaceholderText=I18n.t("rewards.code")
+			hint.Text=I18n.t("rewards.codeHint")
+			back.Text=I18n.t("ui.back")
+			redeem.Text=I18n.t("rewards.redeem")
+			redeem.Interactable=state~=nil and state.rebirthReady==true
+			redeem.Selectable=redeem.Interactable
+			promoStatus.Text=I18n.t(lastPromo or "rewards.codeReady",promoArg)
+			promoStatus.TextColor3=if lastPromo=="rewards.invalid" or lastPromo=="rewards.used" then Ui.amber else colors.Mint
+		elseif UiSession.modal=="dailyReward" and state then
+			dailyTitle.Text=I18n.t("rewards.title")
+			local streak=state.dailyStreak or 0
+			subtitle.Text=I18n.t("rewards.day",streak).." / "..#days.."   ·   "..I18n.t("rewards.received")
+			for i,cell in days do
+				cell.day.Text=I18n.t("rewards.day",i)..(if i<streak then "  ✓" else "")
+				local color=if i<streak then colors.Mint elseif i==streak then Ui.amber else colors.Muted
+				cell.plate.InnerRim.UIStroke.Color=color
+				cell.day.TextColor3=color
+			end
+			later.Text=I18n.t("rewards.later")
+			acknowledge.Text=I18n.t("ui.close")
+		end
+	end
+	receiveRewards=function(state)
+		local key=state.message
+		if state.dailyReward and not dailyShown then
+			dailyShown=true
+			dailyReward=true
+		end
+		if key=="rewards.invalid" or key=="rewards.used" or key=="rewards.redeemed" then
+			lastPromo,promoArg=key,state.messageArg
+			if key=="rewards.redeemed" then promo.Text="" end
+		end
 	end
 end
-redeem.Activated:Connect(submitPromo)
-promo.FocusLost:Connect(function(enterPressed)
-	if enterPressed then submitPromo() end
-end)
 local changing
 local function slide(input)
 	local size = slider.AbsoluteSize
@@ -479,6 +641,7 @@ UserInputService.InputEnded:Connect(function(input)
 end)
 
 local function refreshModal()
+	refreshRewards(Hud.state)
 	if UiSession.modal=="settings" then
 		settingsTitle.Text = I18n.t("settings")
 		local current=Hud.state
@@ -492,17 +655,9 @@ local function refreshModal()
 			and status ~= "session" and status ~= "pending")
 		saveStatus.Text = (if status == "saved" then "✓  " else "") .. I18n.t("save." .. status)
 		saveStatus.TextColor3 = if status == "saved" then colors.Mint else colors.Muted
-		body.CanvasSize = UDim2.fromOffset(0,if UiSession.started then 395 else 239)
+		body.CanvasSize = UDim2.fromOffset(0,if UiSession.started then 373 else 239)
 		tutorialButton.Visible=current~=nil and current.biome=="earth" and current.rebirthReady
 		tutorialButton.Text = I18n.t("tutorial.replay")
-		rewardStatus.Text = I18n.t("rewards.status",current and current.dailyStreak or 0,current and current.friendBonus or 0)
-		promo.PlaceholderText = I18n.t("rewards.code")
-		redeem.Text = I18n.t("rewards.redeem")
-		redeem.Interactable = current~=nil and current.rebirthReady
-		if current and (current.message=="rewards.invalid" or current.message=="rewards.used" or current.message=="rewards.redeemed") then
-			promoStatus.Text = I18n.t(current.message,current.messageArg)
-			if current.message=="rewards.redeemed" then promo.Text="" end
-		end
 		language.Text = I18n.t("language")
 		for key, control in toggles do
 			control.label.Text = I18n.t("settings."..key)
@@ -582,6 +737,7 @@ local function refresh()
 	fitHudOverlays()
 	cargo.Text = string.format("%s  %d/%d",I18n.t("cargo"),load,capacity)
 	cargoBar.Size = UDim2.fromScale(math.clamp(load/capacity,0,1),1)
+	refreshCargoPanels(state,load,capacity)
 	radius.Text = I18n.t("radius").." "..(state.radius or 6)
 	refreshPulse(cool)
 	pulseCharge.Size = UDim2.fromScale(math.clamp(1 - (state.impulseCooldown or 0) / pulseDuration, 0, 1), 1)
@@ -594,6 +750,7 @@ end
 
 function Hud.setState(state)
 	Hud.state = state
+	receiveRewards(state)
 	local reduction = 0
 	for id, bought in state.purchased or {} do
 		local node = TreeData.ById[id]
@@ -620,6 +777,10 @@ function Hud.setState(state)
 		end)
 	end
 	refresh()
+	if dailyReward and UiSession.started and UiSession.modal==nil then
+		dailyReward=false
+		UiSession.show("dailyReward")
+	end
 	if state.programEvent and UiSession.effects then Ui.flash(progressButton) end
 end
 
@@ -637,6 +798,10 @@ UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(function()
 end)
 I18n.Changed:Connect(refresh)
 UiSession.Changed:Connect(function()
+	if dailyReward and UiSession.started and UiSession.modal==nil then
+		dailyReward=false
+		UiSession.show("dailyReward")
+	end
 	layoutHud()
 	refresh()
 end)

@@ -65,6 +65,7 @@ require(script.Parent:WaitForChild("LanguagePreferences")).Start()
 local random = Random.new(os.clock() * 1000)
 local Route=require(Shared:WaitForChild("CampaignData"))
 local Campaign=require(script.Parent:WaitForChild("Campaign"))
+local pressRequest=Remotes:WaitForChild("PressRequest")
 local campaignRemote=Remotes:WaitForChild("CampaignAction")
 local campaign
 local states = {}
@@ -303,6 +304,7 @@ local function sendState(player, message, messageArg, event)
 		yardDrone=drone,
 		yardDroneLevel=level,
 		dailyStreak=state.rewards and state.rewards.streak,
+		dailyReward=state.dailyReward,
 		friendBonus=10*state.friendCount,
 		tutorialSeen=Profile.tutorialSeen(state.profile),
 		waypoint=scrapWaypoint(player,state),
@@ -894,12 +896,12 @@ TreeRequest.OnServerEvent:Connect(function(player, id)
 	if now-(state.lastTree or -math.huge)<.25 then return end
 	state.lastTree=now
 	if not campaign then return end
-	if not TreeData.available(node,campaign:frontier(state),state.purchased) then
-		local message,arg=TreeData.lockReason(node,state.purchased)
-		sendState(player,message,arg)
+	local frontier=campaign:frontier(state)
+	if not TreeData.available(node,frontier,state.purchased) then
+		sendState(player,TreeData.lockReason(node,frontier,state.purchased))
 		return
 	end
-	if state.purchased[id] then
+	if TreeData.owns(id,state.purchased,state.passes.ResearchDrone) then
 		return
 	end
 
@@ -1076,7 +1078,8 @@ local function processCargo(state)
 	if state.mods.extraBlock>0 and random:NextNumber()<math.min(.30,state.mods.extraBlock) then produced+=1 end
 	if state.passes.DoublePress then produced*=2 end
 	local base=baseBlocks*Config.Economy.DepositBonus
-	state.coins+=Catalog.pressCoins(base,state.passes,Catalog.goldenHour(math.floor(workspace:GetServerTimeNow()),quickGoldenHour),
+	local goldenHour=Catalog.goldenHour(math.floor(workspace:GetServerTimeNow()),quickGoldenHour)
+	state.coins+=Catalog.pressCoins(base,state.passes,goldenHour,
 		PassService.boosted(),state.mods.income+overload)*(1+.1*state.friendCount)
 	return produced
 end
@@ -1112,7 +1115,7 @@ end
 depositPrompt.Triggered:Connect(function(player)
 	local state=states[player]
 	if state and state.initialized and state.profile.ready and not state.travelling and state.biome=="earth"
-		and depositPrompt.Enabled and isNearby(player,depositPoint,depositPrompt) then pressEarth(player,state) end
+		and depositPrompt.Enabled and isNearby(player,depositPoint,depositPrompt) then pressRequest:FireClient(player) end
 end)
 
 local travel
@@ -1126,7 +1129,7 @@ travelRemote.OnServerEvent:Connect(function(player, action)
 	skip()
 end)
 
-local function launchRocket(player, showDistance)
+local function launchRocket(player)
 	local state=states[player]
 	if not state or not state.initialized or not state.profile.ready or state.biome~="earth" or state.travelling then return end
 	local now=os.clock()
@@ -1135,7 +1138,7 @@ local function launchRocket(player, showDistance)
 	local root=livingRoot(player)
 	if not root or (root.Position-station.launchPoint.Position).Magnitude>24
 		or not isNearby(player,station.launchPoint,station.launchPrompt) then
-		if showDistance then sendState(player,"message.pad") end
+		sendState(player,"message.pad")
 		return
 	end
 	if station.state.phase=="launched" then
@@ -1215,8 +1218,14 @@ local function launchRocket(player, showDistance)
 	end,function() return skipping end,coop)
 end
 
-station.launchPrompt.Triggered:Connect(function(player) launchRocket(player,false) end)
-LaunchRequest.OnServerEvent:Connect(function(player) launchRocket(player,true) end)
+station.launchPrompt.Triggered:Connect(function(player)
+	local state=states[player]
+	if not state or not state.initialized or not state.profile.ready or state.biome~="earth" or state.travelling then return end
+	if station.launchPrompt.Enabled and isNearby(player,station.launchPoint,station.launchPrompt) then
+		LaunchRequest:FireClient(player,station.launchPoint.Position)
+	end
+end)
+LaunchRequest.OnServerEvent:Connect(function(player) launchRocket(player) end)
 
 expeditionRequest.OnServerEvent:Connect(function(player)
 	local state=states[player]
@@ -1432,12 +1441,31 @@ local function initializePlayer(player,state)
 	campaign:merge(saved.projects)
 	restoreEarth()
 	local reward=Rewards.login(state.rewards,Yard.day())
+	state.dailyReward=reward
 	if reward then
 		state.coins+=reward
 		task.defer(Profile.save,profile)
 	end
 	sendState(player,if reward then "rewards.daily" else nil,reward)
 end
+
+pressRequest.OnServerEvent:Connect(function(player)
+	local state=states[player]
+	if not state or not state.initialized or not state.profile.ready or state.travelling then return end
+	local now=os.clock()
+	if now-(state.lastPressRequest or -math.huge)<.25 then return end
+	state.lastPressRequest=now
+	if state.biome=="earth" then
+		if depositPrompt.Enabled and isNearby(player,depositPoint,depositPrompt) then pressEarth(player,state) end
+		return
+	end
+	local surface=loaded[state.biome]
+	local prompt=surface and surface.pressPrompt
+	local point=prompt and prompt.Parent
+	if point and prompt.Enabled and prompt:IsDescendantOf(workspace) and isNearby(player,point,prompt) then
+		pressLocal(player,state)
+	end
+end)
 
 local outpostActions={
 	state=function(player)
@@ -1448,7 +1476,7 @@ local outpostActions={
 	root=livingRoot,
 	notify=sendState,
 	grant=grantExpeditionScrap,
-	press=pressLocal,
+	press=function(player) pressRequest:FireClient(player) end,
 	remote=campaignRemote,fx=motion,
 }
 
@@ -1555,7 +1583,7 @@ loadSurface=function(id)
 		pressPrompt.Triggered:Connect(function(player)
 			local state=states[player]
 			if state and state.biome==id and not state.travelling and isNearby(player,pressPoint,pressPrompt) then
-				pressLocal(player,state)
+				if state.initialized and state.profile.ready then pressRequest:FireClient(player) end
 			end
 		end)
 		local help=region:WaitForChild("Exterior arrival court"):WaitForChild("Mars Arrival Help")

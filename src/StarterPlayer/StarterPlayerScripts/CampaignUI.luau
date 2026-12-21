@@ -9,6 +9,7 @@ local remote=Storage:WaitForChild("Remotes"):WaitForChild("CampaignAction")
 local travel=Storage.Remotes:WaitForChild("MarsTravel")
 local Ui=require(script.Parent:WaitForChild("Ui"))
 local UITheme=require(script.Parent:WaitForChild("UITheme"))
+local RocketUI=require(script.Parent:WaitForChild("RocketUI"))
 local FlightPanel=require(script.Parent:WaitForChild("FlightPanel"))
 local Flight=require(script.Parent:WaitForChild("FlightUI"))
 local Session=require(script.Parent:WaitForChild("UiSession"))
@@ -53,10 +54,17 @@ local descriptions={
 	europa={"Нажми на льдинку","Tap the ice cube"},
 	titan={"Нажми на подсвеченный символ","Tap the highlighted symbol"},
 }
-local icePanel=Ui.modal(gui,"iceMenu",392,216)
-local iceTitle=label(icePanel,12,10,326,35,19)
-local take=Ui.button(icePanel,18,60,356,64,"",{size=16,skin="orange",id="iceMenu.take"})
-local chip=Ui.button(icePanel,18,136,356,60,"",{size=16,id="iceMenu.chip"})
+local iceSkin=UITheme.Template("34. Оттаивание")
+local icePanel=Ui.modal(gui,"iceMenu",392,255)
+local iceTitle=Ui.label(icePanel,16,8,325,32,"",{heading=true,size=24})
+local iceRows={}
+for i,name in {"Замёрзший образец","Вариант: Оттаять","Вариант: Отколоть"} do
+	local row=Ui.plate(icePanel,16,55+(i-1)*46,360,38,iceSkin[name])
+	iceRows[i]=Ui.label(row,10,0,340,38,"",{heading=i==1})
+end
+local take=Ui.button(icePanel,202,199,174,42,"",{size=16,skin="orange",striped=false,id="iceMenu.take",
+	source=iceSkin["Кнопка: Оттаять"]["Поверхность"]})
+local chip=Ui.button(icePanel,16,199,174,42,"",{size=16,id="iceMenu.chip"})
 local iceIndex
 local function chooseIce(key)
 	if id=="europa" and Session.modal=="iceMenu" then remote:FireServer("ice",iceIndex,key) end
@@ -86,8 +94,44 @@ arrow.Text="▼"
 local retryUntil=0
 local near=false
 local tracked=true
+local navigation=Ui.modal(gui,"stationNavigation",406,304)
+local navTitle=Ui.label(navigation,17,7,341,34,"",{heading=true,size=22})
+local navSource=UITheme.Template("33. Навигация к станции")
+local navRows={}
+for i,name in {"Цель","Дистанция","Статус метки"} do
+	local row=Ui.plate(navigation,16,57+(i-1)*45,374,37,navSource[name])
+	navRows[i]=Ui.label(row,10,0,354,37,"",{heading=i==1,color=if i==2 then Ui.amber else Ui.ink})
+end
+local noPath=Ui.button(navigation,16,205,177,44,"")
+local showPath=Ui.button(navigation,205,205,185,44,"",{skin="orange",striped=false,
+	source=navSource["Кнопка: Показать путь"]["Поверхность"]})
+local towLink=Ui.button(navigation,16,255,374,35,"")
+local towing=Ui.modal(gui,"towing",406,269)
+local towTitle=Ui.label(towing,17,7,341,34,"",{heading=true,size=23})
+local towSource=UITheme.Template("35. Буксировка")
+local towRows={}
+for i,name in {"Статус контейнера","Шаг 1","Шаг 2"} do
+	local row=Ui.plate(towing,16,57+(i-1)*45,374,37,towSource[name])
+	towRows[i]=Ui.label(row,10,0,354,37,"",{heading=i==1,color=if i==1 then Ui.amber else Ui.ink})
+end
+local towClose=Ui.button(towing,16,205,177,44,"")
+local towTrack=Ui.button(towing,205,205,185,44,"",{skin="orange",striped=false,
+	source=towSource["Кнопка: Отследить"]["Поверхность"]})
+local followTow=false
+noPath.Activated:Connect(function() tracked=false; Session.show(nil) end)
+showPath.Activated:Connect(function() tracked=true; followTow=false; Session.show(nil) end)
+towLink.Activated:Connect(function() Session.show("towing") end)
+towClose.Activated:Connect(function() Session.show("stationNavigation") end)
+towTrack.Activated:Connect(function() tracked=true; followTow=true; Session.show(nil) end)
 function CampaignUI.bindWaypointLabel(text)
 	markerText=text
+	local click=Instance.new("TextButton")
+	click.Name="OpenStationNavigation"
+	click.Text=""
+	click.BackgroundTransparency=1
+	click.Size=UDim2.fromScale(1,1)
+	click.Parent=text.Parent
+	click.Activated:Connect(function() Session.show("stationNavigation") end)
 end
 
 local function refresh()
@@ -106,7 +150,7 @@ local function refresh()
 		local special=area and (if state.holdingIce then area:FindFirstChild("Thaw Terminal") elseif state.towing then area:FindFirstChild("Tow Terminal") else nil)
 		if special and state.load<(state.unitsPerBlock or 10) then
 			target=special.Position
-			tag=if state.holdingIce then tr("Оттаивание","Thaw") else tr("Разборка","Terminal")
+			tag=if state.holdingIce then tr("Оттаивание","Thaw") else tr("Грузовой терминал","Cargo terminal")
 		elseif state.load<(state.unitsPerBlock or 10) then
 			local stock=area and area:FindFirstChild("Loose Expedition Salvage")
 			local best,dist=nil,math.huge
@@ -122,8 +166,45 @@ local function refresh()
 			if spot then target=spot;tag=tr("Лом","Scrap") end
 		end
 	end
+	if followTow and id=="ceres" then
+		local destinations=workspace:FindFirstChild("Other Destinations")
+		local area=destinations and destinations:FindFirstChild("ceres")
+		local terminal=area and area:FindFirstChild("Tow Terminal")
+		local container=area and area:FindFirstChild("Live Tow Container")
+		if state.towing and terminal then
+			target=terminal.Position
+			tag=tr("Грузовой терминал","Cargo terminal")
+		elseif container then
+			target=container:GetPivot().Position
+			tag=tr("Контейнер","Container")
+		end
+	end
 	local distance=(target-part.Position).Magnitude
-	near=done and distance<=11
+	if Session.modal=="stationNavigation" then
+		navTitle.Text=tr("Навигация к станции","Station navigation")
+		navRows[1].Text=tag
+		navRows[2].Text=tr("До цели · %d студов","Distance · %d studs"):format(math.ceil(distance))
+		navRows[3].Text=if tracked then tr("Метка активна","Waypoint active") else tr("Метка скрыта","Waypoint hidden")
+		noPath.Text=tr("Снять метку","Hide waypoint")
+		towLink.Text=tr("Буксировка","Towing")
+		towLink.Visible=id=="ceres"
+		showPath.Text=tr("Показать путь","Show route")
+	elseif Session.modal=="towing" then
+		towTitle.Text=tr("Буксировка","Towing")
+		towRows[1].Text=if state.towing then tr("Контейнер закреплён","Container attached") else tr("Контейнер не закреплён","Container detached")
+		towRows[2].Text=tr("1  Подойди к контейнеру","1  Approach the container")
+		towRows[3].Text=tr("2  Доставь к терминалу","2  Deliver it to the terminal")
+		towClose.Text=I18n.t("ui.close")
+		towTrack.Text=tr("Отследить","Track")
+	elseif Session.modal=="iceMenu" then
+		iceTitle.Text=tr("Оттаивание","Thawing")
+		iceRows[1].Text=tr("Замёрзший образец · Европа","Frozen specimen · Europa")
+		iceRows[2].Text=tr("Доставить образец в камеру оттаивания","Carry the specimen to the thaw chamber")
+		iceRows[3].Text=tr("Отколоть лом на месте","Chip off scrap on site")
+		take.Text=tr("Взять образец","Take specimen")
+		chip.Text=tr("Отколоть","Chip off")
+	end
+	near=done and (job.pad-part.Position).Magnitude<=11
 	local showMarker=tracked and Session.started and (not Session.modal or Session.modal=="rocket")
 		and distance>(if tag==tr("Лом","Scrap") then 4 else 6) and not job.busy
 	marker.Enabled=showMarker
@@ -183,15 +264,22 @@ local function refresh()
 			I18n.t("scrap.name."..planet.scrap[1]).."   •   "..I18n.t("scrap.name."..planet.scrap[2])
 		clue.TextSize=if done then 23 else 17
 		location.Text=tag.."   ·   "..math.ceil(distance)
-		confirm.Text=if tracked then tr("Скрыть метку","Hide waypoint") else tr("Показать метку","Show waypoint")
+		confirm.Text=tr("Навигация к станции","Station navigation")
 		hint.Text=tr("Общая сборка для всех на этой базе.","The build is shared by this base's crew.")
 	end
 	if solving or go then clue.TextSize=24 end
 end
 confirm.Activated:Connect(function()
 	if not job or job.busy then return end
-	if near and job.round>3 then remote:FireServer(id,job.revision,"launch")
-	else tracked=not tracked; Session.show(nil) end
+	if near and job.round>3 then
+		local world,revision=id,job.revision
+		RocketUI.confirmLaunch(job.pad,function()
+			local nextId=Route.order[Route.rank[world]+1]
+			return I18n.t("flight."..world).."  →  "..(if nextId then I18n.t("flight."..nextId) else tr("Дальний космос","Deep space"))
+		end,"expedition",function()
+			if id==world and job and job.revision==revision and not job.busy then remote:FireServer(world,revision,"launch") end
+		end)
+	else Session.show("stationNavigation") end
 end)
 function CampaignUI.receive(snapshot)
 	local previous=id
@@ -201,7 +289,8 @@ function CampaignUI.receive(snapshot)
 	job=state.campaign
 	if id~=previous then
 		tracked=true
-		if Session.modal=="expedition" or Session.modal=="iceMenu" then Session.show(nil) end
+		followTow=false
+		if Session.modal=="expedition" or Session.modal=="iceMenu" or Session.modal=="stationNavigation" or Session.modal=="towing" then Session.show(nil) end
 	end
 	refresh()
 end
@@ -230,16 +319,19 @@ radio.AnchorPoint=Vector2.new(.5,.5)
 radio.Position=UDim2.fromScale(.5,.5)
 radio.Visible=black.Visible
 Ui.scaleWithViewport(radio,575,408)
-local channel=label(radio,0,0,554,25,15,Ui.amber)
-local reveal=label(radio,0,34,554,65,28)
+local channel=label(radio,10,5,534,25,15,Ui.amber)
+local reveal=label(radio,12,35,530,47,24)
+local signalFill=Ui.bar(radio,22,86,510,8)
+local scope=Ui.plate(radio,18,106,518,104)
 local trace={}
-for j=1,75 do
-	local bar=Ui.frame(radio,14+j*7,160,4,1,Ui.amber)
+for j=1,71 do
+	local bar=Ui.frame(scope,7+j*7,52,4,1,Color3.fromRGB(177,113,255))
+	Ui.corner(bar,2)
 	bar.AnchorPoint=Vector2.new(.5,.5)
 	trace[j]=bar
 end
 local message=label(radio,14,216,526,76,19)
-local finish=Ui.button(radio,122,310,310,47,"",{skin="orange",heading=true,size=18,id="expedition.signal.finish"})
+local finish=Ui.button(radio,122,310,310,47,"",{skin="orange",heading=true,size=18,id="expedition.signal.finish",source=UITheme.Template("4. Сигнал из неизвестной системы","Кнопка: Завершить","Поверхность")})
 local caption=label(cinema,0,0,498,52,24)
 caption.AnchorPoint=Vector2.new(.5,1)
 caption.Position=UDim2.new(.5,0,1,-64)
@@ -386,9 +478,6 @@ remote.OnClientEvent:Connect(function(action,world,at,pos,ids,coop)
 	elseif action=="retry" then retryUntil=os.clock()+1.3;refresh()
 	elseif action=="ice" and id=="europa" and not shot then
 		iceIndex=at
-		iceTitle.Text=tr("Образец льда","Ice sample")
-		take.Text=tr("Взять для оттаивания","Take to thaw chamber")
-		chip.Text=tr("Отколоть лом сразу","Chip off scrap now")
 		Session.show("iceMenu")
 	elseif action=="ascent" then ascend(world,at,pos,ids,coop)
 	elseif action=="signal" then receiveSignal(at) end
@@ -440,8 +529,9 @@ Run.RenderStepped:Connect(function()
 		if t>9 then restore() end
 	elseif signal then
 		local t=now-signal
+		signalFill.Size=UDim2.fromScale(math.clamp(t/6.5,0,1),1)
 		for j,b in trace do
-			local p=j/75
+			local p=j/#trace
 			local k=math.sin(5.8*t-19*p)
 			local intensity=if t<1.9 then .10 else math.abs(k)^5
 			b.Size=UDim2.fromOffset(4,3+intensity*(26+52*math.abs(math.sin(j*1.3+t*11))))

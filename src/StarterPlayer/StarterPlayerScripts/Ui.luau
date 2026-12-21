@@ -360,8 +360,8 @@ function Ui.loading(name, order, height)
 	local logo=Ui.plate(card,16,16,300,66,UITheme.Template("5. Главное меню", "Логотип игры"))
 	Ui.label(logo,12,0,38,66,"∪",{heading=true,size=34,color=colors.Yellow,center=true})
 	local title=Ui.label(logo,54,0,232,66,"",{heading=true,size=25,color=colors.Yellow})
-	local status=Ui.label(card,24,246,284,24,"",{color=colors.Muted,center=true})
-	local fill=Ui.bar(card,26,277,280,8)
+	local status=Ui.label(card,24,height-64,284,24,"",{color=colors.Muted,center=true})
+	local fill=Ui.bar(card,26,height-33,280,8)
 	local progressTween
 	local function progress(amount)
 		if progressTween then progressTween:Cancel() end
@@ -422,6 +422,57 @@ function Ui.modal(parent, name, w,h,adaptive,minHeight)
 	UiSession.Changed:Connect(visibility)
 	visibility()
 	return box
+end
+
+function Ui.modalTitle(box, glyph, right)
+	Ui.label(box,13,5,28,37,glyph,{heading=true,center=true,size=21,color=Ui.amber})
+	local title=Ui.label(box,45,5,0,37,"",{heading=true,size=24})
+	title.Size=UDim2.new(1,-45-(right or 48),0,37)
+	return title
+end
+
+function Ui.tabSelected(button, selected)
+	button:SetAttribute("SelectedTab",selected)
+end
+
+function Ui.crew(parent, x,y,width,height,source)
+	local cards={}
+	local row=Ui.frame(parent,x,y,width,height)
+	row.BackgroundTransparency=1
+	local grid=Instance.new("UIGridLayout")
+	grid.CellSize=UDim2.new(.25,-6,1,0)
+	grid.CellPadding=UDim2.fromOffset(8,0)
+	grid.SortOrder=Enum.SortOrder.LayoutOrder
+	grid.Parent=row
+	local cardWidth=width/4-6
+	for i=1,4 do
+		local plate=Ui.plate(row,0,0,0,0,source)
+		plate.LayoutOrder=i
+		local icon=Ui.label(plate,5,4,cardWidth-10,height-32,"",{heading=true,size=26,center=true})
+		local name=Ui.label(plate,4,height-27,cardWidth-8,23,"",{heading=true,size=13,center=true})
+		local portrait=Instance.new("ImageLabel")
+		portrait.Name="CrewPortrait"
+		portrait.BackgroundTransparency=1
+		portrait.AnchorPoint=Vector2.new(.5,.5)
+		portrait.Position=UDim2.new(.5,0,.5,-10)
+		local diameter=math.min(54,height-34)
+		portrait.Size=UDim2.fromOffset(diameter,diameter)
+		Ui.corner(portrait,diameter/2)
+		portrait.Parent=plate
+		cards[i]={plate=plate,icon=icon,name=name,portrait=portrait}
+	end
+	return function(players)
+		for i,card in cards do
+			local member=players[i]
+			card.icon.Text=if member then "●" else "+"
+			local thumbnail=if member then ("rbxthumb://type=AvatarHeadShot&id=%d&w=150&h=150"):format(member.UserId) else ""
+			if card.portrait.Image~=thumbnail then card.portrait.Image=thumbnail end
+			card.portrait.Visible=member~=nil
+			card.icon.TextColor3=if member then colors.Yellow else colors.Muted
+			card.name.Text=if member then member.DisplayName else I18n.t("island.empty")
+			card.plate.InnerRim.UIStroke.Color=if member then colors.Mint else colors.Steel
+		end
+	end
 end
 
 function Ui.languagePicker(parent,x,y,width,id,onChange,icon)

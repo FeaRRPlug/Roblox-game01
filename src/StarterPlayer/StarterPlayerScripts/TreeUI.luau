@@ -1,297 +1,291 @@
 local ReplicatedStorage=game:GetService("ReplicatedStorage")
-local UserInputService=game:GetService("UserInputService")
-local Marketplace=game:GetService("MarketplaceService")
 local player=game:GetService("Players").LocalPlayer
-local Catalog=require(ReplicatedStorage.Shared:WaitForChild("PassCatalog"))
 local TreeData=require(ReplicatedStorage.Shared:WaitForChild("TreeData"))
 local remotes=ReplicatedStorage:WaitForChild("Remotes")
 local Ui=require(script.Parent:WaitForChild("Ui"))
 local UITheme=require(script.Parent:WaitForChild("UITheme"))
 local I18n=require(script.Parent:WaitForChild("I18n"))
 local UiSession=require(script.Parent:WaitForChild("UiSession"))
+
 local nodeSelected=Instance.new("BindableEvent")
-
 local colors=UITheme.Colors
+local cyan=Color3.fromRGB(71,208,226)
 local gui=Ui.screen("Research",43)
-local box=Ui.modal(gui,"upgrades",1160,800,true,320)
-local boxScale=box:FindFirstChildOfClass("UIScale")
-local title=Ui.label(box,18,9,240,32,"",{heading=true,size=24})
-title.Size=UDim2.new(1,-72,0,32)
-local research=UITheme.Template("21. Исследования")
-local wallet=Ui.plate(box,14,46,142,28,research["Баланс 2 450"])
-local balance=Ui.label(wallet,8,2,126,24,"",{size=14,color=Ui.amber})
-local canvasSize=Vector2.new(1720,1720)
-local centerPoint=canvasSize/2
-local viewport=Ui.frame(box,14,80,100,100,colors.Track)
-viewport.Name="ResearchMap"
-viewport.Active=true
-viewport.ClipsDescendants=true
-Ui.corner(viewport,8)
-Ui.outline(viewport)
-local grid=Ui.frame(viewport,0,0,canvasSize.X,canvasSize.Y,colors.Track)
-grid.Name="ResearchCanvas"
-grid.Active=true
-for x=16,canvasSize.X-10,46 do
-	for y=16,canvasSize.Y-10,46 do
-		Ui.frame(grid,x,y,2,2,colors.Steel).BackgroundTransparency=.6
-	end
-end
+local box=Ui.modal(gui,"upgrades",900,514,true,465)
+local title=Ui.modalTitle(box,"◎",150)
+local source=UITheme.Template("21. Исследования")
+local wallet=Ui.plate(box,0,10,102,25,source["Баланс 2 450"])
+wallet.Position=UDim2.new(1,-150,0,10)
+local balance=Ui.label(wallet,4,0,94,25,"",{center=true,heading=true,color=Ui.amber})
 
-local center=Ui.button(box,0,39,116,24,"",{size=13})
-center.Position=UDim2.new(1,-130,0,49)
-UITheme.RegisterElement("upgrades.center",center)
-local offset=Vector2.zero
-local function setOffset(position)
-	local size=viewport.AbsoluteSize/boxScale.Scale
-	local overflow=canvasSize-size
-	offset=Vector2.new(
-		if overflow.X<0 then -overflow.X/2 else math.clamp(position.X,-overflow.X,0),
-		if overflow.Y<0 then -overflow.Y/2 else math.clamp(position.Y,-overflow.Y,0))
-	grid.Position=UDim2.fromOffset(offset.X,offset.Y)
+local map=Ui.frame(box,14,53,0,0,colors.Inset)
+map.Name="ResearchMap"
+map.ClipsDescendants=true
+Ui.corner(map,8)
+Ui.outline(map)
+local legend=Ui.label(map,10,4,0,22,"",{size=12})
+legend.Size=UDim2.new(1,-20,0,22)
+legend.RichText=true
+local board=Ui.frame(map,0,0,560,360)
+board.Name="BranchGraph"
+board.BackgroundTransparency=1
+board.AnchorPoint=Vector2.new(.5,.5)
+board.Position=UDim2.new(.5,0,.5,11)
+local scale=Instance.new("UIScale")
+scale.Parent=board
+local function fitBoard()
+	local ratio=box:FindFirstChildOfClass("UIScale").Scale
+	local size=map.AbsoluteSize/ratio
+	scale.Scale=math.max(.01,math.min(size.X/560,(size.Y-25)/360))
 end
-local function centerTree()
-	setOffset(viewport.AbsoluteSize/(2*boxScale.Scale)-centerPoint)
-end
-center.Activated:Connect(centerTree)
-viewport:GetPropertyChangedSignal("AbsoluteSize"):Connect(function() setOffset(offset) end)
+map:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitBoard)
 
-local dragInput,dragOrigin,dragOffset
-local dragged=false
-local inputTypes=Enum.UserInputType
-local function beginDrag(input)
-	local kind=input.UserInputType
-	if dragInput or UiSession.modal~="upgrades" then return end
-	if kind~=inputTypes.MouseButton1 and kind~=inputTypes.MouseButton2 and kind~=inputTypes.Touch then return end
-	dragInput=input
-	dragOrigin=Vector2.new(input.Position.X,input.Position.Y)
-	dragOffset=offset
-	dragged=false
-end
-viewport.InputBegan:Connect(beginDrag)
-grid.InputBegan:Connect(beginDrag)
-UserInputService.InputChanged:Connect(function(input)
-	if not dragInput then return end
-	if dragInput.UserInputType==inputTypes.Touch then
-		if input~=dragInput then return end
-	elseif input.UserInputType~=inputTypes.MouseMovement then return end
-	local delta=Vector2.new(input.Position.X,input.Position.Y)-dragOrigin
-	if not dragged and delta.Magnitude<5 then return end
-	dragged=true
-	setOffset(dragOffset+delta/boxScale.Scale)
-end)
-UserInputService.InputEnded:Connect(function(input)
-	if not dragInput then return end
-	local kind=dragInput.UserInputType
-	if input==dragInput or (kind~=inputTypes.Touch and input.UserInputType==kind) then
-		dragInput=nil
-	end
-end)
+local detailSource=source["Детали улучшения"]
+local details=Ui.plate(box,0,0,0,0,detailSource)
+details.Name="ResearchDetails"
+details.InnerRim.UIStroke.Color=cyan
+local badge=Ui.plate(details,10,12,100,23)
+badge.InnerRim.UIStroke.Color=cyan
+local badgeText=Ui.label(badge,4,1,92,21,"",{size=12,center=true,heading=true,color=cyan})
+local name=Ui.label(details,10,88,0,45,"",{size=21,center=true,heading=true})
+local effectPlate=Ui.plate(details,10,140,0,70)
+effectPlate.InnerRim.UIStroke.Color=Ui.amber
+local effect=Ui.label(effectPlate,8,4,0,62,"",{size=14})
+effect.Size=UDim2.new(1,-16,1,-8)
+effect.TextWrapped=true
+local requirement=Ui.label(details,10,217,0,37,"",{size=13,color=colors.Mint,center=true})
+local back=Ui.button(details,10,0,29,25,"‹")
+local nextTier=Ui.button(details,0,0,29,25,"›")
+local progress=Ui.label(details,40,0,0,25,"",{size=13,center=true})
+local fill,track=Ui.bar(details,10,0,0,8)
+fill.BackgroundColor3=Ui.amber
+local action=Ui.button(details,10,0,0,40,"",{skin="orange",size=17,striped=false,
+	source=detailSource["Кнопка: Изучить 310"]["Поверхность"],id="upgrades.buy"})
 
-local source=research["Детали улучшения"]
-local footer=Ui.plate(box,14,0,100,76,source)
-footer.Name="ResearchDetails"
-local selectedName=Ui.label(footer,14,9,200,25,"",{heading=true,size=19})
-local detailIcon,detailBranch
-local detail=Ui.label(footer,14,36,200,31,"",{size=14,color=Ui.ink})
-detail.TextWrapped=true
-detail.TextYAlignment=Enum.TextYAlignment.Top
-local level=Ui.label(footer,14,0,200,21,"",{size=14,color=Ui.amber})
-local fill,track=Ui.bar(footer,14,0,200,9)
-local action=Ui.button(footer,14,0,166,37,"",{skin="orange",size=15,enabled=false,
-	source=source["Кнопка: Изучить 310"]["Поверхность"],striped=false})
-UITheme.RegisterElement("upgrades.buy",action)
+local previewIcon
 local function layout()
-	local narrow=box.Size.X.Offset<600
-	footer.Position=if narrow then UDim2.new(0,14,1,-138) else UDim2.new(1,-270,0,80)
-	footer.Size=if narrow then UDim2.new(1,-28,0,126) else UDim2.new(0,256,1,-92)
-	viewport.Size=if narrow then UDim2.new(1,-28,1,-228) else UDim2.new(1,-296,1,-92)
-	detail.Size=UDim2.new(detail.Size.X.Scale,detail.Size.X.Offset,0,if narrow then 33 else 62)
-	level.Position=UDim2.fromOffset(14,if narrow then 68 else 105)
-	track.Position=UDim2.fromOffset(14,if narrow then 93 else 132)
-	track.Size=if narrow then UDim2.new(.5,-23,0,8) else UDim2.new(1,-28,0,9)
-	action.Position=if narrow then UDim2.new(.5,0,1,-45) else UDim2.new(0,14,1,-51)
-	action.Size=if narrow then UDim2.new(.5,-14,0,36) else UDim2.new(1,-28,0,37)
+	local narrow=box.Size.X.Offset<590
+	if narrow then
+		map.Size=UDim2.new(1,-28,1,-242)
+		details.Position=UDim2.new(0,14,1,-180)
+		details.Size=UDim2.new(1,-28,0,168)
+	else
+		map.Size=UDim2.new(1,-278,1,-65)
+		details.Position=UDim2.new(1,-254,0,53)
+		details.Size=UDim2.new(0,240,1,-65)
+	end
+	badge.Position=if narrow then UDim2.fromOffset(10,9) else UDim2.new(.5,-50,0,13)
+	name.Position=if narrow then UDim2.fromOffset(54,34) else UDim2.fromOffset(10,88)
+	name.Size=if narrow then UDim2.new(1,-64,0,31) else UDim2.new(1,-20,0,45)
+	name.TextXAlignment=if narrow then Enum.TextXAlignment.Left else Enum.TextXAlignment.Center
+	effectPlate.Position=UDim2.fromOffset(10,if narrow then 67 else 139)
+	effectPlate.Size=UDim2.new(1,-20,0,if narrow then 31 else 69)
+	requirement.Position=if narrow then UDim2.new(.5,0,0,5) else UDim2.fromOffset(10,213)
+	requirement.Size=if narrow then UDim2.new(.5,-10,0,29) else UDim2.new(1,-20,0,43)
+	back.Position=UDim2.new(0,10,1,if narrow then -65 else -91)
+	nextTier.Position=if narrow then UDim2.new(.5,-29,1,-65) else UDim2.new(1,-39,1,-91)
+	progress.Position=UDim2.new(0,41,1,if narrow then -65 else -91)
+	progress.Size=if narrow then UDim2.new(.5,-72,0,25) else UDim2.new(1,-82,0,25)
+	track.Position=UDim2.new(0,10,1,if narrow then -32 else -60)
+	track.Size=if narrow then UDim2.new(.5,-18,0,8) else UDim2.new(1,-20,0,8)
+	action.Position=if narrow then UDim2.new(.5,5,1,-55) else UDim2.new(0,10,1,-48)
+	action.Size=if narrow then UDim2.new(.5,-15,0,43) else UDim2.new(1,-20,0,37)
+	if previewIcon then
+		previewIcon.AnchorPoint=if narrow then Vector2.zero else Vector2.new(.5,0)
+		previewIcon.Position=if narrow then UDim2.fromOffset(10,29) else UDim2.new(.5,0,0,44)
+	end
 end
 box:GetPropertyChangedSignal("Size"):Connect(layout)
 layout()
-local unlocked=Instance.new("UIStroke")
-unlocked.ApplyStrokeMode=Enum.ApplyStrokeMode.Border
-unlocked.Color=colors.Mint
-unlocked.Thickness=2
-unlocked.Parent=action
 
-local locations={root=centerPoint}
-for _,node in TreeData.Nodes do
-	if node.branch then
-		local theta=(node.direction-1)*2*math.pi/#TreeData.Branches-math.pi/2
-		locations[node.id]=centerPoint+Vector2.new(math.cos(theta),math.sin(theta))*(192+98*(node.level-1))
-	end
-end
+local points={
+	root=Vector2.new(280,189), impulse=Vector2.new(178,91), radius=Vector2.new(280,91),
+	force=Vector2.new(372,125), cap=Vector2.new(372,221), income=Vector2.new(77,236),
+	press=Vector2.new(280,258), movement=Vector2.new(400,35), drone=Vector2.new(468,174),
+	overload=Vector2.new(104,27), luck=Vector2.new(175,174), dismantle=Vector2.new(68,127),
+	pressEngineering=Vector2.new(154,302), automation=Vector2.new(373,306),
+}
+local views={}
+local data
+local selectedId="root"
+local tier=1
+local refresh
 
-local views,connections={},{}
-for _,node in TreeData.Nodes do
-	if node.parent then
-		local from,to=locations[node.parent],locations[node.id]
-		local midpoint=(from+to)/2
-		local line=Ui.frame(grid,midpoint.X,midpoint.Y,(to-from).Magnitude,3,colors.Metal)
-		line.AnchorPoint=Vector2.new(.5,.5)
-		line.Rotation=math.deg(math.atan2(to.Y-from.Y,to.X-from.X))
-		connections[node.id]=line
-	end
-end
-
--- Three rotated plates make an actual six-sided outline with native, readable text over it.
 local function hex(parent,size,color)
 	local plates={}
 	for i=0,2 do
-		local face=Ui.frame(parent,42,36,size*math.sqrt(3)/2,size/2,color)
-		face.AnchorPoint=Vector2.new(.5,.5)
-		face.Rotation=i*60+90
-		table.insert(plates,face)
+		local plate=Ui.frame(parent,35,27,size*math.sqrt(3)/2,size/2,color)
+		plate.AnchorPoint=Vector2.new(.5,.5)
+		plate.Rotation=i*60+90
+		table.insert(plates,plate)
 	end
 	return plates
 end
 
-local locked=colors.Steel
-local ownedColor=colors.Mint
-local selected
-local data
-local function textFor(node)
-	local name=if node.id=="root" then I18n.t("research.root") else I18n.t("branch."..node.branch.id)
-	if node.id=="root" then return name end
-	return name.." "..node.level
+local function choose(id)
+	selectedId=id
+	tier=if id=="root" then 1 else views[id].nextTier
+	refresh()
+	if id~="root" then nodeSelected:Fire() end
 end
 
-local function refresh()
-	title.Text=I18n.t("research.title")
-	center.Text=I18n.t("research.center")
-	local coins=if data then math.floor(data.coins) else 0
-	local owned=if data then data.purchased else {root=true}
-	local dronePass=player:GetAttribute("ResearchDrone")==true
-	local frontier=data and data.campaign and data.campaign.frontier
-	if selected and not TreeData.visible(selected,owned) then selected=nil end
-	balance.Text=I18n.t("money").."  "..coins
-	for _,view in views do
-		local node=view.node
-		local bought=TreeData.owns(node.id,owned,dronePass)
-		local visible=TreeData.visible(node,owned)
-		view.button.Visible=visible
-		if connections[node.id] then connections[node.id].Visible=visible end
-		local open=node.parent and TreeData.owns(node.parent,owned,dronePass) and TreeData.available(node,frontier,owned)
-		local focused=selected==node
-		local edge=if focused then Ui.ink elseif bought then ownedColor elseif open then view.accent else locked
-		local fill=if bought or open then colors.Metal else colors.Inset
-		for _,p in view.border do p.BackgroundColor3=edge end
-		for _,p in view.fill do p.BackgroundColor3=fill end
-		if connections[node.id] then connections[node.id].BackgroundColor3=if bought then ownedColor elseif open then view.accent else locked end
-		view.name.Text=if node.branch then tostring(node.level) else textFor(node)
-		view.name.TextColor3=if bought then ownedColor else view.accent
-		view.price.Text=if bought then "✓" elseif node.id=="drone1" then "R$" elseif open then tostring(node.cost) else ""
-	end
-	local node=selected
-	selectedName.Text=if node then textFor(node) else I18n.t("research.choose")
-	local branch=node and node.branch
-	if branch~=detailBranch then
-		detailBranch=branch
-		if detailIcon then detailIcon:Destroy(); detailIcon=nil end
-		if branch then
-			detailIcon=UITheme.BranchIcon(footer,branch.id,views[node.id].accent)
-			detailIcon.AnchorPoint=Vector2.zero
-			detailIcon.Position=UDim2.fromOffset(14,12)
-		end
-	end
-	local textInset=if branch then 64 else 14
-	selectedName.Position=UDim2.fromOffset(textInset,9)
-	selectedName.Size=UDim2.new(1,-textInset-14,0,25)
-	detail.Position=UDim2.fromOffset(textInset,36)
-	detail.Size=UDim2.new(1,-textInset-14,0,detail.Size.Y.Offset)
-	level.Visible=branch~=nil
-	track.Visible=level.Visible
-	local canBuy=false
-	if branch then
-		local maxLevel=branch.levels or 6
-		local purchased=0
-		for i=1,maxLevel do
-			if TreeData.owns(branch.id..i,owned,dronePass) then purchased+=1 end
-		end
-		level.Text=string.format("%d / %d",purchased,maxLevel)
-		fill.Size=UDim2.fromScale(purchased/maxLevel,1)
-		local effects={}
-		if node.overload then
-			table.insert(effects,I18n.t("effect.overload",node.overload.rate*100,node.overload.limit))
-		end
-		for stat,value in node.effect do
-			table.insert(effects,I18n.t("research.effect."..stat,if stat=="radius" then value else value*100))
-		end
-		detail.Text=table.concat(effects," · ")
-		local bought=TreeData.owns(node.id,owned,dronePass)
-		local available=TreeData.available(node,frontier,owned)
-		local parentOwned=TreeData.owns(node.parent,owned,dronePass)
-		canBuy=not bought and (if node.id=="drone1" then Catalog.ResearchDroneId>0
-			and workspace:GetAttribute("StoreEnabled")==true and player:GetAttribute("StoreReady")==true
-			else available and parentOwned and coins>=node.cost)
-		action.Text=if bought then I18n.t("upgrade.owned")
-			elseif node.id=="drone1" then I18n.t(if Catalog.ResearchDroneId>0 then "research.dronePass" else "premium.off")
-			elseif not available then I18n.t(TreeData.lockReason(node,owned))
-			elseif not parentOwned then I18n.t("upgrade.locked")
-			elseif coins<node.cost then I18n.t("upgrade.poor",node.cost)
-			else I18n.t("research.study",node.cost)
-	else
-		detail.Text=I18n.t(if node then "research.hint" else "research.drag")
-		action.Text=if node then I18n.t("upgrade.owned") else I18n.t("research.choose")
-	end
-	action.Visible=node~=nil
-	unlocked.Enabled=node~=nil and TreeData.owns(node.id,owned,dronePass)
-	action.Interactable=canBuy==true
-	action.Selectable=canBuy==true
-end
-
-for _,node in TreeData.Nodes do
-	local point=locations[node.id]
+local function addView(id,branch)
+	local point=points[id]
 	local button=Instance.new("TextButton")
+	button.Name=id
+	button.Size=UDim2.fromOffset(70,76)
+	button.Position=UDim2.fromOffset(point.X-35,point.Y-27)
 	button.BackgroundTransparency=1
 	button.AutoButtonColor=false
 	button.Text=""
-	button.Size=UDim2.fromOffset(84,74)
-	button.Position=UDim2.fromOffset(point.X-42,point.Y-36)
-	button.Name=node.id
-	button.Selectable=true
-	button.Parent=grid
-	UITheme.RegisterElement("upgrades.node."..node.id,button)
-	button.InputBegan:Connect(beginDrag)
-	local surface=Ui.frame(button,0,0,84,74)
+	button.Parent=board
+	UITheme.RegisterElement("upgrades.node."..(if branch then id.."1" else id),button)
+	button.ZIndex=2
+	local surface=Ui.frame(button,0,0,70,76)
 	surface.BackgroundTransparency=1
 	Ui.press(button,surface)
-	local view={
-		node=node, button=button, surface=surface, border=hex(surface,83,locked), fill=hex(surface,77,Ui.dark),
-		accent=if node.branch then Color3.fromHex(string.format("%06X",node.branch.accent)) else colors.Yellow,
-		name=Ui.label(surface,5,if node.branch then 39 else 21,74,17,"",{center=true,heading=true,size=13}),
-		price=Ui.label(surface,6,if node.branch then 54 else 40,72,15,"",{center=true,color=Ui.amber,size=12}),
-	}
-	if node.branch then UITheme.BranchIcon(surface,node.branch.id,view.accent) end
-	views[node.id]=view
-	button.Activated:Connect(function(input)
-		if dragged and input and (input.UserInputType==inputTypes.MouseButton1 or input.UserInputType==inputTypes.Touch) then return end
-		selected=node
-		refresh()
-		if node.id~="root" then nodeSelected:Fire() end
-	end)
-end
-action.Activated:Connect(function()
-	if not action.Interactable or not selected then return end
-	if selected.id=="drone1" then
-		Marketplace:PromptGamePassPurchase(player,Catalog.ResearchDroneId)
-	else
-		remotes.TreeRequest:FireServer(selected.id)
+	local accent=if branch then Color3.fromHex(string.format("%06X",branch.accent)) else Ui.amber
+	local view={branch=branch,button=button,surface=surface,accent=accent,lines={},
+		border=hex(surface,54,Ui.line),face=hex(surface,50,colors.Track)}
+	local icon=UITheme.BranchIcon(surface,if branch then id else "force",accent)
+	icon.Position=UDim2.new(.5,0,0,7)
+	icon.BackgroundTransparency=1
+	icon:FindFirstChildOfClass("UIStroke"):Destroy()
+	view.label=Ui.label(surface,-14,49,98,25,"",{heading=true,size=13,center=true})
+	view.label.TextWrapped=true
+	view.rank=Ui.label(surface,48,0,34,14,"",{heading=true,size=11,center=true,color=Ui.amber})
+	views[id]=view
+	button.Activated:Connect(function() choose(id) end)
+	local needed=TreeData.Requirements[id]
+	if not branch then return end
+	for _,parentId in needed or {"root"} do
+		local from=points[parentId]
+		local midpoint=(from+point)/2
+		local delta=point-from
+		local line=Ui.frame(board,midpoint.X,midpoint.Y,delta.Magnitude,2,Ui.line)
+		line.AnchorPoint=Vector2.new(.5,.5)
+		line.Rotation=math.deg(math.atan2(delta.Y,delta.X))
+		table.insert(view.lines,line)
 	end
+end
+
+addView("root")
+for _,branch in TreeData.Branches do addView(branch.id,branch) end
+
+local function selectedNode()
+	return TreeData.ById[if selectedId=="root" then "root" else selectedId..tier]
+end
+
+refresh=function()
+	title.Text=I18n.t("research.title")
+	legend.Text=I18n.t("research.legend")
+	local owned=if data then data.purchased else {root=true}
+	local coins=if data then math.floor(data.coins) else 0
+	local pass=player:GetAttribute("ResearchDrone")==true
+	local frontier=data and data.campaign and data.campaign.frontier
+	balance.Text="◉  "..coins
+	for id,view in views do
+		local branch=view.branch
+		local maxRank=if branch then branch.levels or 6 else 0
+		local count=0
+		local nextRank
+		local previouslyPurchased=false
+		for rank=1,maxRank do
+			local nodeId=id..rank
+			previouslyPurchased=previouslyPurchased or owned[nodeId]==true
+			if TreeData.owns(nodeId,owned,pass) then count+=1
+			elseif not nextRank then nextRank=rank end
+		end
+		view.nextTier=nextRank or math.max(1,maxRank)
+		view.count=count
+		local node=if branch then TreeData.ById[id..view.nextTier] else TreeData.ById.root
+		local visible=TreeData.visible(node,frontier,owned) or previouslyPurchased
+		view.button.Visible=visible
+		if not visible and selectedId==id then selectedId,tier="root",1 end
+		local available=TreeData.available(node,frontier,owned)
+		local stateColor=if id=="root" or count>0 then Ui.amber elseif available then colors.Mint else colors.Steel
+		local edge=if selectedId==id then cyan else stateColor
+		for _,part in view.border do part.BackgroundColor3=edge end
+		for _,part in view.face do part.BackgroundColor3=colors.Track:Lerp(edge,.09) end
+		for _,line in view.lines do
+			line.Visible=visible
+			line.BackgroundColor3=stateColor
+			line.BackgroundTransparency=if available or count>0 then .2 else .65
+		end
+		view.label.Text=I18n.t(if branch then "branch."..id else "research.root")
+		view.rank.Text=if branch then string.format("%d/%d",count,maxRank) else ""
+	end
+
+	local node=selectedNode()
+	local view=views[selectedId]
+	local branch=node.branch
+	name.Text=view.label.Text
+	if not previewIcon or previewIcon:GetAttribute("Branch")~=selectedId then
+		if previewIcon then previewIcon:Destroy() end
+		previewIcon=UITheme.BranchIcon(details,if branch then selectedId else "force",view.accent)
+		previewIcon:SetAttribute("Branch",selectedId)
+		layout()
+	end
+	badge.Visible=branch~=nil
+	back.Visible=badge.Visible
+	nextTier.Visible=badge.Visible
+	track.Visible=badge.Visible
+	progress.Visible=badge.Visible
+	action.Visible=badge.Visible
+	requirement.Text=""
+	if not branch then
+		effect.Text=I18n.t("research.hint")
+		return
+	end
+
+	local maxRank=branch.levels or 6
+	badgeText.Text=I18n.t("research.rank",tier)
+	progress.Text=string.format("%d / %d",view.count,maxRank)
+	fill.Size=UDim2.fromScale(view.count/maxRank,1)
+	back.Interactable=tier>1
+	back.Selectable=back.Interactable
+	nextTier.Interactable=tier<maxRank
+	nextTier.Selectable=nextTier.Interactable
+
+	local effects={}
+	if node.overload then table.insert(effects,I18n.t("effect.overload",node.overload.rate*100,node.overload.limit)) end
+	for stat,value in node.effect do
+		table.insert(effects,I18n.t("research.effect."..stat,if stat=="radius" then value else value*100))
+	end
+	effect.Text=table.concat(effects," · ")
+	local needed=TreeData.Requirements[selectedId]
+	if needed then
+		local labels={}
+		for _,id in needed do
+			local count=(if owned[id.."1"] then 1 else 0)+(if owned[id.."2"] then 1 else 0)
+			table.insert(labels,I18n.t("branch."..id).." "..count.."/2")
+		end
+		requirement.Text=table.concat(labels,"   ")
+	end
+	local bought=TreeData.owns(node.id,owned,pass)
+	local available=TreeData.available(node,frontier,owned)
+	local parentOwned=TreeData.owns(node.parent,owned,pass)
+	local canBuy=not bought and available and parentOwned and coins>=node.cost
+	action.Text=if bought then I18n.t("upgrade.owned")
+		elseif not available then I18n.t(TreeData.lockReason(node,frontier,owned))
+		elseif not parentOwned then I18n.t("upgrade.locked")
+		elseif coins<node.cost then I18n.t("upgrade.poor",node.cost)
+		else I18n.t("research.study",node.cost)
+	action.Interactable=canBuy
+	action.Selectable=canBuy
+end
+
+back.Activated:Connect(function() tier-=1; refresh() end)
+nextTier.Activated:Connect(function() tier+=1; refresh() end)
+action.Activated:Connect(function()
+	if not action.Visible or not action.Interactable then return end
+	remotes.TreeRequest:FireServer(selectedNode().id)
 end)
 player:GetAttributeChangedSignal("ResearchDrone"):Connect(refresh)
-player:GetAttributeChangedSignal("StoreReady"):Connect(refresh)
-workspace:GetAttributeChangedSignal("StoreEnabled"):Connect(refresh)
-remotes:WaitForChild("EconomyTick").OnClientEvent:Connect(function(balance)
-	if not data or data.coins == balance then return end
-	data.coins = balance
-	if UiSession.modal == "upgrades" then refresh() end
+remotes:WaitForChild("EconomyTick").OnClientEvent:Connect(function(coins)
+	if not data or data.coins==coins then return end
+	data.coins=coins
+	if UiSession.modal=="upgrades" then refresh() end
 end)
 remotes.StateUpdate.OnClientEvent:Connect(function(state)
 	local previous=data
@@ -299,24 +293,18 @@ remotes.StateUpdate.OnClientEvent:Connect(function(state)
 	if UiSession.modal~="upgrades" then return end
 	refresh()
 	if state.message=="message.bought" and previous and not previous.purchased[state.messageArg] then
-		local view=views[state.messageArg]
-		if view then Ui.flash(view.surface) end
+		local node=TreeData.ById[state.messageArg]
+		if node and node.branch then Ui.flash(views[node.branch.id].surface) end
 		Ui.flash(action)
 	end
 end)
 I18n.Changed:Connect(refresh)
-UiSession.Changed:Connect(function()
-	if UiSession.modal=="upgrades" then refresh() else
-		dragInput=nil
-		dragged=false
-	end
-end)
+UiSession.Changed:Connect(function() if UiSession.modal=="upgrades" then refresh() end end)
 refresh()
 
 local function open()
 	if not UiSession.started then return end
 	UiSession.show("upgrades")
-	task.defer(centerTree)
 	remotes.StateRequest:FireServer()
 end
 

@@ -16,28 +16,25 @@ local world = workspace:WaitForChild("ScrapWorld")
 local area = world:WaitForChild("Yard Activities")
 
 local gui = Ui.screen("YardStations", 42)
-local contracts = Ui.modal(gui, "yardContracts", 560, 430, true)
-local dronePanel = Ui.modal(gui, "yardDrones", 612, 410, true, 355)
-local contractTitle = Ui.label(contracts, 18, 8, 0, 32, "", {heading=true, size=24})
-contractTitle.Size=UDim2.new(1,-72,0,32)
-local contractInfo = Ui.label(contracts, 18, 50, 0, 26, "", {size=13, color=Ui.muted})
-contractInfo.Size=UDim2.new(1,-36,0,26)
+local contracts = Ui.modal(gui, "yardContracts", 560, 354, true)
+local dronePanel = Ui.modal(gui, "yardDrones", 706, 412, true, 355)
+local contractTitle = Ui.modalTitle(contracts,"☑")
 local contractMessage = Ui.label(contracts, 18, 0, 0, 22, "", {size=13, color=Ui.amber})
 contractMessage.Size=UDim2.new(1,-36,0,22)
 contractMessage.Position=UDim2.new(0,18,1,-29)
-local droneTitle = Ui.label(dronePanel, 18, 8, 0, 32, "", {heading=true, size=24})
-droneTitle.Size=UDim2.new(1,-72,0,32)
+local droneTitle = Ui.modalTitle(dronePanel,"⚙",154)
 local station = UITheme.Template("23. Станция дронов (вкладки)")
-local wallet=Ui.plate(dronePanel,18,48,204,28,station["Баланс 2 450"])
-local droneInfo = Ui.label(wallet, 9, 0, 186, 27, "", {size=14, color=Ui.amber})
+local wallet=Ui.plate(dronePanel,0,10,106,25,station["Баланс 2 450"])
+wallet.Position=UDim2.new(1,-154,0,10)
+local droneInfo = Ui.label(wallet,4,0,98,25,"",{size=15,heading=true,center=true,color=Ui.amber})
 local droneMessage = Ui.label(dronePanel, 18, 0, 0, 22, "", {size=13, color=Ui.amber})
 droneMessage.Size=UDim2.new(1,-36,0,22)
 droneMessage.Position=UDim2.new(0,18,1,-29)
 
 local contractList=Instance.new("ScrollingFrame")
 contractList.Name="Contracts"
-contractList.Position=UDim2.fromOffset(18,80)
-contractList.Size=UDim2.new(1,-36,1,-117)
+contractList.Position=UDim2.fromOffset(18,57)
+contractList.Size=UDim2.new(1,-36,1,-90)
 contractList.BackgroundTransparency=1
 contractList.BorderSizePixel=0
 contractList.ScrollBarThickness=4
@@ -82,25 +79,34 @@ end
 local state = {}
 local contractRows, droneRows = {}, {}
 local contractNames={"Сбор","Пресс","Редкие находки"}
+local contractIcons={"cap","press","luck"}
+local contractTints={Ui.amber,UITheme.Colors.Mint,UITheme.Colors.Orange}
 local function fetch(verb, id)
 	request:FireServer(verb, id)
 end
 for i, job in Yard.Contracts do
 	local source=UITheme.Template("17. Контракты","Контракт: "..contractNames[i])
-	local row = Ui.plate(contractList, 0, 0, 0, 96, source)
-	row.Size=UDim2.new(1,-6,0,96)
+	local row = Ui.plate(contractList, 0, 0, 0, 80, source)
+	row.Size=UDim2.new(1,-6,0,80)
 	row.LayoutOrder=i
-	local name = Ui.label(row, 12, 6, 0, 24, "", {heading=true, size=18})
-	name.Size=UDim2.new(1,-24,0,24)
-	local hint = Ui.label(row, 12, 31, 0, 20, "", {size=13, color=Ui.muted})
-	hint.Size=UDim2.new(1,-24,0,20)
-	local progress = Ui.label(row, 12, 54, 0, 20, "", {size=13, color=Ui.amber})
-	progress.Size=UDim2.new(.63,-12,0,20)
-	local track,fill=UITheme.CreateProgressBar(row,"ContractProgress",UDim2.new(.63,-20,0,9),source["Полоса прогресса"])
-	track.Position=UDim2.fromOffset(12,76)
-	local action = Ui.button(row, 0, 52, 0, 34, "", {size=14, skin="orange",striped=false})
-	action.Position=UDim2.new(.63,0,0,52)
-	action.Size=UDim2.new(.37,-10,0,34)
+	local icon=UITheme.BranchIcon(row,contractIcons[i],contractTints[i])
+	icon.AnchorPoint=Vector2.zero
+	icon.Position=UDim2.fromOffset(9,18)
+	local name = Ui.label(row, 57, 6, 0, 22, "", {heading=true, size=17})
+	name.Size=UDim2.new(.73,-108,0,22)
+	local hint = Ui.label(row, 57, 29, 0, 20, "", {size=12, color=Ui.muted})
+	hint.Size=UDim2.new(.73,-64,0,20)
+	local progress = Ui.label(row, 0, 6, 43, 22, "", {size=14,heading=true,right=true,color=Ui.muted})
+	progress.Position=UDim2.new(.73,-51,0,6)
+	local reward=Ui.label(row,0,5,0,24,"◉ +"..job.reward,{size=15,heading=true,color=Ui.amber,center=true})
+	reward.Position=UDim2.new(.73,0,0,5)
+	reward.Size=UDim2.new(.27,-9,0,24)
+	local track,fill=UITheme.CreateProgressBar(row,"ContractProgress",UDim2.new(.73,-66,0,12),source["Полоса прогресса"])
+	track.Position=UDim2.fromOffset(57,55)
+	fill.BackgroundColor3=contractTints[i]
+	local action = Ui.button(row, 0, 35, 0, 33, "", {size=14, skin="orange",striped=false})
+	action.Position=UDim2.new(.73,0,0,35)
+	action.Size=UDim2.new(.27,-9,0,33)
 	UITheme.RegisterElement("yardContracts.action."..job.id, action)
 	contractRows[job.id] = {name=name, hint=hint, progress=progress, action=action, fill=fill}
 	action.Activated:Connect(function()
@@ -116,33 +122,35 @@ local selectedDrone=Yard.Drones[1].id
 local refresh
 for i, d in Yard.Drones do
 	local tab=Ui.button(dronePanel,0,83,0,36,"",{size=15,id="yardDrones.tab."..d.id})
-	tab.Position=UDim2.new((i-1)/3,18-10*(i-1),0,83)
+	tab.Position=UDim2.new((i-1)/3,18-10*(i-1),0,57)
 	tab.Size=UDim2.new(1/3,-16,0,36)
 	tab.Activated:Connect(function()
 		selectedDrone=d.id
 		refresh()
 	end)
-	local preview = Ui.plate(dronePanel,18,130,0,0,station["Превью дрона"])
-	preview.Size=UDim2.new(.45,-22,1,-169)
+	local preview = Ui.plate(dronePanel,18,105,0,0,station["Превью дрона"])
+	preview.Size=UDim2.new(.5,-25,1,-142)
 	local view = Collection.viewport(preview,6,6,0,0)
 	view.Size=UDim2.new(1,-12,1,-12)
 	view:GetPropertyChangedSignal("AbsoluteSize"):Connect(function() aimDroneCamera(view) end)
-	local row = Ui.plate(dronePanel,0,130,0,0,station["Параметры дрона"])
-	row.Position=UDim2.new(.45,6,0,130)
-	row.Size=UDim2.new(.55,-24,1,-169)
-	local name = Ui.label(row, 10, 7, 0, 26, "", {heading=true, size=20})
-	local level = Ui.label(row, 10, 33, 0, 22, "", {size=15, color=Ui.amber})
-	local bonus = Ui.label(row, 10, 69, 0, 31, "", {size=15})
-	name.Size=UDim2.new(1,-20,0,26)
-	level.Size=UDim2.new(1,-20,0,22)
-	bonus.Size=UDim2.new(1,-20,0,31)
-	local track,fill=UITheme.CreateProgressBar(row,"DroneRank",UDim2.new(1,-20,0,8),station["Параметры дрона"]["Полоса прогресса"])
-	track.Position=UDim2.fromOffset(10,58)
+	local row = Ui.plate(dronePanel,0,105,0,0,station["Параметры дрона"])
+	row.Position=UDim2.new(.5,7,0,105)
+	row.Size=UDim2.new(.5,-25,1,-142)
+	local name = Ui.label(row,14,13,0,37,"",{heading=true,size=24})
+	local level = Ui.label(row,14,51,0,26,"",{heading=true,size=16})
+	local bonusPlate=Ui.plate(row,14,108,0,33)
+	bonusPlate.Size=UDim2.new(1,-28,0,33)
+	local bonus = Ui.label(bonusPlate,5,0,0,33,"",{heading=true,center=true,size=15})
+	name.Size=UDim2.new(1,-28,0,37)
+	level.Size=UDim2.new(1,-28,0,26)
+	bonus.Size=UDim2.new(1,-10,0,33)
+	local track,fill=UITheme.CreateProgressBar(row,"DroneRank",UDim2.new(1,-28,0,13),station["Параметры дрона"]["Полоса прогресса"])
+	track.Position=UDim2.fromOffset(14,79)
+	fill.BackgroundColor3=Ui.amber
 	bonus.TextWrapped = true
-	local action = Ui.button(row, 10, 103, 0, 32, "", {size=15, skin="orange", enabled=false,striped=false})
-	local upgrade = Ui.button(row, 10, 142, 0, 32, "", {size=15, skin="orange", enabled=false,striped=false})
-	action.Size=UDim2.new(1,-20,0,32)
-	upgrade.Size=action.Size
+	local action = Ui.button(row, 0, 0, 0, 42, "", {size=15, skin="orange", enabled=false,striped=false})
+	local upgrade = Ui.button(row, 0, 0, 0, 42, "", {size=15, skin="orange", enabled=false,striped=false})
+	action.Position=UDim2.new(0,14,1,-55)
 	preview.Visible=d.id==selectedDrone
 	row.Visible=preview.Visible
 	UITheme.RegisterElement("yardDrones.action."..d.id, action)
@@ -163,18 +171,18 @@ local flashSerial = 0
 refresh=function()
 	if UiSession.modal ~= "yardContracts" and UiSession.modal ~= "yardDrones" then return end
 	contractTitle.Text = I18n.t("yard.contracts")
-	contractInfo.Text = I18n.t("yard.daily")
 	droneTitle.Text = I18n.t("tutorial.drones")
 	local coins = state.rebirthCoins or 0
-	droneInfo.Text = I18n.t("yard.wallet", coins)
+	droneInfo.Text = "◉  "..coins
 	local feedback = flashKey and (if flashArg then I18n.t(flashKey,flashArg) else I18n.t(flashKey)) or ""
-	contractMessage.Text, droneMessage.Text = feedback, feedback
+	contractMessage.Text = if feedback~="" then feedback else I18n.t("yard.daily")
+	droneMessage.Text = feedback
 	for _, job in Yard.Contracts do
 		local data = state.yardContracts and state.yardContracts[job.id]
 		local row = contractRows[job.id]
 		row.name.Text = I18n.t("yard.contract."..job.id)
 		row.hint.Text = I18n.t("yard.hint."..job.id, job.goal)
-		row.progress.Text = I18n.t("yard.contractProgress", data and data.count or 0, job.goal, job.reward)
+		row.progress.Text = string.format("%d/%d",data and data.count or 0,job.goal)
 		row.fill.Size=UDim2.fromScale(math.clamp((data and data.count or 0)/job.goal,0,1),1)
 		local ready = data and data.count >= job.goal
 		row.action.Text = I18n.t(if not data then "yard.accept" elseif data.claimed then "yard.claimed"
@@ -194,8 +202,7 @@ refresh=function()
 		local focused=d.id==selectedDrone
 		row.preview.Visible=focused
 		row.panel.Visible=focused
-		row.tab.BackgroundColor3=if focused then Ui.amber else Ui.inset
-		row.tab.TextColor3=if focused then Ui.amberInk else Ui.ink
+		Ui.tabSelected(row.tab,focused)
 		row.tab.Text=I18n.t("yard.drone."..d.id)
 		local value = d.values[rank] * (if d.stat == "income" or d.stat == "sort" then 100 else 1)
 		row.name.Text = I18n.t("yard.drone."..d.id)
@@ -207,7 +214,12 @@ refresh=function()
 		local canAct = state.rebirthReady == true and not active and (level > 0 or coins >= d.cost)
 		row.action.Interactable = canAct
 		row.action.Selectable = canAct
+		row.action.Visible = not active
 		row.upgrade.Visible = level > 0
+		local split=level>0 and not active
+		row.action.Size=if split then UDim2.new(.5,-18,0,42) else UDim2.new(1,-28,0,42)
+		row.upgrade.Size=row.action.Size
+		row.upgrade.Position=if split then UDim2.new(.5,4,1,-55) else UDim2.new(0,14,1,-55)
 		local canUpgrade = state.rebirthReady == true and cost ~= nil and not locked and coins >= cost
 		row.upgrade.Interactable = canUpgrade
 		row.upgrade.Selectable = canUpgrade

@@ -13,51 +13,63 @@ local remote=ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("ProgramTria
 local screen=Ui.screen("ProgramTrials",52)
 local box=Ui.modal(screen,"programTrial",438,311)
 local title=Ui.label(box,19,10,360,36,"",{heading=true,size=24})
-local detail=Ui.label(box,20,47,399,48,"",{size=16})
+local detail=Ui.label(box,20,66,398,32,"",{size=14,center=true})
 detail.TextWrapped=true
-local status=Ui.label(box,20,151,398,33,"",{size=17,color=Ui.amber,center=true})
+local status=Ui.label(box,20,211,398,27,"",{size=16,color=Ui.amber,center=true})
+local progress, progressTrack=Ui.bar(box,81,48,276,9)
+local engine=Ui.plate(box,122,103,194,106)
+local function dialMark(radius, angle, width, height, color)
+	local radians=math.rad(angle)
+	local mark=Ui.frame(engine,97+radius*math.cos(radians),93+radius*math.sin(radians),width,height,color)
+	mark.AnchorPoint=Vector2.new(.5,.5)
+	mark.Rotation=angle+90
+	return mark
+end
+for step=0,36 do
+	local fraction=step/36
+	local angle=180+180*fraction
+	local inZone=fraction>=Rules.Engine.low and fraction<=Rules.Engine.high
+	dialMark(80,angle,9,3,if inZone then UITheme.Colors.Mint else Ui.line)
+	if step%6==0 then dialMark(69,angle,2,9,Ui.ink) end
+end
+local pivot=Ui.frame(engine,97,93,0,0,Ui.dark)
+local needle=Ui.frame(pivot,0,0,69,4,Ui.amber)
+needle.AnchorPoint=Vector2.new(0,.5)
+Ui.corner(needle,2)
+local hub=Ui.frame(engine,97,93,13,13,UITheme.Colors.Metal)
+hub.AnchorPoint=Vector2.new(.5,.5)
+Ui.corner(hub,7)
+Ui.outline(hub)
+local pump=Ui.button(box,55,247,328,47,"",{size=20,skin="orange",id="programTrial.pump",
+	source=UITheme.Template("9. Испытание двигателя", "Кнопка: Подкачать", "Поверхность"),striped=false})
 
-local engine=Ui.frame(box,20,112,398,35,Ui.dark)
-Ui.corner(engine,6)
-local targetZone=Ui.frame(engine,0,0,0,0,UITheme.Colors.Mint)
-targetZone.BackgroundTransparency=.6
-targetZone.Position=UDim2.fromScale(Rules.Engine.low,0)
-targetZone.Size=UDim2.fromScale(Rules.Engine.high-Rules.Engine.low,1)
-local needle=Ui.frame(engine,0,0,5,39,Ui.ink)
-needle.AnchorPoint=Vector2.new(.5,.5)
-local progress, progressTrack=Ui.bar(box,20,192,398,9)
-local pump=Ui.button(box,20,223,398,60,"",{size=20,skin="orange",id="programTrial.pump",
-	source=UITheme.Template("9. Испытание двигателя", "Кнопка: Подкачать", "Поверхность")})
-
-local slots=Ui.frame(box,20,109,398,43)
-slots.BackgroundTransparency=1
+local slots=Ui.plate(box,16,112,406,81,UITheme.Template("10. Стыковка моста","Зона выравнивания"))
 local cells={}
 for index=1,Rules.BridgeSlots do
-	local cell=Ui.plate(slots,(index-1)*44,0,40,41)
+	local cell=Ui.plate(slots,6+(index-1)*44,20,39,41)
 	Ui.outline(cell)
 	local text=Ui.label(cell,0,0,40,41,"",{size=19,heading=true,center=true})
 	cells[index]=text
 end
-local left=Ui.button(box,20,223,79,60,"←",{size=27,heading=true,id="programTrial.left"})
-local right=Ui.button(box,339,223,79,60,"→",{size=27,heading=true,id="programTrial.right"})
-local lock=Ui.button(box,109,223,220,60,"",{size=18,skin="orange",id="programTrial.lock"})
+local left=Ui.button(box,20,247,55,47,"←",{size=27,heading=true,id="programTrial.left"})
+local right=Ui.button(box,363,247,55,47,"→",{size=27,heading=true,id="programTrial.right"})
+local lock=Ui.button(box,84,247,270,47,"",{size=18,skin="orange",id="programTrial.lock",striped=false,
+	source=UITheme.Template("10. Стыковка моста","Кнопка: Стыковать","Поверхность")})
 
-local order=Ui.frame(box,20,104,398,44)
-order.BackgroundTransparency=1
+local order=Ui.plate(box,111,113,216,54,UITheme.Template("11. Питание кабины","Счётчик 2/4"))
 local colors={
 	Color3.fromRGB(216,112,102),Color3.fromRGB(234,174,75),
-	Color3.fromRGB(119,193,232),Color3.fromRGB(106,202,153),
+	Color3.fromRGB(66,196,124),Color3.fromRGB(75,151,234),
 }
 local sequence={}
 for index=1,4 do
-	sequence[index]=Ui.label(order,93+(index-1)*55,0,50,43,"",{size=24,heading=true,center=true})
+	sequence[index]=Ui.label(order,8+(index-1)*51,3,47,45,"",{size=24,heading=true,center=true})
 end
-local reveal=Ui.button(box,84,184,270,39,"",{size=16,heading=true,id="programTrial.reveal"})
+local reveal=Ui.button(box,97,173,244,34,"",{size=16,heading=true,id="programTrial.reveal"})
 local panels={}
 for index=1,4 do
-	panels[index]=Ui.button(box,20+(index-1)*101,234,91,55,tostring(index),{size=26,heading=true,id="programTrial.panel." .. index})
-	local band=Ui.frame(panels[index],37,41,17,5,colors[index])
-	Ui.corner(band,2)
+	panels[index]=Ui.button(box,20+(index-1)*101,245,91,49,tostring(index),{size=26,background=colors[index],id="programTrial.panel." .. index})
+	panels[index].TextColor3=Ui.amberInk
 end
 
 local state
@@ -86,7 +98,7 @@ local function refresh()
 	title.Text=I18n.t("trial.title."..id)
 	detail.Text=I18n.t("trial.instructions."..id)
 	engine.Visible=index==1
-	progressTrack.Visible=index==1
+	progressTrack.Visible=true
 	pump.Visible=index==1
 	slots.Visible=index==2
 	left.Visible=index==2
@@ -99,11 +111,12 @@ local function refresh()
 	if index==1 then
 		local holding=state.pressure>=Rules.Engine.low and state.pressure<=Rules.Engine.high
 		pump.Text=I18n.t("trial.pump")
-		needle.Position=UDim2.fromScale(state.pressure,.5)
+		pivot.Rotation=180+180*math.clamp(state.pressure,0,1)
 		progress.Size=UDim2.fromScale(math.clamp(state.held/Rules.Engine.hold,0,1),1)
 		status.Text=I18n.t(if holding then "trial.hold" elseif state.pressure<Rules.Engine.low then "trial.low" else "trial.high",
 			math.min(state.held,Rules.Engine.hold),Rules.Engine.hold)
 	elseif index==2 then
+		progress.Size=UDim2.fromScale(1-math.abs(state.position-state.target)/math.max(1,Rules.BridgeSlots-1),1)
 		for i,label in cells do
 			local current=i==state.position
 			local target=i==state.target
@@ -114,6 +127,7 @@ local function refresh()
 		status.Text=I18n.t(state.notice or (if state.position==state.target then "trial.aligned" else "trial.align"))
 	else
 		local showing=state.code~=nil
+		progress.Size=UDim2.fromScale(state.entered/4,1)
 		for i,label in sequence do
 			local digit=state.code and state.code[i]
 			label.Text=if digit then tostring(digit) elseif i<=state.entered then "✓" else "·"
@@ -122,6 +136,7 @@ local function refresh()
 		for _,button in panels do
 			button.Active=not showing
 			button.Interactable=button.Active
+			if button.Active then button.TextColor3=Ui.amberInk end
 		end
 		reveal.Active=not showing and state.entered==0
 		reveal.Interactable=reveal.Active

@@ -25,14 +25,19 @@ rim.Transparency=.13
 rim.Parent=card
 
 local art=Collection.viewport(card,13,16,108,109)
-local badge=Ui.plate(card,20,47,83,60)
-local stage=Ui.label(badge,3,7,77,43,"",{heading=true,center=true,size=23,color=Ui.amber})
-local title=Ui.label(card,127,11,301,25,"",{heading=true,size=21})
+local badge=Ui.plate(card,20,47,83,60,UITheme.Template("12. Веха пройдена","Награда"))
+local medal=UITheme.BranchIcon(badge,"income",Ui.amber)
+medal.Position=UDim2.new(.5,0,0,4)
+local stage=Ui.label(badge,3,43,77,16,"",{heading=true,center=true,size=13,color=Ui.amber})
+local title=Ui.label(card,127,8,301,30,"",{heading=true,size=21})
 local name=Ui.label(card,127,38,301,23,"",{heading=true,size=18})
-local detail=Ui.label(card,127,64,298,23,"",{size=15})
-local nextStage=Ui.label(card,127,88,298,22,"",{size=13,color=Ui.muted})
-local open=Ui.button(card,126,118,296,33,"",{size=14,skin="orange",id="activity.open"})
-local lifetime=Ui.bar(card,126,156,296,3)
+local rewardPlate=Ui.plate(card,124,65,301,27,UITheme.Template("12. Веха пройдена","Награда"))
+rewardPlate.InnerRim.UIStroke.Color=Ui.amber
+local detail=Ui.label(card,133,66,280,24,"",{size=15})
+local nextStage=Ui.label(card,127,93,298,21,"",{size=13,color=Ui.muted})
+local open=Ui.button(card,126,118,296,33,"",{size=14,skin="orange",id="activity.open",
+	source=UITheme.Template("12. Веха пройдена","Кнопка: Забрать","Поверхность")})
+local lifetime,lifetimeTrack=Ui.bar(card,126,156,296,3)
 
 local chip=Ui.plate(gui,0,0,77,31)
 Ui.outline(chip)
@@ -44,6 +49,33 @@ chip.Visible=false
 local pickupId
 local pickupToken=0
 
+local discovery=Ui.modal(gui,"discoveryCard",430,249)
+local discoveryTitle=Ui.label(discovery,17,7,352,34,"",{heading=true,size=23})
+local exhibit=Ui.plate(discovery,16,55,398,127,UITheme.Template("32. Карточка находки","Экспонат"))
+exhibit.InnerRim.UIStroke.Color=UITheme.Colors.Mint
+local exhibitArt=Collection.viewport(exhibit,9,8,127,111)
+local exhibitName=Ui.label(exhibit,147,32,237,50,"",{heading=true,size=20})
+local exhibitRarity=Ui.label(exhibit,147,9,237,22,"",{heading=true,color=UITheme.Colors.Mint})
+local exhibitSource=Ui.label(exhibit,147,85,237,27,"",{color=Ui.muted})
+local back=Ui.button(discovery,16,193,192,42,"")
+local collection=Ui.button(discovery,222,193,192,42,"",{skin="orange",striped=false,
+	source=UITheme.Template("32. Карточка находки","Кнопка: В коллекцию","Поверхность")})
+local shownExhibit
+local function refreshExhibit()
+	local item=shownExhibit
+	if not item then return end
+	discoveryTitle.Text=I18n.t("discovery.title")
+	exhibitName.Text=I18n.t("scrap.name."..item.id)
+	exhibitRarity.Text=I18n.t("scrap.rarity."..ScrapData.Types[item.id].rarity)
+	exhibitSource.Text=I18n.t("discovery.source",I18n.t("flight."..item.biome))
+	back.Text=I18n.t("ui.back")
+	collection.Text=I18n.t("scrap.view")
+end
+back.Activated:Connect(function() UiSession.show(nil) end)
+collection.Activated:Connect(function()
+	if shownExhibit then Collection.open(shownExhibit.id) end
+end)
+
 local queue={}
 local current
 local serial=0
@@ -51,6 +83,10 @@ local pendingTweens={}
 local rotation=Instance.new("NumberValue")
 local model
 local base
+local function place(element,x,y,width,height)
+	element.Position=UDim2.fromOffset(x,y)
+	element.Size=UDim2.fromOffset(width,height)
+end
 rotation.Changed:Connect(function(yaw)
 	if model then model:PivotTo(base*CFrame.Angles(0,yaw,0)) end
 end)
@@ -67,7 +103,7 @@ local function refresh()
 	else
 		local event=current.program
 		local milestone=RocketProgress.Milestones[event.index]
-		title.Text=I18n.t("program.title")
+		title.Text=I18n.t(if event.reward>0 then "milestone.title" else "program.title")
 		name.Text=I18n.t("program.event."..milestone.id)
 		detail.Text=I18n.t(if event.reward>0 then "program.reward" else "program.inProgress",event.reward)
 		nextStage.Text=I18n.t("program.stepNumber",event.index,#RocketProgress.Milestones)
@@ -100,19 +136,34 @@ local function nextCard()
 	if current or not canShow() or #queue==0 then return end
 	current=table.remove(queue,1)
 	local id=current.id
+	local awarded=current.program~=nil and current.program.reward>0
+	card.Size=UDim2.fromOffset(if awarded then 348 else 442,if awarded then 252 else 168)
+	place(title,if awarded then 18 else 127,8,if awarded then 312 else 301,30)
+	place(badge,if awarded then 132 else 20,47,83,60)
+	place(name,if awarded then 18 else 127,if awarded then 113 else 38,if awarded then 312 else 301,26)
+	place(rewardPlate,51,148,246,33)
+	place(detail,if awarded then 61 else 133,if awarded then 150 else 66,if awarded then 226 else 280,28)
+	place(open,if awarded then 48 else 126,if awarded then 193 else 118,if awarded then 252 else 296,if awarded then 42 else 33)
+	place(lifetimeTrack,if awarded then 48 else 126,if awarded then 241 else 156,if awarded then 252 else 296,3)
+	for _,label in {title,name,detail} do
+		label.TextXAlignment=if awarded then Enum.TextXAlignment.Center else Enum.TextXAlignment.Left
+	end
+	nextStage.Visible=not awarded
 	local tint=if id then ScrapData.Types[id].color else Ui.amber
 	local duration=if id then 3.2 else 4.8
 	rim.Color,detail.TextColor3,lifetime.BackgroundColor3=tint,tint,tint
 	title.TextColor3=tint
 	rim.Thickness,rim.Transparency=2,.15
 	badge.Visible=id==nil
+	rewardPlate.Visible=awarded
 	art.Visible=id~=nil
 	rotation.Value=0
 	model=Collection.model(art,id,current.biome)
 	base=if model then model:GetPivot() else nil
-	lifetime.Size=UDim2.fromOffset(296,3)
+	lifetime.Size=UDim2.fromScale(1,1)
 	local effects=UiSession.effects and not GuiService.ReducedMotionEnabled
-	card.Position=UDim2.new(.5,0,.79,if effects then 18 else 0)
+	local center=if awarded then .68 else .79
+	card.Position=UDim2.new(.5,0,center,if effects then 18 else 0)
 	card.Visible=true
 	chip.Visible=false
 	refresh()
@@ -122,11 +173,11 @@ local function nextCard()
 			rotation.Value=-.7
 			tween(rotation,1.05,{Value=.25})
 		end
-		tween(card,.36,{Position=UDim2.fromScale(.5,.79)},Enum.EasingStyle.Back)
+		tween(card,.36,{Position=UDim2.fromScale(.5,center)},Enum.EasingStyle.Back)
 		rim.Thickness,rim.Transparency=4,0
 		tween(rim,.65,{Thickness=2,Transparency=.15})
 	end
-	tween(lifetime,duration,{Size=UDim2.fromOffset(0,3)},Enum.EasingStyle.Linear)
+	tween(lifetime,duration,{Size=UDim2.fromScale(0,1)},Enum.EasingStyle.Linear)
 	local token=serial
 	task.delay(duration,function()
 		if serial~=token then return end
@@ -137,9 +188,13 @@ end
 
 open.Activated:Connect(function()
 	if not current then return end
-	local id=current.id
+	local selected=current
 	clearCard()
-	if id then Collection.open(id)
+	if selected.id then
+		shownExhibit=selected
+		Collection.model(exhibitArt,selected.id,selected.biome)
+		refreshExhibit()
+		UiSession.show("discoveryCard")
 	else UiSession.show("spaceProgram") end
 	nextCard()
 end)
@@ -189,6 +244,7 @@ end
 UiSession.Changed:Connect(syncVisibility)
 Tutorial.VisibilityChanged:Connect(syncVisibility)
 I18n.Changed:Connect(function()
+	refreshExhibit()
 	refresh()
 	if pickupId then pickup.Text=I18n.t("scrap.pickup",ScrapData.Types[pickupId].units) end
 end)

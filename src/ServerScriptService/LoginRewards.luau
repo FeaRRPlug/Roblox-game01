@@ -1,6 +1,6 @@
 local Rewards = {}
 
-local daily = {15,20,25,30,35,45,60}
+local daily = require(game:GetService("ReplicatedStorage").Shared.Config).Economy.DailyRewards
 local codes = {MAGNET=30, ORBIT=40, CBT=50}
 
 function Rewards.login(progress, day)

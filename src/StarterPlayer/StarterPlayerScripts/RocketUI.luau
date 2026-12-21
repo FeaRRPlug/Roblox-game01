@@ -1,3 +1,4 @@
+local Players=game:GetService("Players")
 local Shared=game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local RocketProgress=require(Shared:WaitForChild("RocketProgress"))
 local Route=require(Shared:WaitForChild("CampaignData"))
@@ -18,13 +19,11 @@ scale.Parent=card
 
 function RocketUI.dock(top,width,height)
 	card.Position=UDim2.new(1,-10,0,top)
-	scale.Scale=math.max(.01,math.min(1,width/310,height/384))
+	scale.Scale=math.max(.01,math.min(1,width/310,height/card.Size.Y.Offset))
 end
 
 local title=Ui.label(card,16,10,240,30,"",{heading=true,size=24})
-local diagram=Ui.frame(card,14,53,282,207,colors.Track)
-Ui.corner(diagram,8)
-Ui.outline(diagram)
+local diagram=Ui.plate(card,14,53,282,207,UITheme.Template("26. Чертёж ракеты","Область чертежа"))
 for x=15,267,19 do
 	for y=12,196,19 do
 		Ui.frame(diagram,x,y,1,1,colors.Steel).BackgroundTransparency=.45
@@ -77,13 +76,84 @@ local moduleName=Ui.label(card,16,264,192,25,"",{heading=true,size=17})
 local amount=Ui.label(card,209,264,84,25,"",{size=15,right=true,color=Ui.amber})
 local track,bar=UITheme.CreateProgressBar(card,"BuildProgress",UDim2.fromOffset(278,7))
 track.Position=UDim2.fromOffset(16,294)
-local program=Ui.label(card,16,306,278,23,"",{size=14,color=Ui.muted})
-local launch=Ui.button(card,16,335,278,36,"",{size=16,skin="orange",
+local summary=Ui.plate(card,14,304,282,28,UITheme.Template("26. Чертёж ракеты","Сводка чертежа"))
+local program=Ui.label(summary,8,0,266,28,"",{size=14,color=Ui.muted})
+local launch=Ui.button(card,16,335,278,36,"",{size=16,skin="orange",striped=false,
 	source=UITheme.Template("15. Ракета · Арес", "Кнопка: Запустить", "Поверхность")})
 UITheme.RegisterElement("rocket.launch",launch)
 local titleStatus=Ui.label(card,16,336,278,34,"",{size=13,color=Ui.muted})
 titleStatus.TextWrapped=true
 
+local confirmation=Ui.modal(gui,"launchConfirmation",478,274)
+local confirmTitle=Ui.label(confirmation,17,8,410,32,"",{heading=true,size=24})
+local routeLabel=Ui.label(confirmation,17,49,444,28,"",{heading=true,color=Ui.amber})
+local crewPlate=Ui.plate(confirmation,16,80,446,124,UITheme.Template("27. Подтверждение запуска","Экипаж"))
+local crewLabel=Ui.label(crewPlate,9,2,345,28,"",{size=14,color=colors.Mint})
+local crewCount=Ui.label(crewPlate,356,2,80,28,"",{heading=true,right=true})
+local drawCrew=Ui.crew(crewPlate,9,32,428,82,UITheme.Template("14. Команда острова","Игрок 1"))
+local cancel=Ui.button(confirmation,16,216,216,42,"")
+local confirm=Ui.button(confirmation,242,216,220,42,"",{skin="orange",striped=false,
+	source=UITheme.Template("27. Подтверждение запуска","Кнопка: Запустить","Поверхность")})
+
+local pendingLaunch
+local function refreshConfirmation()
+	if UiSession.modal~="launchConfirmation" or not pendingLaunch then return end
+	local crew={}
+	for _,member in Players:GetPlayers() do
+		local root=member.Character and member.Character:FindFirstChild("HumanoidRootPart")
+		local humanoid=member.Character and member.Character:FindFirstChildOfClass("Humanoid")
+		if root and humanoid and humanoid.Health>0 and (root.Position-pendingLaunch.origin).Magnitude<=24 then
+			table.insert(crew,member)
+		end
+	end
+	table.sort(crew,function(a,b)
+		if a==Players.LocalPlayer then return b~=Players.LocalPlayer end
+		if b==Players.LocalPlayer then return false end
+		return a.UserId<b.UserId
+	end)
+	confirmTitle.Text=I18n.t("launch.confirm")
+	routeLabel.Text=pendingLaunch.route()
+	crewLabel.Text=I18n.t("launch.crew")
+	crewCount.Text=math.min(#crew,4).." / 4"
+	drawCrew(crew)
+	cancel.Text=I18n.t("launch.cancel")
+	confirm.Text=I18n.t("rocket.start")
+end
+function RocketUI.confirmLaunch(origin,route,previous,callback)
+	local request={origin=origin,route=route,previous=previous,callback=callback}
+	pendingLaunch=request
+	UiSession.show("launchConfirmation")
+	refreshConfirmation()
+	task.spawn(function()
+		while pendingLaunch==request do
+			task.wait(.25)
+			if pendingLaunch==request then refreshConfirmation() end
+		end
+	end)
+end
+cancel.Activated:Connect(function()
+	if pendingLaunch then UiSession.show(pendingLaunch.previous) end
+end)
+confirm.Activated:Connect(function()
+	local request=pendingLaunch
+	if not request then return end
+	UiSession.show(nil)
+	request.callback()
+end)
+UiSession.Changed:Connect(function()
+	if UiSession.modal~="launchConfirmation" then pendingLaunch=nil end
+end)
+I18n.Changed:Connect(refreshConfirmation)
+
+local readySkin=UITheme.Template("15. Ракета · Арес")
+local fuelCard=Ui.plate(card,14,53,282,78,readySkin["Ресурсы ракеты"])
+local fuel=Ui.label(fuelCard,8,7,266,37,"",{heading=true,size=26,center=true})
+local fuelFill=Ui.bar(fuelCard,12,52,258,11)
+local readyPlate=Ui.plate(card,14,143,282,48,readySkin["Статус готовности"])
+readyPlate.InnerRim.UIStroke.Color=colors.Mint
+local readiness=Ui.label(readyPlate,8,0,266,48,"",{heading=true,size=20,color=colors.Mint,center=true})
+local blueprint=Ui.button(card,16,207,278,41,"")
+local showBlueprint=false
 local state
 local picked
 local nodes={}
@@ -145,6 +215,25 @@ local function refresh()
 	launch.Visible=expedition~=nil or ((phase=="ready" or phase=="launched") and state.programActive==0
 		and state.programCompleted==#RocketProgress.Milestones)
 	launch.Text=I18n.t(if expedition then "route.short" else "rocket.start")
+	local ready=not expedition and phase=="ready" and launch.Visible
+	local showReady=ready and not showBlueprint
+	card.Size=UDim2.fromOffset(310,if showReady then 310 else 384)
+	launch.Position=UDim2.fromOffset(16,if showReady then 258 else 335)
+	fuelCard.Visible=showReady
+	readyPlate.Visible=showReady
+	blueprint.Visible=showReady
+	diagram.Visible=not showReady
+	moduleName.Visible=not showReady
+	amount.Visible=not showReady
+	track.Visible=not showReady
+	summary.Visible=not showReady
+	if showReady then
+		local total=state.rocketTotal or RocketProgress.TotalBlocks
+		fuel.Text=("%d / %d"):format(state.rocketBlocks or 0,total)
+		fuelFill.Size=UDim2.fromScale(math.clamp((state.rocketBlocks or 0)/math.max(1,total),0,1),1)
+		readiness.Text="✓  "..I18n.t("rocket.ready")
+		blueprint.Text=I18n.t("rocket.blueprint")
+	end
 	titleStatus.Visible=not launch.Visible
 	titleStatus.Text=I18n.t(if (state.programTrial or 0)>0 then "trial.programHint" elseif phase=="ready" then "program.powerRunning" elseif state.quickRocketTest then "rocket.test" else "rocket.select")
 end
@@ -172,21 +261,44 @@ for index,shape in shapes do
 	end)
 end
 
+blueprint.Activated:Connect(function()
+	showBlueprint=true
+	refresh()
+end)
 UiSession.Changed:Connect(refresh)
 I18n.Changed:Connect(refresh)
 
 function RocketUI.onLaunch(callback)
+	local function requestLaunch(origin, previous)
+		RocketUI.confirmLaunch(origin,function()
+			return I18n.t("flight.earth").."  →  "..I18n.t(if state.rocketTier==1 then "flight.mars" else "flight.orbit")
+		end,previous,function()
+			if state.biome=="earth" and (state.rocketPhase=="ready" or state.rocketPhase=="launched") then
+				callback(state.rocketPhase)
+			end
+		end)
+	end
 	launch.Activated:Connect(function()
-		if launch.Visible then callback(state.rocketPhase) end
+		if not launch.Visible or not state then return end
+		if state.biome~="earth" then callback(state.rocketPhase); return end
+		local point=workspace.ScrapWorld.Stations.LaunchStation.LaunchPoint
+		requestLaunch(point.Position,"rocket")
+	end)
+	game:GetService("ReplicatedStorage").Remotes.LaunchRequest.OnClientEvent:Connect(function(origin)
+		if UiSession.started and UiSession.modal==nil and state and state.biome=="earth" then
+			requestLaunch(origin,nil)
+		end
 	end)
 end
 
 function RocketUI.open()
+	showBlueprint=true
 	picked=nil
 	UiSession.show("rocket")
 end
 
 function RocketUI.toggle()
+	showBlueprint=false
 	picked=nil
 	UiSession.toggle("rocket")
 end
@@ -195,6 +307,7 @@ function RocketUI.setState(nextState)
 	if not state or nextState.rocketTier~=state.rocketTier or nextState.biome~=state.biome then picked=nil end
 	state=nextState
 	refresh()
+	refreshConfirmation()
 end
 
 return RocketUI

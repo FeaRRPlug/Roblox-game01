@@ -76,6 +76,26 @@ card.ZIndex=5
 Ui.scaleWithViewport(card,380,290)
 local title=Ui.label(card,11,5,331,34,"",{center=true,heading=true,size=24})
 local subtitle=Ui.label(card,11,38,331,28,"",{center=true,size=16,color=Ui.amber})
+local landing=UITheme.Template("16. Посадка (HUD)")
+local telemetry=Ui.plate(gui,0,0,206,96,landing["Телеметрия: Высота"])
+telemetry.AnchorPoint=Vector2.new(1,.5)
+telemetry.Position=UDim2.new(1,-12,.53,0)
+Ui.scaleWithViewport(telemetry,520,380)
+local height=Ui.label(telemetry,9,6,188,38,"",{heading=true,size=16})
+local velocity=Ui.label(telemetry,9,49,188,38,"",{heading=true,size=16,color=Ui.amber})
+local reticle=Ui.label(gui,0,0,66,54,"⊙",{heading=true,size=32,center=true,color=UITheme.Colors.Mint})
+reticle.AnchorPoint=Vector2.new(.5,.5)
+reticle.Position=UDim2.fromScale(.5,.53)
+local cabinReadout=Ui.plate(gui,0,0,390,51,landing["Панель кабины"])
+cabinReadout.AnchorPoint=Vector2.new(.5,1)
+cabinReadout.Position=UDim2.new(.5,0,1,-66)
+Ui.scaleWithViewport(cabinReadout,470,365)
+local cabinLabels={}
+for i,key in {"systems","site","stage"} do
+	local cell=Ui.plate(cabinReadout,8+(i-1)*126,8,122,35)
+	cell.InnerRim.UIStroke.Color=if i==2 then Ui.amber else UITheme.Colors.Mint
+	cabinLabels[key]=Ui.label(cell,4,0,114,35,"",{heading=true,size=13,center=true})
+end
 local skip=Ui.button(gui,0,0,150,44,"",{size=16,id="arrival.skip"})
 skip.AnchorPoint=Vector2.new(.5,1)
 skip.Position=UDim2.new(.5,0,1,-14)
@@ -403,7 +423,10 @@ RunService.RenderStepped:Connect(function()
 	if not start or transitioning then return end
 	local t=math.clamp(workspace:GetServerTimeNow()-start,0,13)
 	local at=pad.Position
-	title.Text=locationTitle()
+	title.Text=if t<2.9 then locationTitle() else I18n.t("landing.title")
+	telemetry.Visible=t>=2.9
+	reticle.Visible=telemetry.Visible
+	cabinReadout.Visible=telemetry.Visible
 	subtitle.Text=I18n.t(if t<2.8 then "arrival.far" elseif t<9.5 then "arrival.drop" else "arrival.touch")
 	approachView.Visible=t<2.9
 	local blackout=math.max(ease(t,2.1,2.8)*(1-ease(t,2.96,3.55)),ease(t,11.65,12.6))
@@ -419,6 +442,11 @@ RunService.RenderStepped:Connect(function()
 	local drift=1-ease(t,3.0,9.3)
 	local settle=1-ease(t,5.1,9.69)
 	local altitude=95*settle-.095*math.sin(math.pi*ease(t,9.64,9.91))
+	local sample=.05
+	local descent=95*(ease(t+sample,5.1,9.69)-ease(t-sample,5.1,9.69))/(2*sample)
+	height.Text=I18n.t("landing.altitude",math.max(0,math.round(altitude)))
+	velocity.Text=I18n.t("landing.speed",math.max(0,math.round(descent)))
+	for key,label in cabinLabels do label.Text=I18n.t("landing."..key) end
 	local sway=4.2*burst(3.92,5.06,5.06,6.42)-2.4*burst(6.32,7.36,7.36,8.52)+.62*burst(8.55,9,9,9.47)
 	local side=burst(4.62,4.78,5.15,5.43)-burst(5.77,5.94,6.33,6.65)-burst(7.05,7.24,7.54,7.79)+burst(8.03,8.17,8.46,8.72)+burst(8.76,8.87,9.05,9.13)-burst(9.26,9.33,9.42,9.55)
 	local brake=burst(5.91,6.3,6.64,6.98)+burst(7.75,7.94,8.37,8.72)+.65*burst(8.98,9.12,9.24,9.39)
@@ -434,6 +462,11 @@ RunService.RenderStepped:Connect(function()
 	from=from:Lerp(position+Vector3.new(13,8,21),ease(t,8,11.3))
 	camera.CFrame=Rig.safeView(from,target,{lander})
 	camera.Focus=CFrame.new(target)
+	local screenPoint,inView=camera:WorldToScreenPoint(at)
+	reticle.Visible=inView
+	if inView then
+		reticle.Position=UDim2.fromOffset(screenPoint.X,screenPoint.Y)
+	end
 end)
 
 return {}

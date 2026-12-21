@@ -1,41 +1,37 @@
 local TreeData = {}
 
-local requirements = {
-	press={"income2","cap2"},
-	luck={"radius3","force2"},
-	overload={"force3","impulse3"},
-	automation={"radius3","income3"},
-	dismantle={"force3","income3"},
-	pressEngineering={"cap3","impulse3"},
+TreeData.Requirements = {
+	income={"press","luck"},
+	pressEngineering={"press","luck"},
+	movement={"radius","force"},
+	overload={"impulse","radius"},
+	drone={"force","cap"},
+	automation={"cap","press"},
+	dismantle={"luck","impulse"},
 }
 
 TreeData.Branches = {
-	{id="income", accent=0xF2C45B, cost=40, stat="income", values={.05,.07,.09}},
-	{id="press", accent=0xE58945, cost=40, stat="pressTime", values={.05,.07,.09}},
-	{id="pressEngineering", accent=0xF19B55, cost=50, stat="extraBlock", values={.05,.03,.04}},
-	{id="force", accent=0x63A8F5, cost=35, stat="force", values={.10,.12,.15}, levels=7},
-	{id="movement", accent=0x66DDB3, cost=35, stat="movement", values={.05,.06,.07}},
-	{id="impulse", accent=0xFF735F, cost=35, stat="impulse", values={.05,.07,.09}},
-	{id="overload", accent=0xF064A1, cost=45},
-	{id="cap", accent=0xE8B34E, cost=40, stat="capacity", values={.10,.12,.15}, levels=7},
-	{id="drone", accent=0x71D7F2, cost=40, stat="drone", values={.05,.07,.09}},
-	{id="automation", accent=0x75D99A, cost=40},
-	{id="radius", accent=0x46DCC4, cost=50, stat="radius", values={1,1,1.5}, levels=7},
-	{id="dismantle", accent=0xE78AAB, cost=45},
-	{id="luck", accent=0xB98AF0, cost=35, stat="luck", values={.01,.015,.02}},
+	{id="income", accent=0xF2C45B, stat="income", values={.05,.07,.09}},
+	{id="press", accent=0xE58945, stat="pressTime", values={.05,.07,.09}},
+	{id="pressEngineering", accent=0xF19B55, stat="extraBlock", values={.05,.03,.04}},
+	{id="force", accent=0x63A8F5, stat="force", values={.10,.12,.15}, levels=7},
+	{id="movement", accent=0x66DDB3, stat="movement", values={.05,.06,.07}},
+	{id="impulse", accent=0xFF735F, stat="impulse", values={.05,.07,.09}},
+	{id="overload", accent=0xF064A1},
+	{id="cap", accent=0xE8B34E, stat="capacity", values={.10,.12,.15}, levels=7},
+	{id="drone", accent=0x71D7F2, stat="drone", values={.05,.07,.09}},
+	{id="automation", accent=0x75D99A},
+	{id="radius", accent=0x46DCC4, stat="radius", values={1,1,1.5}, levels=7},
+	{id="dismantle", accent=0xE78AAB},
+	{id="luck", accent=0xB98AF0, stat="luck", values={.01,.015,.02}},
 }
 
 local root = {id="root", cost=0, effect={}}
 TreeData.Nodes = {root}
 TreeData.ById = {root=root}
-local budgets = {1800,2100,2400,2700,3000,3300,3300}
-local weights, allocated = {}, {}
-for _, branch in TreeData.Branches do
-	for level = 1, branch.levels or 6 do
-		weights[level]=(weights[level] or 0)+branch.cost
-	end
-end
+local firstCost = 2*30 -- Two base Earth press batches, at Config.Economy.DepositBonus each.
 for index, branch in TreeData.Branches do
+	local advanced = TreeData.Requirements[branch.id] ~= nil
 	for level = 1, branch.levels or 6 do
 		local band = if level==1 then 1 elseif level<=3 then 2 else 3
 		local effect
@@ -51,15 +47,11 @@ for index, branch in TreeData.Branches do
 		else
 			effect={[branch.stat]=branch.values[band]}
 		end
-		local previous=allocated[level] or 0
-		allocated[level]=previous+branch.cost
-		local cost=math.round(budgets[level]*allocated[level]/weights[level])
-			-math.round(budgets[level]*previous/weights[level])
 		local node = {
 			id=branch.id..level, branch=branch, direction=index, level=level,
 			parent=if level==1 then "root" else branch.id..(level-1),
-			cost=cost, effect=effect,
-			frontier=level,
+			cost=math.round(firstCost*1.65^(level-1)), effect=effect,
+			frontier=if level<=2 then (if advanced then 2 else 1) else math.min(level,6),
 			overload=if branch.id=="overload" then {rate=({.05,.06,.07})[band], limit=band+2} else nil,
 		}
 		table.insert(TreeData.Nodes,node)
@@ -67,10 +59,16 @@ for index, branch in TreeData.Branches do
 	end
 end
 
-function TreeData.visible(node,purchased)
-	local needed = node.branch and requirements[node.branch.id]
-	if not needed then return true end
-	return purchased[needed[1]] == true and purchased[needed[2]] == true
+local function hasBranchRequirements(needed,purchased)
+	for _,id in needed do
+		if purchased[id.."1"] ~= true or purchased[id.."2"] ~= true then return false end
+	end
+	return true
+end
+
+function TreeData.visible(node,frontier,purchased)
+	local needed = node.branch and TreeData.Requirements[node.branch.id]
+	return not needed or ((frontier or 1)>=2 and hasBranchRequirements(needed,purchased))
 end
 
 function TreeData.owns(id,purchased,dronePass)
@@ -78,13 +76,16 @@ function TreeData.owns(id,purchased,dronePass)
 end
 
 function TreeData.available(node,frontier,purchased)
-	return node.id ~= "drone1" and TreeData.visible(node,purchased)
+	return TreeData.visible(node,frontier,purchased)
 		and (frontier or 1)>=(node.frontier or 1)
 end
 
-function TreeData.lockReason(node,purchased)
-	if node.id == "drone1" then return "research.dronePass" end
-	if not TreeData.visible(node,purchased) then return "message.prerequisite" end
+function TreeData.lockReason(node,frontier,purchased)
+	local needed = TreeData.Requirements[node.branch.id]
+	if needed then
+		if (frontier or 1)<2 then return "upgrade.world.2" end
+		if not hasBranchRequirements(needed,purchased) then return "research.branchPrerequisite" end
+	end
 	return "upgrade.world."..node.frontier
 end
 

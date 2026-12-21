@@ -19,14 +19,15 @@ local rowTemplates={"Этап: Двигатель","Этап: Мост","Эта�
 for index,milestone in RocketProgress.Milestones do
 	local row=Ui.plate(box,18,94+(index-1)*77,424,70,
 		UITheme.Template("13. Космическая программа",rowTemplates[index]))
-	local badge=Ui.frame(row,8,11,45,46,UITheme.Colors.Header)
-	Ui.corner(badge,8)
-	Ui.label(badge,0,0,45,46,("%02d"):format(index),{center=true,heading=true,size=19,color=Ui.amber})
+	local badge=UITheme.BranchIcon(row,({"press","cap","overload"})[index],Ui.amber)
+	badge.AnchorPoint=Vector2.zero
+	badge.Position=UDim2.fromOffset(11,14)
 	local heading=Ui.label(row,63,5,222,25,"",{heading=true,size=19})
 	local status=Ui.label(row,281,6,131,23,"",{right=true,size=13,color=Ui.amber})
-	local detail=Ui.label(row,63,31,348,34,"",{size=15})
+	local fill=Ui.bar(row,63,32,349,7)
+	local detail=Ui.label(row,63,42,349,24,"",{size=13,color=Ui.muted})
 	detail.TextWrapped=true
-	rows[index]={title=heading,status=status,detail=detail}
+	rows[index]={title=heading,status=status,detail=detail,fill=fill}
 end
 
 local trialAvailable=false
@@ -67,6 +68,7 @@ local function refresh()
 		local active=state and state.programActive==index
 		local trial=state and state.programTrial==index
 		row.title.Text=I18n.t("program.event."..milestone.id)
+		row.fill.Size=UDim2.fromScale(if complete then 1 else 0,1)
 		row.detail.Text=I18n.t(if trial then "trial.programHint" else "program.detail."..milestone.id)
 		row.status.Text=I18n.t(if complete then "program.finished" elseif trial then "trial.pending" elseif active then "program.running" else "program.waiting")
 		row.status.TextColor3=if complete then UITheme.Colors.Mint elseif trial or active then Ui.amber else Ui.muted

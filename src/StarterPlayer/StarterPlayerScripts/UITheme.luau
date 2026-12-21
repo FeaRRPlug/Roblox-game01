@@ -217,6 +217,7 @@ local function button(parent, name, size, content, hazard, tint, source, striped
 	local metal = template("24. Коллекция лома", "Вкладка: Трофеи")
 	local action = template("7. Обучение 2/5", "Кнопка: Далее >")
 	local close = content == "×"
+	local tab = control:GetAttributeChangedSignal("SelectedTab")
 	local faceSize = UDim2.new(1, 0, 1, -3)
 	local base = layer(from(metal, "Rectangle 58"), control, "Bevel", faceSize, UDim2.fromOffset(0, 3))
 	local faceSource = if close then template("8. Настройки", "Кнопка выход", "Поверхность")
@@ -297,7 +298,13 @@ local function button(parent, name, size, content, hazard, tint, source, striped
 	end
 	local function updateStyle()
 		local enabled = control.Active and control.Interactable
-		local bright = hazard and enabled
+		local bright = enabled and (hazard or control:GetAttribute("SelectedTab")==true)
+		if bright and not gradient then
+			gradient=Instance.new("UIGradient")
+			gradient.Color=ColorSequence.new(Color3.fromRGB(255,199,100),colors.Close)
+			gradient.Rotation=90
+			gradient.Parent=face
+		end
 		control.BackgroundColor3 = if bright then Color3.new(1, 1, 1) elseif enabled then tint else colors.Metal
 		control.TextColor3 = if bright then colors.DarkText elseif enabled then colors.Text else colors.Muted
 		base.BackgroundColor3 = if bright then Color3.fromRGB(147, 75, 12) else colors.Outline
@@ -315,6 +322,7 @@ local function button(parent, name, size, content, hazard, tint, source, striped
 	end
 	control:GetPropertyChangedSignal("Active"):Connect(refreshStyle)
 	control:GetPropertyChangedSignal("Interactable"):Connect(refreshStyle)
+	tab:Connect(refreshStyle)
 	control.Parent = parent
 	return control
 end
@@ -353,6 +361,8 @@ local branchIcons = {
 	overload={"..#..",".###.","#####",".###.","#.#.#"},
 	pressEngineering={"##.##","##.##",".....","#####",".###."},
 	movement={"...##","..##.","#####","..##.","...##"},
+	launch={"..#..",".###.",".#.#.","#####","#.#.#"},
+	growth={"....#","...##","..###","..###","#####"},
 }
 
 local function corner(gui, radius)

@@ -18,7 +18,6 @@ local ProductId = {
 }
 
 local Catalog = {
-	ResearchDroneId = GamePassId.ResearchDrone,
 	Passes = {
 		{key="DoublePress", id=GamePassId.DoublePress},
 		{key="AutoDeposit", id=GamePassId.AutoDeposit},
@@ -38,6 +37,7 @@ local Catalog = {
 }
 
 function Catalog.goldenHour(now,quick)
+	-- Unix time aligns the live cycle with 00:00, 06:00, 12:00 and 18:00 UTC.
 	local interval, duration = if quick then 180 else 6*3600, if quick then 120 else 3600
 	local elapsed = now%interval
 	local active=elapsed<duration
@@ -45,9 +45,10 @@ function Catalog.goldenHour(now,quick)
 end
 
 function Catalog.pressCoins(base, owned, goldenHour, boosted, researchBonus)
-	local additive = 1 + (researchBonus or 0) + (if goldenHour then .5 else 0)
-		+ (if owned.GoldenPress then .5 else 0) + (if owned.VIP then .5 else 0)
-	return base*additive*(if owned.DoublePress then 2 else 1)*(if boosted then 2 else 1)
+	local ordinary = 1 + (researchBonus or 0)
+	local paid = ordinary + (if owned.GoldenPress then .5 else 0) + (if owned.VIP then .5 else 0)
+	paid *= (if owned.DoublePress then 2 else 1)*(if boosted then 2 else 1)
+	return base*math.max(paid, ordinary + (if goldenHour then .5 else 0))
 end
 
 return Catalog

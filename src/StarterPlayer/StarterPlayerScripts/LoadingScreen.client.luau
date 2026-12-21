@@ -29,7 +29,37 @@ local continue = Ui.button(box,30,99,272,46,"",{size=19,skin="orange",striped=tr
 local settings = Ui.button(box,30,154,272,41,"",{size=17,id="entrance.settings"})
 settings.Activated:Connect(function() UiSession.show("settings") end)
 Ui.languagePicker(box,30,204,272,"entrance.language",nil,true)
-local group = box.Parent
+local group=box.Parent
+local profile=UITheme.CreateWindow(group,"ProfileStatus",UDim2.fromOffset(332,190),40)
+profile.Position=UDim2.fromOffset(4,64)
+local profileTitle=Ui.label(profile,17,8,296,32,"",{heading=true,size=23})
+local profileSource=UITheme.Template("29. Загрузка профиля","Прогресс загрузки")
+local profileBody=Ui.plate(profile,14,53,304,76,profileSource)
+local profileStatus=Ui.label(profileBody,9,6,286,62,"",{center=true,size=16})
+local profileFill,profileTrack=Ui.bar(profile,24,142,284,9)
+local dismiss=Ui.button(profile,54,138,224,40,"",{skin="orange",striped=false})
+local profileReady,profileFailed,profileDismissed=false,false,false
+local function renderProfile()
+	profile.Visible=not profileReady and not profileDismissed
+	box.Visible=not profile.Visible
+	profileTitle.Text=I18n.t(if profileFailed then "profile.error" else "profile.loading")
+	profileStatus.Text=I18n.t(if profileFailed then "profile.retrying" else "profile.wait")
+	profileBody.InnerRim.UIStroke.Color=if profileFailed then Ui.amber else UITheme.Colors.Mint
+	profileTrack.Visible=not profileFailed
+	profileFill.Size=UDim2.fromScale(0,1)
+	dismiss.Visible=profileFailed
+	dismiss.Text=I18n.t("ui.close")
+end
+dismiss.Activated:Connect(function()
+	profileDismissed=true
+	renderProfile()
+end)
+local profileConnection=ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("StateUpdate").OnClientEvent:Connect(function(state)
+	profileReady=state.rebirthReady==true
+	profileFailed=not profileReady and state.saveStatus=="unavailable"
+	renderProfile()
+end)
+ReplicatedStorage.Remotes:WaitForChild("StateRequest"):FireServer()
 local settingsChanged = UiSession.Changed:Connect(function()
 	group.Visible = UiSession.modal ~= "settings"
 end)
@@ -47,6 +77,7 @@ local function render()
 	continue.Interactable = ready
 	continue.Selectable = ready
 	progress(if ready then 1 elseif total > 0 then done/total else .08)
+	renderProfile()
 end
 local languageChanged=I18n.Changed:Connect(render)
 render()
@@ -58,6 +89,7 @@ continue.Activated:Connect(function()
 	I18n.save()
 	UiSession.start()
 	languageChanged:Disconnect()
+	profileConnection:Disconnect()
 	finish()
 end)
 

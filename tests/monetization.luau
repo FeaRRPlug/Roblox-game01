@@ -23,9 +23,13 @@ active,left=Catalog.goldenHour(180,true)
 assert(active and left==120)
 
 assert(Catalog.pressCoins(22,{},false,false)==22)
-assert(Catalog.pressCoins(22,{GoldenPress=true},true,false)==44)
-assert(Catalog.pressCoins(22,{GoldenPress=true,VIP=true,DoublePress=true},true,true)==220)
-assert(Catalog.pressCoins(20,{GoldenPress=true,VIP=true,DoublePress=true},true,true,.25)==220)
+assert(Catalog.pressCoins(22,{},true,false)==33)
+assert(Catalog.pressCoins(22,{GoldenPress=true},true,false)==33)
+assert(Catalog.pressCoins(22,{VIP=true},true,false)==33)
+assert(Catalog.pressCoins(22,{},true,true)==44)
+assert(Catalog.pressCoins(22,{DoublePress=true},true,false)==44)
+assert(Catalog.pressCoins(22,{GoldenPress=true,VIP=true,DoublePress=true},true,true)==176)
+assert(Catalog.pressCoins(20,{GoldenPress=true,VIP=true,DoublePress=true},true,true,.25)==180)
 
 local credit,carry,surplus=Pace.credit(10,2,false,0,3)
 assert(credit==3 and carry==0 and surplus==5)
@@ -44,45 +48,48 @@ assert(credit==10 and carry==0 and surplus==0)
 
 assert(#Tree.Branches==13)
 local accents={}
-local budgets={}
-local requirements={
-	press={"income2","cap2"},
-	luck={"radius3","force2"},
-	overload={"force3","impulse3"},
-	automation={"radius3","income3"},
-	dismantle={"force3","income3"},
-	pressEngineering={"cap3","impulse3"},
+local starters={radius=true,cap=true,force=true,press=true,luck=true,impulse=true}
+local unlockPairs={
+	income={"press","luck"},
+	pressEngineering={"press","luck"},
+	movement={"radius","force"},
+	overload={"impulse","radius"},
+	drone={"force","cap"},
+	automation={"cap","press"},
+	dismantle={"luck","impulse"},
 }
+local finalNodes={radius7=true,cap7=true,force7=true}
 for _,branch in Tree.Branches do
 	assert(not accents[branch.accent])
 	accents[branch.accent]=true
 	for level=1,branch.levels or 6 do
 		local node=assert(Tree.ById[branch.id..level])
 		assert(node.parent==(if level==1 then "root" else branch.id..(level-1)))
-		local needed=requirements[branch.id]
+		local needed=Tree.Requirements[branch.id]
+		assert((needed==nil)==(starters[branch.id]==true))
 		local purchased={}
 		if needed then
-			assert(not Tree.visible(node,purchased))
-			assert(not Tree.available(node,level,purchased))
-			assert(not Tree.visible(node,{[needed[2]]=true}))
-			purchased[needed[1]]=true
-			assert(not Tree.visible(node,purchased))
-			purchased[needed[2]]=true
+			local expected=assert(unlockPairs[branch.id])
+			assert(#needed==2 and needed[1]==expected[1] and needed[2]==expected[2])
+			assert(not Tree.visible(node,2,purchased))
+			purchased[needed[1].."1"]=true
+			purchased[needed[1].."2"]=true
+			purchased[needed[2].."2"]=true
+			assert(not Tree.available(node,6,purchased))
+			purchased[needed[2].."1"]=true
+			assert(not Tree.visible(node,1,purchased))
 		end
-		assert(Tree.visible(node,purchased))
-		assert(Tree.available(node,level,purchased)==(node.id~="drone1"))
-		assert(not Tree.available(node,level-1,purchased))
-		assert(node.cost > (if level==1 then 0 else Tree.ById[node.parent].cost))
-		budgets[level]=(budgets[level] or 0)+node.cost
+		local unlock=if level<=2 then (if needed then 2 else 1) elseif finalNodes[node.id] then 6 else level
+		assert(Tree.visible(node,unlock,purchased))
+		assert(Tree.available(node,unlock,purchased))
+		assert(not Tree.available(node,unlock-1,purchased))
+		assert(node.cost==math.round(60*1.65^(level-1)))
 	end
 end
 assert(Tree.owns("drone1",{},true))
 assert(Tree.owns("drone1",{drone1=true},false))
 assert(not Tree.owns("drone1",{},false))
 assert(not Tree.owns("drone2",{},true))
-for level, budget in {1800,2100,2400,2700,3000,3300,3300} do
-	assert(budgets[level]==budget)
-end
 assert(Rocket.ProjectPrices[1]==70 and Rocket.ProjectPrices[2]==140)
 for _,world in Route.worlds do assert(world.price/world.yield==70) end
 

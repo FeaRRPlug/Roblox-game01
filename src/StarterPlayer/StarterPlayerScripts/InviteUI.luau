@@ -1,30 +1,29 @@
 local Players=game:GetService("Players")
 local SocialService=game:GetService("SocialService")
 local Ui=require(script.Parent:WaitForChild("Ui"))
+local UITheme=require(script.Parent:WaitForChild("UITheme"))
 local I18n=require(script.Parent:WaitForChild("I18n"))
 local UiSession=require(script.Parent:WaitForChild("UiSession"))
 
 local gui=Ui.screen("IslandInvite",42)
-local box=Ui.modal(gui,"islandInvite",438,282,true)
-local title=Ui.label(box,16,12,240,34,"",{heading=true,size=21})
-local description=Ui.label(box,16,66,240,58,"",{size=15})
-description.Size=UDim2.new(1,-32,0,58)
-description.TextWrapped=true
-local players=Ui.label(box,16,128,240,21,"",{color=Ui.amber})
-local status=Ui.label(box,16,158,240,33,"",{size=13,color=Ui.muted})
-status.Size=UDim2.new(1,-32,0,33)
-status.TextWrapped=true
-local invite=Ui.button(box,16,214,220,38,"",{skin="orange",id="islandInvite.invite"})
-invite.Size=UDim2.new(1,-32,0,38)
+local box=Ui.modal(gui,"islandInvite",438,265)
+local title=Ui.label(box,16,9,306,30,"",{heading=true,size=22})
+local count=Ui.plate(box,330,10,62,27,UITheme.Template("14. Команда острова","Счётчик 2/4"))
+local players=Ui.label(count,2,0,58,27,"",{center=true,heading=true})
+local drawCrew=Ui.crew(box,17,58,404,103,UITheme.Template("14. Команда острова","Игрок 1"))
+local status=Ui.label(box,17,164,404,36,"",{size=13,color=Ui.muted,center=true})
+local invite=Ui.button(box,53,206,332,42,"",{skin="orange",striped=false,id="islandInvite.invite",
+	source=UITheme.Template("14. Команда острова","Кнопка: Пригласить друзей","Поверхность")})
 local statusKey
 local pending=false
 
 local function refresh()
 	title.Text=I18n.t("island.title")
-	description.Text=I18n.t("island.hint")
-	players.Text=I18n.t("island.players",#Players:GetPlayers())
+	local members=Players:GetPlayers()
+	players.Text=#members.." / 4"
+	drawCrew(members)
 	invite.Text=I18n.t("island.send")
-	status.Text=if statusKey then I18n.t(statusKey) else ""
+	status.Text=if statusKey then I18n.t(statusKey) else I18n.t("island.hint")
 	invite.Active=not pending and #Players:GetPlayers()<4
 	invite.Interactable=invite.Active
 	invite.Selectable=invite.Active
