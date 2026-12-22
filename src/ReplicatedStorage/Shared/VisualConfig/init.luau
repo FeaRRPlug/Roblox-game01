@@ -17,7 +17,8 @@ local VisualConfig = {
 	CloudCover = {earth=.31, venus=.67, titan=.52},
 	SunSize = {earth=10, mars=7, venus=12, ceres=5, europa=3, titan=2},
 	Particles = true,
-	Skyline = true,
+	Skyline = true, -- Gate dressing on Low, full industrial valley on Medium and Ultra.
+	FreightTrain = true, -- Motion follows the particle and reduced-motion settings.
 	Materials = true, -- See Surfaces.model.json for texture IDs and tile sizes.
 	Sky = {
 		SkyboxBk = 6444884337, SkyboxFt = 6444884337, SkyboxLf = 6444884337,

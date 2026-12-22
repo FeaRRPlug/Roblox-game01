@@ -60,45 +60,8 @@ local function steam(parent, color, distant)
 	return fx
 end
 
-local skyline
-local stacks = {}
-local yardCenter
-local function buildSkyline(center)
-	local group = Instance.new("Folder")
-	group.Name = "Distant Foundries"
-	local steel = Color3.fromRGB(65,72,81)
-	local amber = Color3.fromRGB(255,157,72)
-	for _, site in {{-175,-207,-32,1}, {196,144,38,.78}, {-234,84,108,.62}} do
-		local base = CFrame.new(center + Vector3.new(site[1],0,site[2])) * CFrame.Angles(0,math.rad(site[3]),0)
-		local function block(name, x,y,z, w,h,d, color, material)
-			local scale = site[4]
-			return scenery(group,name,Vector3.new(w,h,d)*scale,base*CFrame.new(x*scale,y*scale,z*scale),
-				color or steel,material or Enum.Material.Metal)
-		end
-		local smelter = block("Smelter",0,10,0,66,34,32)
-		block("Upper gallery",-6,32,1,39,12,23)
-		block("Furnace windows",-6,32,12.6,34,1,1,amber,Enum.Material.Neon)
-		for _, x in {-22,3,22} do
-			local h = if x == 3 then 101 elseif x < 0 then 82 else 66
-			local function pipe(y, height, width, color, material)
-				local part = block("Stack",x,y,-4,height,width,width,color,material)
-				part.Shape = Enum.PartType.Cylinder
-				part.CFrame *= CFrame.Angles(0,0,math.pi/2)
-			end
-			pipe(h/2,h,7)
-			pipe(h-10,5,7.2,Color3.fromRGB(161,74,45))
-			pipe(h-2,2,7.5)
-			block("Beacon",x,h,0,1.1,1.6,1.1,Color3.fromRGB(255,72,39),Enum.Material.Neon)
-			if x == 3 then
-				local outlet = Instance.new("Attachment")
-				outlet.Position = Vector3.new(x,h-10,-4)*site[4]
-				outlet.Parent = smelter
-				table.insert(stacks,steam(outlet,Color3.fromRGB(168,155,140),true))
-			end
-		end
-	end
-	return group
-end
+local Earth = require(script.Parent:WaitForChild("EarthScenery"))
+local yard
 
 local carrier = scenery(workspace,"Airborne dust",Vector3.new(24,12,24),CFrame.new(),Color3.new(),Enum.Material.SmoothPlastic)
 carrier.Transparency = 1
@@ -131,13 +94,12 @@ local function update()
 			end
 		end
 	end
-	if Config.Skyline and yardCenter and id == "earth" and pbr then
-		skyline = skyline or buildSkyline(yardCenter)
-		skyline.Parent = workspace
-	elseif skyline then
-		skyline.Parent = nil
+	local origin = nil
+	if yard and id == "earth" then
+		-- CompactedYard is a cylinder. Its local X axis is vertical.
+		origin = CFrame.new(yard.Position + Vector3.yAxis*(yard.Size.X/2))
 	end
-	for _, fx in stacks do fx.Enabled = Visuals.particles end
+	Earth.update(origin,Visuals.quality,Visuals.particles,steam)
 	for fx, world in vents do fx.Enabled = Visuals.particles and world == id end
 	dust:Clear()
 	dust.Color = ColorSequence.new(Color3.fromRGB(table.unpack(sky.dust)))
@@ -150,11 +112,12 @@ local function register(item)
 		Visuals.trackLamp(item)
 		return
 	end
+	Earth.register(item)
 	local options = variants[item.Name]
 	if not options and item.Name ~= "Atmosphere Vent" and item.Name ~= "CompactedYard" then return end
 	if not item:IsA("BasePart") or not item.Anchored or not item.Parent then return end
 	if item.Name == "CompactedYard" and item:FindFirstAncestor("ScrapWorld") then
-		yardCenter = item.Position
+		yard = item
 		update()
 	elseif item.Name == "Atmosphere Vent" then
 		local id = item.Parent.Name
@@ -174,6 +137,11 @@ end
 
 workspace.DescendantAdded:Connect(register)
 workspace.DescendantRemoving:Connect(function(item)
+	Earth.remove(item)
+	if item == yard then
+		yard = nil
+		update()
+	end
 	if selected[item] and item.MaterialVariant == selected[item] then item.MaterialVariant = "" end
 	selected[item] = nil
 	vents[item] = nil
