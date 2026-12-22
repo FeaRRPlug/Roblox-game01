@@ -19,6 +19,16 @@ local VisualConfig = {
 	Particles = true,
 	Skyline = true, -- Gate dressing on Low, full industrial valley on Medium and Ultra.
 	FreightTrain = true, -- Motion follows the particle and reduced-motion settings.
+	PlanetScenery = true,
+	GroundFog = true,
+	-- Local mist beyond the outpost perimeter. Opacity is per layer.
+	Mist = {
+		mars = {color={241,137,94}, opacity=.49, height=48},
+		venus = {color={255,192,60}, opacity=.72, height=70},
+		ceres = {color={159,143,197}, opacity=.29, height=29},
+		europa = {color={194,233,255}, opacity=.56, height=47},
+		titan = {color={206,115,119}, opacity=.59, height=46},
+	},
 	Materials = true, -- See Surfaces.model.json for texture IDs and tile sizes.
 	Sky = {
 		SkyboxBk = 6444884337, SkyboxFt = 6444884337, SkyboxLf = 6444884337,

@@ -33,3 +33,30 @@ for _, id in Route.order do
 	end
 end
 print("Lighting cycle, world palettes and quality checks passed")
+
+local layout = require("../src/StarterPlayer/StarterPlayerScripts/PlanetScenery/Layout")
+-- Terrain half-extents, including the measured overhang of the existing shore rocks.
+for id, size in {
+	mars={420,420,420,420}, venus={185,170,185,170}, ceres={185,170,185,170},
+	europa={160,161,164,161}, titan={163,157,168,158},
+} do
+	local scale = if id=="mars" then 1.16 else 1
+	assert(Config.Mist[id] and Config.Mist[id].height>0, id)
+	for quality=1,3 do
+		local sites = layout(size[1],size[2],scale,quality)
+		local seen = {}
+		for i, site in sites do
+			seen[site.kind] = true
+			local dx = math.max(0,math.abs(site.x)-size[3])
+			local dz = math.max(0,math.abs(site.z)-size[4])
+			assert(dx*dx+dz*dz >= (site.radius+15)^2, id.." perimeter clearance")
+			for j=1,i-1 do
+				local other = sites[j]
+				local gap = site.radius + other.radius + 10
+				assert((site.x-other.x)^2+(site.z-other.z)^2 >= gap*gap, id.." overlapping scenery")
+			end
+		end
+		assert(seen[1] and seen[2] and seen[3], id.." missing landform")
+	end
+end
+print("Outpost terrain and scenery separation passed")

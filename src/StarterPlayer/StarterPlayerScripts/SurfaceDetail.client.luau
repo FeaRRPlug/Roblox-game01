@@ -61,6 +61,7 @@ local function steam(parent, color, distant)
 end
 
 local Earth = require(script.Parent:WaitForChild("EarthScenery"))
+local Planets = require(script.Parent:WaitForChild("PlanetScenery"))
 local yard
 
 local carrier = scenery(workspace,"Airborne dust",Vector3.new(24,12,24),CFrame.new(),Color3.new(),Enum.Material.SmoothPlastic)
@@ -100,6 +101,7 @@ local function update()
 		origin = CFrame.new(yard.Position + Vector3.yAxis*(yard.Size.X/2))
 	end
 	Earth.update(origin,Visuals.quality,Visuals.particles,steam)
+	Planets.update(id,Visuals.quality,Visuals.particles)
 	for fx, world in vents do fx.Enabled = Visuals.particles and world == id end
 	dust:Clear()
 	dust.Color = ColorSequence.new(Color3.fromRGB(table.unpack(sky.dust)))
@@ -113,6 +115,9 @@ local function register(item)
 		return
 	end
 	Earth.register(item)
+	if Planets.register(item) == Visuals.world then
+		Planets.update(Visuals.world,Visuals.quality,Visuals.particles)
+	end
 	local options = variants[item.Name]
 	if not options and item.Name ~= "Atmosphere Vent" and item.Name ~= "CompactedYard" then return end
 	if not item:IsA("BasePart") or not item.Anchored or not item.Parent then return end
@@ -138,6 +143,9 @@ end
 workspace.DescendantAdded:Connect(register)
 workspace.DescendantRemoving:Connect(function(item)
 	Earth.remove(item)
+	if Planets.remove(item) == Visuals.world then
+		Planets.update(Visuals.world,Visuals.quality,Visuals.particles)
+	end
 	if item == yard then
 		yard = nil
 		update()
