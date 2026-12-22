@@ -24,7 +24,7 @@ end
 
 local function cargo(s, detailed)
 	truss(s,yellow,detailed)
-	s.sign(0,20.2,2,23,4.4,"01   ГРУЗОВОЙ",yellow,ink)
+	s.box("Gate panel",0,20.2,2,23,4.4,.32,yellow)
 	s.box("Trolley",-15,18,0,6,2.1,4.8,steel)
 	for _, x in {-16.5,-13.5} do
 		s.box("Cable",x,15.5,1,.21,4,.21,ink)
@@ -68,8 +68,8 @@ local function weigh(s, detailed)
 	s.beam(-25,22,6,-28.3,23.7,6,.36,stop)
 	s.cylinder("Pivot",-25,22,6,1,.56,ink,nil,"Z")
 	s.box("Display mount",25,16.9,2.8,5,6.6,1.9,steel)
-	s.sign(25,18.4,3.87,16,3.7,"02   ВЕСОВАЯ",teal,cream)
-	s.sign(25,15.1,3.87,12,3,"00.00 т",ink,mint)
+	s.box("Gate panel",25,18.4,3.87,16,3.7,.32,teal)
+	s.box("Display panel",25,15.1,3.87,12,3,.32,ink)
 end
 
 local function dispatch(s, detailed)
@@ -79,7 +79,7 @@ local function dispatch(s, detailed)
 	s.box("Canopy",12,26,0,22,.86,9.5,orange)
 	s.box("Catwalk",12,18.3,4,22,.52,5,steel,Enum.Material.DiamondPlate)
 	for x=3,21,3 do s.box("Mullion",x,23,4.3,.34,4.6,.43,steel) end
-	s.sign(-9,20.2,2,18,4.35,"СВЯЗЬ   03",ink,cream)
+	s.box("Gate panel",-9,20.2,2,18,4.35,.32,ink)
 	s.box("Mast",17,31,0,.68,11,.68,edge)
 	s.box("Beacon",17,36.8,0,.86,1,.86,stop,neon)
 	s.beam(-11,21,0,-11,25,0,.91,steel)

@@ -70,9 +70,6 @@ local function foundry(s, plume, ultra)
 		s.cylinder("Downcomer",u,32,0,3.6,65,silver)
 	end
 	s.box("Furnace bays",26,9,17,32,18,15,iron)
-	-- The long axis of this mill points at the yard. Put its name on the end wall.
-	for _, z in {12,22} do s.box("Sign post",41,21,z,.9,8,.9,dark) end
-	s.sign(41.45,24,17,28,6,"ЛИТЕЙНАЯ",dark,glow,CFrame.Angles(0,math.pi/2,0))
 	for z=12,22,5 do
 		s.box("Kiln",42,7,z,.6,10,3.6,glow,neon)
 	end
@@ -104,7 +101,6 @@ local function thermal(s, plume)
 	s.box("Turbine house",34,18,7,21,36,25,iron)
 	for y=7,25,3 do s.box("Intake",34,y,19.65,16,1.3,1,dark) end
 	s.box("Band",34,35,7,22,6,26,teal)
-	s.sign(34,35,20.23,21,5.8,"ТЭЦ  02",dark,frost)
 	for i=0,2 do
 		local x,y = -47+i*8,27+i*3
 		s.cylinder("Tank",x,9,3,7.6,18,iron)
@@ -128,7 +124,6 @@ local function ore(s)
 	s.box("Sorting room",26,54,4,20,12,18,iron)
 	s.box("Glazing",26,56,4,20.4,3.5,18.4,glow,neon)
 	s.box("Roof",26,60,4,22,1.4,20,dark)
-	s.sign(12,11,22.17,33,7,"РУДА  03",ochre,dark)
 	s.beam(-48,3,15,26,49,15,4.7,dark)
 	s.beam(-48,6,17,26,52,17,1.1,ochre)
 	for i=0,11 do
