@@ -195,7 +195,7 @@ local function analogControl(source, parent, name, x, y, w, h)
 	return button, skin, thumb
 end
 
-local function animateControl(control, draw)
+function Ui.animateControl(control, draw)
 	local position = Instance.new("NumberValue")
 	position.Name = "Travel"
 	position.Parent = control
@@ -237,7 +237,7 @@ function Ui.toggle(parent,x,y,w,h,row)
 	local fill = skin["Подсветка"]
 	fill.AnchorPoint = Vector2.new(0, .5)
 	fill.Position = UDim2.new(0, 2, .5, 0)
-	local setPosition = animateControl(button, function(alpha)
+	local setPosition = Ui.animateControl(button, function(alpha)
 		ring.Position = UDim2.new(alpha, (diameter / 2 + 1) * (1 - 2 * alpha), .5, 0)
 		ring.Size = UDim2.fromOffset(diameter, diameter)
 		dot.Size = UDim2.fromOffset(diameter * .34, diameter * .34)
@@ -276,7 +276,7 @@ function Ui.slider(parent,x,y,w,h)
 		ColorSequenceKeypoint.new(1, colors.Mint),
 	})
 	local spectrumKeys = gradient.Color.Keypoints
-	local setPosition = animateControl(button, function(alpha)
+	local setPosition = Ui.animateControl(button, function(alpha)
 		for i = 2, #spectrumKeys do
 			local left, right = spectrumKeys[i - 1], spectrumKeys[i]
 			if alpha <= right.Time then
@@ -292,6 +292,10 @@ function Ui.slider(parent,x,y,w,h)
 	return button, function(alpha, animate)
 		setPosition(math.clamp(alpha, 0, 1), if animate then sliderMotion else nil)
 	end
+end
+
+function Ui.compactHud(view, touch)
+	return view.X >= 460 and (view.Y < 440 or (touch and view.Y < 556))
 end
 
 function Ui.followSafeArea(element, callback)

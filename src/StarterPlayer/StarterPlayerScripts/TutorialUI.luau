@@ -86,13 +86,13 @@ local function updateMarker(part)
 end
 
 function Tutorial.cardBounds(view)
-	local portrait = view.X < 760 and (view.X < 460 or view.Y >= 425)
 	local touch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
-	local compact = view.Y < 425 or (touch and view.X >= 760 and view.Y < 500)
+	local compact = Ui.compactHud(view,touch)
+	local portrait = view.X < 760 and not compact
 	local safeTop = if portrait then 324 elseif compact then 236 else 144
 	local desiredGap = if touch and not compact then 105 elseif touch then 72 else 46
 	local availableHeight = math.max(1, view.Y - safeTop - 8)
-	local leftInset = if compact and not portrait and view.X < 760 then 140 else 10
+	local leftInset = if compact and touch then 110 else 10
 	local scale = math.min(1, math.max(1,view.X-leftInset-10)/cardWidth, availableHeight/cardHeight)
 	local bottomGap = math.clamp(view.Y-safeTop-cardHeight*scale,8,desiredGap)
 	local width, height = cardWidth*scale, cardHeight*scale
@@ -182,6 +182,9 @@ local function refresh()
 	tracker.Text = if earth then I18n.t("tutorial.step",index,#steps) else I18n.t("flight."..step.id)
 	title.Text = I18n.t("tutorial."..step.id)
 	markerText.Text = title.Text
+	if step.id=="collect" then
+		title.Text ..= string.format("  %d / %d",lastState.load,lastState.unitsPerBlock)
+	end
 	local icon = stepIcons[step.id] or "target"
 	if currentIcon ~= icon then
 		if stepIcon then stepIcon:Destroy() end
@@ -242,18 +245,21 @@ local function goNext()
 	refresh()
 end
 
-function Tutorial.start()
+function Tutorial.start(resume)
 	if not lastState or lastState.biome~="earth" or not lastState.rebirthReady then return false end
 	seenSession = true
 	direction.Text = ""
-	index = 1
+	index = if resume and lastState.researchBought then 4
+		elseif resume and lastState.earthPressDone then 3
+		elseif lastState.load >= lastState.unitsPerBlock then 2 else 1
+	pressBaseline = lastState.earthPresses or 0
 	refresh()
 end
 
 local function autoStart()
 	if not seenSession and UiSession.started and lastState and lastState.rebirthReady then
 		seenSession = true
-		if lastState.biome=="earth" and not lastState.tutorialSeen then Tutorial.start() end
+		if lastState.biome=="earth" and not lastState.tutorialSeen then Tutorial.start(true) end
 	end
 end
 
@@ -278,7 +284,7 @@ function Tutorial.receive(state)
 		or (index==4 and state.message=="yard.accepted")
 		or (index==5 and state.message=="refinery.success") then
 		goNext()
-	elseif changedBiome or index==3 or index==#steps then
+	elseif changedBiome or index==1 or index==3 or index==#steps then
 		refresh()
 	end
 end

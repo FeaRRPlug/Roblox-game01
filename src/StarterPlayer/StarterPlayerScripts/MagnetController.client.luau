@@ -1,5 +1,5 @@
 local ContextActionService = game:GetService("ContextActionService")
-local Debris = game:GetService("Debris")
+local Feedback = require(script.Parent:WaitForChild("MagnetFeedback"))
 local ProximityPromptService = game:GetService("ProximityPromptService")
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -9,7 +9,7 @@ local Hud = require(script.Parent:WaitForChild("Hud"))
 require(script.Parent:WaitForChild("MachineMotion"))
 require(script.Parent:WaitForChild("RefineryUI"))
 require(script.Parent:WaitForChild("MarsArrivalUI"))
-require(script.Parent:WaitForChild("ProgramTrialUI"))
+task.spawn(require,script.Parent:WaitForChild("ProgramTrialUI"))
 local TreeUI = require(script.Parent:WaitForChild("TreeUI"))
 local UiSession = require(script.Parent:WaitForChild("UiSession"))
 local WorldUi = require(script.Parent:WaitForChild("WorldUi"))
@@ -77,7 +77,7 @@ RunService.RenderStepped:Connect(function()
 	end
 end)
 
-local launchStation = workspace:WaitForChild("ScrapWorld"):WaitForChild("Stations"):WaitForChild("LaunchStation")
+local launchStation
 local effects = {}
 local function trackEffect(object)
 	if object:IsA("ParticleEmitter") or object:IsA("Smoke") or object:IsA("Fire") or object:IsA("Sparkles") then
@@ -85,30 +85,14 @@ local function trackEffect(object)
 		if not UiSession.effects then object.Enabled = false end
 	end
 end
-launchStation.DescendantAdded:Connect(trackEffect)
-launchStation.DescendantRemoving:Connect(function(object) effects[object]=nil end)
-for _, object in launchStation:GetDescendants() do trackEffect(object) end
-
-remotes.CampaignAction.OnClientEvent:Connect(function(action,kind,position)
-	if action~="stationFeedback" or not UiSession.effects then return end
-	local press=kind=="press"
-	local origin=Instance.new("Attachment")
-	origin.Parent=workspace.Terrain
-	origin.WorldPosition=position+Vector3.yAxis
-	local sparks=Instance.new("ParticleEmitter")
-	sparks.Enabled=false
-	sparks.Texture="rbxasset://textures/particles/sparkles_main.dds"
-	sparks.Color=ColorSequence.new(if press then Color3.fromRGB(255,179,76) else Color3.fromRGB(105,212,206))
-	sparks.Lifetime=NumberRange.new(.2,.45)
-	sparks.Speed=NumberRange.new(4,8)
-	sparks.Acceleration=Vector3.new(0,-16,0)
-	sparks.SpreadAngle=Vector2.new(65,65)
-	sparks.Size=NumberSequence.new(.24)
-	sparks.LightEmission=.55
-	sparks.Parent=origin
-	sparks:Emit(14)
-	Debris:AddItem(origin,3)
+task.spawn(function()
+	launchStation = workspace:WaitForChild("ScrapWorld"):WaitForChild("Stations"):WaitForChild("LaunchStation")
+	launchStation.DescendantAdded:Connect(trackEffect)
+	launchStation.DescendantRemoving:Connect(function(object) effects[object]=nil end)
+	for _, object in launchStation:GetDescendants() do trackEffect(object) end
 end)
+
+remotes.CampaignAction.OnClientEvent:Connect(Feedback.station)
 
 local controls
 task.spawn(function()
@@ -168,18 +152,26 @@ UserInputService.InputBegan:Connect(function(input, processed)
 end)
 
 remotes:WaitForChild("EconomyTick").OnClientEvent:Connect(Hud.setEconomy)
-local ringStyle
+local ringStyle, ringLevel
 remotes.StateUpdate.OnClientEvent:Connect(function(state)
 	radius(state.radius or Config.Magnet.BaseRadius)
 	local style = if player:GetAttribute("VIP") then "vip" elseif state.archiveMedal then "collector" else "default"
-	if ringStyle ~= style then
-		ringStyle = style
+	local level = math.clamp((state.radius or Config.Magnet.BaseRadius)-Config.Magnet.BaseRadius,0,10)
+	if ringStyle ~= style or ringLevel ~= level then
+		ringStyle,ringLevel = style,level
 		local tint = if style=="vip" then ColorSequence.new(Color3.fromRGB(255,235,120),Color3.fromRGB(255,132,88))
 			elseif style=="collector" then ColorSequence.new(Color3.fromRGB(247,195,94),Color3.fromRGB(185,118,241))
 			else ColorSequence.new(Color3.fromRGB(105,212,206))
-		for _, beam in arcs do beam.Color = tint end
+		for _, beam in arcs do
+			beam.Color = tint
+			beam.Width0,beam.Width1 = .14+level*.018,.14+level*.018
+			beam.LightEmission = .29+level*.045
+		end
 	end
+	local previous = Hud.state
 	Hud.setState(state)
+	Feedback.pickup(state)
+	Feedback.build(previous,state,launchStation)
 end)
 UiSession.Changed:Connect(applySettings)
 applySettings()

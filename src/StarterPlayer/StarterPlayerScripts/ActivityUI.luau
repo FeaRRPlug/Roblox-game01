@@ -39,14 +39,14 @@ local open=Ui.button(card,126,118,296,33,"",{size=14,skin="orange",striped=true,
 	source=UITheme.Template("12. Веха пройдена","Кнопка: Забрать","Поверхность")})
 local lifetime,lifetimeTrack=Ui.bar(card,126,156,296,3)
 
-local chip=Ui.plate(gui,0,0,77,31)
+local chip=Ui.plate(gui,0,0,112,31)
 Ui.outline(chip)
 chip.AnchorPoint=Vector2.new(.5,1)
 chip.Position=UDim2.new(.5,0,1,-57)
 Ui.scaleWithViewport(chip,450,345)
-local pickup=Ui.label(chip,4,0,69,30,"",{center=true,size=14,heading=true})
+local pickup=Ui.label(chip,4,0,104,31,"",{center=true,size=14,heading=true})
 chip.Visible=false
-local pickupId
+local pickupUnits
 local pickupToken=0
 
 local discovery=Ui.modal(gui,"discoveryCard",430,249)
@@ -216,9 +216,9 @@ function Activity.receive(state)
 
 	local id=state.scrapPickup
 	if id and canShow() and not current then
-		pickupId=id
+		pickupUnits=state.pickupUnits or ScrapData.Types[id].units
 		local data=ScrapData.Types[id]
-		pickup.Text=I18n.t("scrap.pickup",data.units)
+		pickup.Text=I18n.t("scrap.pickup",pickupUnits)
 		pickup.TextColor3=data.color
 		chip.Visible=true
 		if UiSession.effects then Ui.flash(chip) end
@@ -246,6 +246,6 @@ Tutorial.VisibilityChanged:Connect(syncVisibility)
 I18n.Changed:Connect(function()
 	refreshExhibit()
 	refresh()
-	if pickupId then pickup.Text=I18n.t("scrap.pickup",ScrapData.Types[pickupId].units) end
+	if pickupUnits then pickup.Text=I18n.t("scrap.pickup",pickupUnits) end
 end)
 return Activity

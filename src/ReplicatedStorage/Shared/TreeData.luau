@@ -18,7 +18,7 @@ TreeData.Branches = {
 	{id="movement", accent=0x66DDB3, stat="movement", values={.05,.06,.07}},
 	{id="impulse", accent=0xFF735F, stat="impulse", values={.05,.07,.09}},
 	{id="overload", accent=0xF064A1},
-	{id="cap", accent=0xE8B34E, stat="capacity", values={.10,.12,.15}, levels=7},
+	{id="cap", accent=0xE8B34E, stat="capacity", values={.50,.25,.30}, levels=7},
 	{id="drone", accent=0x71D7F2, stat="drone", values={.05,.07,.09}},
 	{id="automation", accent=0x75D99A},
 	{id="radius", accent=0x46DCC4, stat="radius", values={1,1,1.5}, levels=7},
@@ -29,7 +29,7 @@ TreeData.Branches = {
 local root = {id="root", cost=0, effect={}}
 TreeData.Nodes = {root}
 TreeData.ById = {root=root}
-local firstCost = 2*30 -- Two base Earth press batches, at Config.Economy.DepositBonus each.
+local firstCost = 60 -- One base batch including the first deposit bonus.
 for index, branch in TreeData.Branches do
 	local advanced = TreeData.Requirements[branch.id] ~= nil
 	for level = 1, branch.levels or 6 do
@@ -45,6 +45,7 @@ for index, branch in TreeData.Branches do
 		elseif branch.id=="overload" then
 			effect=if level==1 then {} else {impulse=.03}
 		else
+			if branch.id=="cap" and level==2 then band=1 end
 			effect={[branch.stat]=branch.values[band]}
 		end
 		local node = {

@@ -245,6 +245,7 @@ local function maxLuck(biome)
 	return math.min(.30,best)
 end
 
+local CargoHolds=require(script.Parent:WaitForChild("CargoHolds"))
 local refineryWeights={common=1,rare=1.5,gold=2.3,obsidian=3,diamond=3.7}
 local function refineryQuote(state)
 	local categories={steel=0,machines=0,alloys=0}
@@ -286,8 +287,8 @@ local function sendState(player, message, messageArg, event)
 		table.clear(state.discoveryCandidates)
 	end
 	local finished,route=Profile.flight(state.profile)
-	local pickup=state.lastPickup
-	state.lastPickup=nil
+	local pickup,units,origin=state.lastPickup,state.pickupUnits,state.pickupOrigin
+	state.lastPickup,state.pickupUnits,state.pickupOrigin=nil,nil,nil
 	local drone=Profile.activeDrone(state.profile)
 	if player:GetAttribute("YardDrone")~=drone then player:SetAttribute("YardDrone",drone) end
 	local definition = Yard.DroneById[drone]
@@ -310,6 +311,7 @@ local function sendState(player, message, messageArg, event)
 		friendBonus=10*state.friendCount,
 		tutorialSeen=Profile.tutorialSeen(state.profile),
 		researchBought=state.researchBought==true,
+		earthPressDone=state.earthPressDone==true,
 		earthPresses=state.earthPresses or 0,
 		waypoint=scrapWaypoint(player,state),
 		holdingIce=state.frozenSample,
@@ -344,7 +346,7 @@ local function sendState(player, message, messageArg, event)
 		programCompleted=station.state.programCompleted,
 		scrapCollection=Profile.collection(state.profile),
 		scrapFinds=discoveries,
-		scrapPickup=pickup,
+		scrapPickup=pickup, pickupUnits=units, pickupOrigin=origin,
 		bankedBlocks=state.banked[station.state.tier] or 0,
 		mainRocketReady=station.state.tier==1 and (station.canLaunch() or station.state.phase=="launched"),
 		rocketPhase = station.state.phase,
@@ -592,6 +594,7 @@ local function collect(player, model, entry)
 	if not state or not scrapParts[model] or not canCarry(state,entry) then return false end
 	if entry.data.units>0 then
 		state.load+=entry.data.units
+		state.pickupUnits=(state.pickupUnits or 0)+entry.data.units
 		if state.overload then
 			local now=os.clock()
 			state.streak=if now-(state.lastStreak or -math.huge)<=2 then math.min(state.streak+1,state.overload.limit) else 1
@@ -613,6 +616,7 @@ local function collect(player, model, entry)
 	end
 	if entry.data.units>0 and (not state.lastPickup or entry.data.units>=ScrapData.Types[state.lastPickup].units) then
 		state.lastPickup=entry.id
+		state.pickupOrigin=entry.root.Position
 	end
 	removeScrap(model,entry)
 	return true
@@ -883,7 +887,7 @@ refineryRemote.OnServerEvent:Connect(function(player,action)
 	if sites[state.biome] then motion(state.biome,"Local Sorter",1/(1+state.mods.sortSpeed)) end
 	unload(state,state.load)
 	Profile.creditRefinery(state.profile,quote.reward)
-	campaignRemote:FireClient(player,"stationFeedback","sort",point.Position)
+	campaignRemote:FireClient(player,"stationFeedback","sort",point.Position,quote.reward)
 	task.spawn(Profile.save,state.profile)
 	sendState(player,"refinery.success",quote.reward)
 end)
@@ -1007,7 +1011,7 @@ RunService.Heartbeat:Connect(function(dt)
 			makeScrap()
 		end
 	end
-	if count == 0 then return end
+	if count == 0 and not next(changed) then return end
 
 	local pickupSquared = Config.Magnet.PickupDistance^2
 	for model, entry in scrapParts do
@@ -1034,8 +1038,18 @@ RunService.Heartbeat:Connect(function(dt)
 			model:PivotTo(model:GetPivot() + bestDelta * fraction)
 		end
 	end
-	for player in changed do sendState(player) end
-	table.clear(changed)
+	-- Coalesce bursts while still sending the last pickup if the player stops moving.
+	local now=os.clock()
+	for player in changed do
+		local state=states[player]
+		if not state or (not state.pickupUnits and #state.discoveryCandidates==0) then
+			changed[player]=nil
+		elseif now-(state.lastPickupSync or -math.huge)>=.1 then
+			state.lastPickupSync=now
+			changed[player]=nil
+			sendState(player)
+		end
+	end
 end)
 
 ImpulseRequest.OnServerEvent:Connect(function(player)
@@ -1072,7 +1086,7 @@ end
 
 local function processCargo(state)
 	local now=os.clock()
-	if now<(state.pressReadyAt or 0) then return nil end
+	if now<(state.pressReadyAt or 0) then return nil,"message.pressBusy" end
 	local batch=Config.Economy.UnitsPerBlock
 	local blocks=math.floor(state.load/batch)
 	if blocks<=0 then return nil,"message.load" end
@@ -1093,20 +1107,19 @@ local function processCargo(state)
 end
 
 local function pressEarth(player,state)
-	local warmup=(state.firstPressReadyAt or 0)-os.clock()
-	if warmup>0 and state.load>=Config.Economy.UnitsPerBlock then
-		sendState(player,"message.pressWarmup",math.ceil(warmup))
-		return false
-	end
+	local before=state.coins
 	local blocks,message=processCargo(state)
 	if not blocks then
 		if message then sendState(player,message) end
 		return false
 	end
 	state.earthPresses=(state.earthPresses or 0)+1
-	state.firstPressReadyAt=nil
+	local first=not state.earthPressDone
+	if first then
+		state.earthPressDone=true
+		state.coins+=Config.Economy.FirstDepositBonus
+	end
 	press:enqueue(math.max(.3,1-state.mods.pressTime))
-	campaignRemote:FireClient(player,"stationFeedback","press",depositPoint.Position)
 	local tier=station.state.tier
 	local bank=state.banked[tier] or 0
 	local remaining=math.max(0,RocketProgress.total(station.state)-station.state.blocks-bank)
@@ -1116,10 +1129,12 @@ local function pressEarth(player,state)
 	state.blocks+=blocks-excess
 	local payout=(excess+bankedExcess)*Config.Economy.DepositBonus*(10+state.friendCount)/10
 	state.coins+=payout
+	campaignRemote:FireClient(player,"stationFeedback","press",depositPoint.Position,math.floor(state.coins)-math.floor(before))
 	local key=if payout>0 then "message.pressOverflow"
 		elseif #events==0 and station.canLaunch() then "message.ready" else "message.blocks"
 	sendState(player,key,if payout>0 then payout elseif key=="message.blocks" then blocks else nil)
 	rememberEarth()
+	if first then task.defer(Profile.save,state.profile) end
 	station.runEvents(events,playTrial,announceMilestone,refreshProject)
 	for _,observer in activePlayers() do
 		if observer~=player then sendState(observer) end
@@ -1252,6 +1267,7 @@ end)
 
 local function pressLocal(player,state)
 	if not state.initialized or not state.profile.ready then return end
+	local before=state.coins
 	local blocks,message=processCargo(state)
 	if not blocks then
 		if message then sendState(player,message) end
@@ -1259,12 +1275,12 @@ local function pressLocal(player,state)
 	end
 	motion(state.biome,"Local Press",math.max(.3,1-state.mods.pressTime))
 	local job=campaign.jobs[state.biome]
-	campaignRemote:FireClient(player,"stationFeedback","press",job.press.Position)
 	local remaining=math.ceil((job.total-job.paid)/Route.worlds[state.biome].yield)
 	local credit,excess=constructionCredit(state,blocks,state.biome,remaining)
 	state.blocks+=blocks-excess
 	local payout=excess*Config.Economy.DepositBonus*(10+state.friendCount)/10
 	state.coins+=payout
+	campaignRemote:FireClient(player,"stationFeedback","press",job.press.Position,math.floor(state.coins)-math.floor(before))
 	campaign:deposit(state.biome,credit)
 	sendState(player,if payout>0 then "message.pressOverflow" else "world.pressResult",if payout>0 then payout else blocks)
 	return true
@@ -1433,11 +1449,7 @@ local function initializePlayer(player,state)
 			applyNode(state,node)
 		end
 	end
-	local earthPressDone=gameplay.earthPressDone==true or state.blocks>0 or state.researchBought
-	if not earthPressDone and not (saved.projects.earth and saved.projects.earth.blocks>0) and not quickTest then
-		state.firstPressReadyAt=os.clock()+60
-	end
-
+	state.earthPressDone=gameplay.earthPressDone==true or state.blocks>0 or state.researchBought
 	local worldId=saved.world or saved.destination
 	if previewId=="earth" and worldId and maps[worldId] and Route.allowed(Profile.frontier(profile),worldId) then
 		loadSurface(worldId)
@@ -1445,12 +1457,14 @@ local function initializePlayer(player,state)
 		prepareLanding(player,surfaceSpawn(worldId),16)
 		if player.Character then task.spawn(setupCharacter,player.Character,player) end
 	end
+	CargoHolds.restore(state,gameplay.holds,Route.order,refineryWeights,
+		Config.Magnet.BaseCapacity+Config.Magnet.CapacityPerLevel*Config.Magnet.MaxCapacityLevel)
 	profile.capture=function()
 		rememberEarth()
 		local projects=Profile.mergeProjects(campaign:projects(),earthProjects)
 		return {coins=state.coins, blocks=state.blocks, productionCarry=state.productionCarry,
 			pressBlockCarry=state.pressBlockCarry,
-			earthPressDone=earthPressDone or (state.earthPresses or 0)>0,
+			earthPressDone=state.earthPressDone, holds=CargoHolds.snapshot(state),
 			purchased=table.clone(state.purchased), banked=table.clone(state.banked),
 			workCarry=table.clone(state.workCarry), launchRewards=table.clone(state.launchRewards),
 			launchWork=table.clone(state.launchWork),

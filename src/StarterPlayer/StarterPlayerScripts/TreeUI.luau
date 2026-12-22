@@ -309,6 +309,7 @@ refresh()
 
 local function open()
 	if not UiSession.started then return end
+	if data and not data.researchBought then selectedId,tier="cap",1 end
 	UiSession.show("upgrades")
 	remotes.StateRequest:FireServer()
 end

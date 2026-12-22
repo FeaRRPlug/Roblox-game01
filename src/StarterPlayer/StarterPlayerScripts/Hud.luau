@@ -119,6 +119,10 @@ local function bar(parent, name, y, padding, height)
 	return fill
 end
 local objectiveBar = bar(objective, "BuildProgress", 44, 12, 10)
+local progressMotion = TweenInfo.new(.3)
+local setBuildProgress = Ui.animateControl(objectiveBar,function(value)
+	objectiveBar.Size = UDim2.fromScale(value,1)
+end)
 
 local function shortcut(parent, name, hudName, icon)
 	local size = UDim2.fromOffset(144, 44)
@@ -276,7 +280,7 @@ local function fitHudOverlays()
 		return bottomRight.Y <= bounds.Min.Y or topLeft.Y >= bounds.Max.Y
 			or bottomRight.X <= bounds.Min.X or topLeft.X >= bounds.Max.X
 	end
-	tracker.Visible = activeRows > 0 and fits(tracker)
+	tracker.Visible = activeRows > 0 and UiSession.modal~="rocket" and fits(tracker)
 	toastBox.Visible = message ~= nil and fits(toastBox)
 end
 
@@ -285,8 +289,7 @@ local function layoutHud()
 	if width < 1 or height < 1 then return end
 	local narrow = width < 760
 	local touch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
-	local short = height < 425 or (touch and not narrow and height < 500)
-	local compactNav = narrow and short and width >= 460
+	local compactNav = Ui.compactHud(root.AbsoluteSize,touch)
 	local portrait = narrow and not compactNav
 	local dockOpen = UiSession.modal=="rocket"
 	local dockWidth = if compactNav then math.min(240,width - 370) elseif portrait then math.floor(width * .48) else 300
@@ -321,17 +324,18 @@ local function layoutHud()
 	navLayout.CellSize = UDim2.fromOffset(cellWidth, cellHeight)
 	navigation.Size = UDim2.fromOffset(columns * (cellWidth + 6) - 6, math.ceil((if sidebar then 4 else 5) / columns) * (cellHeight + 6) - 6)
 	local startY = math.max(76, math.floor((height - 456) / 2))
-	local navY = if narrow then 174 elseif sidebar then startY + 182 else 112
+	local navY = if compactNav then 186 elseif narrow then 174 elseif sidebar then startY + 182 else 112
 	navigation.Position = UDim2.fromOffset(10, navY)
 
 	local trackerWidth = if portrait then math.min(224, width - cellWidth - 26) else 224
 	tracker.AnchorPoint = Vector2.new(1,0)
 	tracker.Size = UDim2.fromOffset(trackerWidth, tracker.Size.Y.Offset)
-	tracker.Position = UDim2.new(1, -10, 0, if compactNav then 224 elseif portrait then 296 else 120)
+	tracker.Position = UDim2.new(1, -10, 0, if compactNav then 236 elseif portrait then 296 else 120)
 	if compactNav then
 		toastBox.AnchorPoint = Vector2.new(0, 0)
-		toastBox.Position = UDim2.fromOffset(10, 294)
-		toastBox.Size = UDim2.fromOffset(122, 42)
+		local left = if compactHudWidth>=460 then 274 else 10
+		toastBox.Position = UDim2.fromOffset(left, if left==10 then 236 else 127)
+		toastBox.Size = UDim2.fromOffset(math.min(340,compactHudWidth-left-10), 42)
 	elseif portrait then
 		toastBox.AnchorPoint = Vector2.new(0, 0)
 		toastBox.Position = UDim2.fromOffset(10, 426)
@@ -343,7 +347,7 @@ local function layoutHud()
 		toastBox.Size = UDim2.fromOffset(math.min(340, right - left), 42)
 	end
 
-	local bottomGap = if touch then (if short then 82 else 126) else 10
+	local bottomGap = if touch then 126 else 10
 	cargoBox.BackgroundTransparency = if sidebar then 1 else 0
 	for _, part in {cargoBox.InnerRim, cargoBox.Inset, cargoBadge} do part.Visible = not sidebar end
 	cargoBox.UIStroke.Enabled = not sidebar
@@ -367,13 +371,11 @@ local function layoutHud()
 		pulse.Size = UDim2.fromOffset(112,68)
 	elseif compactNav then
 		cargoBox.AnchorPoint = Vector2.zero
-		cargoBox.Position = UDim2.fromOffset(10, 224)
+		cargoBox.Position = UDim2.fromOffset(10, 116)
 		cargoBox.Size = UDim2.fromOffset(122, 64)
-		tracker.Position = UDim2.fromOffset(352, 224)
-		tracker.Size = UDim2.fromOffset(212, tracker.Size.Y.Offset)
-		pulse.AnchorPoint = Vector2.new(.5,0)
-		pulse.Position = UDim2.fromOffset(math.min(center,compactHudWidth/2),116)
-		pulse.Size = UDim2.fromOffset(146,46)
+		pulse.AnchorPoint = Vector2.zero
+		pulse.Position = UDim2.fromOffset(140,125)
+		pulse.Size = UDim2.fromOffset(126,46)
 	elseif portrait then
 		cargoBox.AnchorPoint = Vector2.new(1,0)
 		cargoBox.Position = UDim2.new(1,-10,0,226)
@@ -381,42 +383,24 @@ local function layoutHud()
 		pulse.AnchorPoint = Vector2.new(1,0)
 		pulse.Position = UDim2.new(1,-10,0,174)
 		pulse.Size = UDim2.fromOffset(math.min(146,width-34-2*cellWidth),44)
-	elseif short and touch then
-		local middle = if dockOpen then 450 else (310 + width - trackerWidth) / 2
-		cargoBox.AnchorPoint = Vector2.new(.5, 0)
-		cargoBox.Position = UDim2.fromOffset(middle, 166)
-		cargoBox.Size = UDim2.fromOffset(if dockOpen then 116 else math.min(188, width - trackerWidth - 330), 64)
-		pulse.AnchorPoint = Vector2.new(.5, 0)
-		pulse.Position = UDim2.fromOffset(middle, 114)
-		pulse.Size = UDim2.fromOffset(if dockOpen then 116 else 126, 46)
-		toastBox.Position = UDim2.fromOffset(middle, 238)
-		if dockOpen then toastBox.Size = UDim2.fromOffset(116, 42) end
 	else
 		local pulseWidth = math.min(126, math.floor((width - 20) * .42))
 		cargoBox.AnchorPoint = Vector2.new(0, 1)
 		cargoBox.Position = UDim2.new(0, 10, 1, -bottomGap)
-		cargoBox.Size = UDim2.fromOffset(math.min(188, width - pulseWidth - 28), 64)
+		cargoBox.Size = UDim2.fromOffset(180, 64)
 		pulse.AnchorPoint = Vector2.new(1, 1)
 		pulse.Position = UDim2.new(1, -10, 1, -bottomGap)
 		pulse.Size = UDim2.fromOffset(pulseWidth, 46)
 	end
 	local dockTop = if compactNav then 118 elseif portrait then 296 else 212
-	if dockOpen then
-		if short and not narrow then
-			dockTop = 118
-			tracker.Position = UDim2.fromOffset(388, if touch then 114 else 162)
-		elseif portrait then
-			tracker.AnchorPoint = Vector2.zero
-			tracker.Position = UDim2.fromOffset(10, 324)
-			tracker.Size = UDim2.fromOffset(width - dockWidth - 26, tracker.Size.Y.Offset)
-			toastBox.Position = UDim2.fromOffset(10, 454)
-			toastBox.Size = UDim2.fromOffset(tracker.Size.X.Offset,42)
-		end
+	if dockOpen and portrait then
+		toastBox.Position = UDim2.fromOffset(10, 324)
+		toastBox.Size = UDim2.fromOffset(width - dockWidth - 26,42)
 	end
-	local dockBottom = if narrow then 16 else bottomGap + 48
+	local dockBottom = if narrow or compactNav then 16 else bottomGap + 48
 	RocketUI.dock(dockTop, dockWidth, height - dockTop - dockBottom)
 	hintStrip.Visible = UserInputService.PreferredInput == Enum.PreferredInput.KeyboardAndMouse
-		and (sidebar or width >= 820) and not short
+		and (sidebar or width >= 820) and not compactNav
 	fitHudOverlays()
 end
 root:GetPropertyChangedSignal("AbsoluteSize"):Connect(layoutHud)
@@ -578,7 +562,7 @@ do
 		local key=state.message
 		if state.dailyReward and not dailyShown then
 			dailyShown=true
-			dailyReward=true
+			dailyReward=state.tutorialSeen or state.biome~="earth"
 		end
 		if key=="rewards.invalid" or key=="rewards.used" or key=="rewards.redeemed" then
 			lastPromo,promoArg=key,state.messageArg
@@ -655,6 +639,7 @@ function Hud.setEconomy(balance, cooldown)
 	state.impulseCooldown = cooldown
 end
 
+local lastProgress = 0
 local function refresh()
 	local state = Hud.state or {}
 	local load, capacity = state.load or 0, state.capacity or 10
@@ -675,7 +660,10 @@ local function refresh()
 		progressButton.Text=string.format("%s · %d/%d",I18n.t("rocket",state.rocketTier or 1),built,total)
 	end
 	progressButton.TextColor3=if waiting then colors.Yellow else colors.Text
-	objectiveBar.Size=UDim2.fromScale(math.clamp(built/total,0,1),1)
+	local progress=math.clamp(built/total,0,1)
+	local animate = gui.Enabled and UiSession.effects and progress>=lastProgress
+	setBuildProgress(progress,if animate then progressMotion else nil)
+	lastProgress=progress
 	utility.Text = I18n.t("settings")
 	cargoButton.Text = I18n.t("backpack.title")
 	upgrades.Text = I18n.t("research.title")
@@ -700,6 +688,7 @@ local function refresh()
 	fitHudOverlays()
 	cargo.Text = string.format("%s  %d/%d",I18n.t("cargo"),load,capacity)
 	cargoBar.Size = UDim2.fromScale(math.clamp(load/capacity,0,1),1)
+	cargoBar.BackgroundColor3 = if load>=(state.unitsPerBlock or Config.Economy.UnitsPerBlock) then colors.Mint else colors.Yellow
 	refreshCargoPanels(state,load,capacity)
 	radius.Text = I18n.t("radius").." "..(state.radius or 6)
 	refreshPulse(cool)

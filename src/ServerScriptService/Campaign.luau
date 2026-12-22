@@ -90,6 +90,7 @@ function Campaign:snapshot(state)
 		summary.built=job.paid
 		summary.price=job.total
 		summary.pad=job.pad.Position
+		summary.rocketModel=job.ship
 		summary.press=job.press.Position
 		summary.round=job.round
 		summary.revision=job.revision

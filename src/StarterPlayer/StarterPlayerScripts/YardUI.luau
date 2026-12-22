@@ -237,9 +237,10 @@ refresh=function()
 	end
 end
 
-local caseArea = area:WaitForChild("Collection")
 local exhibits = {}
 local function display()
+	local caseArea = area:FindFirstChild("Collection")
+	if not caseArea then return end
 	local occupied={}
 	for _, id in ScrapData.Order do
 		local data=ScrapData.Types[id]
@@ -248,7 +249,7 @@ local function display()
 		if count>0 and not occupied[slot] then
 			occupied[slot]=true
 			local root=caseArea:FindFirstChild("Display "..slot)
-			if root and not exhibits[slot] then
+			if root and (not exhibits[slot] or exhibits[slot].Parent~=caseArea) then
 				local specimen=ScrapModel.create(id)
 				local bounds,size=specimen:GetBoundingBox()
 				specimen:ScaleTo(specimen:GetScale()*(2.65/math.max(size.X,size.Y,size.Z)))

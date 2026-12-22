@@ -33,6 +33,7 @@ Config.Economy = {
 	BlockIncome = 0.06,
 	IncomeBlockCap = 25,
 	DepositBonus = 30,
+	FirstDepositBonus = 30,
 	DailyRewards = table.freeze({15,20,25,30,35,45,60}),
 	StartCoins = 0,
 }
