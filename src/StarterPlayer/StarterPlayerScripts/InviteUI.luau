@@ -17,6 +17,42 @@ local invite=Ui.button(box,53,206,332,42,"",{skin="orange",striped=false,id="isl
 UITheme.ButtonIcon(invite,"invite")
 local statusKey
 local pending=false
+local remote=game:GetService("ReplicatedStorage"):WaitForChild("Remotes"):WaitForChild("IslandInvite")
+local notice=Ui.plate(gui,0,10,306,96)
+notice.AnchorPoint=Vector2.new(.5,0)
+notice.Position=UDim2.new(.5,0,0,10)
+notice.Visible=false
+Ui.scaleWithViewport(notice,320,125)
+local text=Ui.label(notice,10,4,286,40,"",{center=true,size=15,heading=true})
+text.TextWrapped=true
+local join=Ui.button(notice,10,47,139,39,"",{skin="orange",id="invite.join"})
+local later=Ui.button(notice,157,47,139,39,"",{id="invite.later"})
+local offer
+local function showNotice()
+	notice.Visible=offer~=nil and UiSession.started and UiSession.modal==nil
+	if not notice.Visible then return end
+	text.Text=if offer.id then I18n.t("island.offer",offer.name) else I18n.t("island.expired")
+	join.Visible=offer.id~=nil
+	join.Text=I18n.t("island.join")
+	later.Text=I18n.t(if offer.id then "rewards.later" else "ui.close")
+end
+remote.OnClientEvent:Connect(function(action,id,name)
+	local incoming={id=id,name=name}
+	offer=incoming
+	showNotice()
+	task.delay(if action=="offer" then 42 else 5,function()
+		if offer==incoming then offer=nil; showNotice() end
+	end)
+end)
+join.Activated:Connect(function()
+	if not offer or not offer.id then return end
+	remote:FireServer("accept",offer.id)
+	offer=nil
+	showNotice()
+end)
+later.Activated:Connect(function() offer=nil; showNotice() end)
+UiSession.Changed:Connect(showNotice)
+I18n.Changed:Connect(showNotice)
 
 local function refresh()
 	title.Text=I18n.t("island.title")
@@ -29,6 +65,12 @@ local function refresh()
 	invite.Interactable=invite.Active
 	invite.Selectable=invite.Active
 end
+SocialService.GameInvitePromptClosed:Connect(function(player,ids)
+	if player~=Players.LocalPlayer then return end
+	pending=false
+	if type(ids)=="table" and #ids>0 then remote:FireServer("sent",ids) end
+	refresh()
+end)
 invite.Activated:Connect(function()
 	if pending or #Players:GetPlayers()>=4 then return end
 	pending=true
@@ -39,8 +81,7 @@ invite.Activated:Connect(function()
 	if ok and can then
 		local options=Instance.new("ExperienceInviteOptions")
 		options.LaunchData="island:"..player.UserId
-		local opened=pcall(SocialService.PromptGameInvite,SocialService,player,options)
-		if not opened then statusKey="island.unavailable" end
+		statusKey=if pcall(SocialService.PromptGameInvite,SocialService,player,options) then nil else "island.unavailable"
 	else
 		statusKey="island.unavailable"
 	end

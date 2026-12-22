@@ -33,7 +33,7 @@ end
 
 function Ui.backdrop(screen)
 	local layer = Ui.screen(screen.Name .. "Backdrop", screen.DisplayOrder - 1)
-	layer.SafeAreaCompatibility = Enum.SafeAreaCompatibility.FullscreenExtension
+	layer.ScreenInsets = Enum.ScreenInsets.None
 	layer.ClipToDeviceSafeArea = false
 	layer.Enabled = screen.Enabled
 	screen:GetPropertyChangedSignal("Enabled"):Connect(function()

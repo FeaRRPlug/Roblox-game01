@@ -38,23 +38,16 @@ local profileSource=UITheme.Template("29. Загрузка профиля","Пр
 local profileBody=Ui.plate(profile,14,53,304,76,profileSource)
 local profileStatus=Ui.label(profileBody,9,6,286,62,"",{center=true,size=16})
 local profileFill,profileTrack=Ui.bar(profile,24,142,284,9)
-local dismiss=Ui.button(profile,54,138,224,40,"",{skin="orange",striped=false,id="profile.dismiss"})
-local profileReady,profileFailed,profileDismissed=false,false,false
+local profileReady,profileFailed=false,false
 local function renderProfile()
-	profile.Visible=not profileReady and not profileDismissed
+	profile.Visible=not profileReady
 	box.Visible=not profile.Visible
 	profileTitle.Text=I18n.t(if profileFailed then "profile.error" else "profile.loading")
 	profileStatus.Text=I18n.t(if profileFailed then "profile.retrying" else "profile.wait")
 	profileBody.InnerRim.UIStroke.Color=if profileFailed then Ui.amber else UITheme.Colors.Mint
 	profileTrack.Visible=not profileFailed
 	profileFill.Size=UDim2.fromScale(0,1)
-	dismiss.Visible=profileFailed
-	dismiss.Text=I18n.t("ui.close")
 end
-dismiss.Activated:Connect(function()
-	profileDismissed=true
-	renderProfile()
-end)
 local profileConnection=ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("StateUpdate").OnClientEvent:Connect(function(state)
 	profileReady=state.rebirthReady==true
 	profileFailed=not profileReady and state.saveStatus=="unavailable"
@@ -84,7 +77,7 @@ local languageChanged=I18n.Changed:Connect(render)
 render()
 
 continue.Activated:Connect(function()
-	if not ready or UiSession.started then
+	if not ready or not profileReady or UiSession.started then
 		return
 	end
 	I18n.save()

@@ -6,6 +6,7 @@ local UiSession=require(script.Parent:WaitForChild("UiSession"))
 local I18n=require(script.Parent:WaitForChild("I18n"))
 local Workshop=require(script.Parent:WaitForChild("RebirthUI"))
 local RocketUI=require(script.Parent:WaitForChild("RocketUI"))
+local CampaignUI=require(script.Parent:WaitForChild("CampaignUI"))
 local trialRemote=game:GetService("ReplicatedStorage"):WaitForChild("Remotes"):WaitForChild("ProgramTrial")
 
 local expeditionRequest=game:GetService("ReplicatedStorage"):WaitForChild("Remotes"):WaitForChild("ExpeditionRequest")
@@ -33,43 +34,48 @@ end
 local trialAvailable=false
 local blueprint=Ui.button(box,18,338,205,49,"",{size=16,skin="orange",id="spaceProgram.blueprint"})
 blueprint.Activated:Connect(function()
-		UiSession.show(nil)
+	UiSession.show(nil)
 	if trialAvailable then trialRemote:FireServer("open")
 	else RocketUI.open() end
 end)
 local workshop=Ui.button(box,230,338,212,49,"",{heading=true,size=16,id="spaceProgram.workshop"})
 workshop.Activated:Connect(Workshop.open)
 
+local state
 local spare=Ui.button(box,230,394,212,46,"",{heading=true,size=15,id="spaceProgram.spare"})
 spare.Activated:Connect(function()
-	if spare.Visible then expeditionRequest:FireServer() end
+	if not spare.Visible or not state then return end
+	if state.biome=="earth" then expeditionRequest:FireServer() else CampaignUI.toggle() end
 end)
 local reminder=Ui.label(box,19,397,419,41,"",{size=15,color=Ui.muted})
 reminder.TextWrapped=true
-local state
 local function refresh()
 	title.Text=I18n.t("program.title")
 	local earth=state and state.biome=="earth"
+	local job=if state and not earth and state.campaign and state.campaign.price then state.campaign else nil
 	local bonus=earth and state.rocketTier==2
-	spare.Visible=earth==true and not state.quickRocketTest and (bonus or state.mainRocketReady)
-	spare.Text=if bonus then I18n.t("route.mainRocket") else I18n.t("route.bonus",RocketProgress.ProjectPrices[2])
+	spare.Visible=job~=nil or (earth==true and not state.quickRocketTest and (bonus or state.mainRocketReady))
+	spare.Text=if job then I18n.t("program.console") elseif bonus then I18n.t("route.mainRocket") else I18n.t("route.bonus",RocketProgress.ProjectPrices[2])
 	reminder.Visible=not spare.Visible
 	reminder.Text=I18n.t(if state and state.rocketTier==2 then "rocket.expeditionActive" else "rocket.coopRule")
-	trialAvailable=state~=nil and (state.programTrial or 0)>0
+	trialAvailable=earth and (state.programTrial or 0)>0
 	blueprint.Text=I18n.t(if trialAvailable then "trial.go" else "rocket.progress")
 	workshop.Text=I18n.t("rebirth.shop")
 	local modules=state and state.rocketStagesCompleted or 0
-	progress.Text=I18n.t("program.subtitle",modules,#RocketProgress.Sections)
-	local total=state and state.rocketTotal or RocketProgress.TotalBlocks
-	totalBar.Size=UDim2.fromScale(math.clamp((state and state.rocketBlocks or 0)/math.max(1,total),0,1),1)
+	local total=if job then job.price else state and state.rocketTotal or RocketProgress.TotalBlocks
+	local built=if job then job.built else state and state.rocketBlocks or 0
+	progress.Text=if job then I18n.t("program.blocks",I18n.t("flight."..state.biome),built,total)
+		else I18n.t("program.subtitle",modules,#RocketProgress.Sections)
+	totalBar.Size=UDim2.fromScale(math.clamp(built/math.max(1,total),0,1),1)
 	for index,milestone in RocketProgress.Milestones do
 		local row=rows[index]
-		local complete=state and (state.programCompleted or 0)>=index
-		local active=state and state.programActive==index
-		local trial=state and state.programTrial==index
-		row.title.Text=I18n.t("program.event."..milestone.id)
+		local complete=if job then job.round>index else earth and (state.programCompleted or 0)>=index
+		local active=earth and state.programActive==index
+		local trial=if job then job.round==index and job.puzzle~=nil else earth and state.programTrial==index
+		row.title.Text=if job then I18n.t("program.check",index) else I18n.t("program.event."..milestone.id)
 		row.fill.Size=UDim2.fromScale(if complete then 1 else 0,1)
-		row.detail.Text=I18n.t(if trial then "trial.programHint" else "program.detail."..milestone.id)
+		row.detail.Text=I18n.t(if job then (if complete then "program.finished" else "program.checkHint")
+			elseif trial then "trial.programHint" else "program.detail."..milestone.id)
 		row.status.Text=I18n.t(if complete then "program.finished" elseif trial then "trial.pending" elseif active then "program.running" else "program.waiting")
 		row.status.TextColor3=if complete then UITheme.Colors.Mint elseif trial or active then Ui.amber else Ui.muted
 	end

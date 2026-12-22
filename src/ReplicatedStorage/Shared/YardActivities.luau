@@ -1,4 +1,5 @@
 local Yard = {}
+Yard.ResearchDroneSpeed=48
 Yard.Contracts = {
 	{id = "collect", goal = 12, reward = 15},
 	{id = "press", goal = 30, reward = 20},

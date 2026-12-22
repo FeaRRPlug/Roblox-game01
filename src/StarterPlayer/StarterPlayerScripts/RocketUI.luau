@@ -97,22 +97,17 @@ local confirm=Ui.button(confirmation,242,216,220,42,"",{skin="orange",striped=fa
 
 UITheme.ButtonIcon(launch,"launch")
 UITheme.ButtonIcon(confirm,"launch")
+local launchRequest=game:GetService("ReplicatedStorage").Remotes:WaitForChild("LaunchRequest")
 local pendingLaunch
+local previewId=0
 local function refreshConfirmation()
 	if UiSession.modal~="launchConfirmation" or not pendingLaunch then return end
 	local crew={}
-	for _,member in Players:GetPlayers() do
-		local root=member.Character and member.Character:FindFirstChild("HumanoidRootPart")
-		local humanoid=member.Character and member.Character:FindFirstChildOfClass("Humanoid")
-		if root and humanoid and humanoid.Health>0 and (root.Position-pendingLaunch.origin).Magnitude<=24 then
-			table.insert(crew,member)
-		end
+	for _,id in pendingLaunch.ids do
+		local member=Players:GetPlayerByUserId(id)
+		if member then table.insert(crew,member) end
 	end
-	table.sort(crew,function(a,b)
-		if a==Players.LocalPlayer then return b~=Players.LocalPlayer end
-		if b==Players.LocalPlayer then return false end
-		return a.UserId<b.UserId
-	end)
+	confirm.Interactable=crew[1]==Players.LocalPlayer and #crew==#pendingLaunch.ids
 	confirmTitle.Text=I18n.t("launch.confirm")
 	routeLabel.Text=pendingLaunch.route()
 	crewLabel.Text=I18n.t("launch.crew")
@@ -121,15 +116,16 @@ local function refreshConfirmation()
 	cancel.Text=I18n.t("launch.cancel")
 	confirm.Text=I18n.t("rocket.start")
 end
-function RocketUI.confirmLaunch(origin,route,previous,callback)
-	local request={origin=origin,route=route,previous=previous,callback=callback}
+function RocketUI.confirmLaunch(route,previous,callback)
+	previewId+=1
+	local request={ids={},route=route,previous=previous,callback=callback}
 	pendingLaunch=request
 	UiSession.show("launchConfirmation")
 	refreshConfirmation()
 	task.spawn(function()
 		while pendingLaunch==request do
-			task.wait(.25)
-			if pendingLaunch==request then refreshConfirmation() end
+			launchRequest:FireServer("preview",previewId)
+			task.wait(.4)
 		end
 	end)
 end
@@ -138,9 +134,9 @@ cancel.Activated:Connect(function()
 end)
 confirm.Activated:Connect(function()
 	local request=pendingLaunch
-	if not request then return end
+	if not request or not confirm.Interactable then return end
 	UiSession.show(nil)
-	request.callback()
+	request.callback(request.ids)
 end)
 UiSession.Changed:Connect(function()
 	if UiSession.modal~="launchConfirmation" then pendingLaunch=nil end
@@ -216,7 +212,7 @@ local function refresh()
 	local phase=state.rocketPhase
 	launch.Visible=expedition~=nil or ((phase=="ready" or phase=="launched") and state.programActive==0
 		and state.programCompleted==#RocketProgress.Milestones)
-	launch.Text=I18n.t(if expedition then "route.short" else "rocket.start")
+	launch.Text=I18n.t(if expedition then "program.shortcut" else "rocket.start")
 	local ready=not expedition and phase=="ready" and launch.Visible
 	local showReady=ready and not showBlueprint
 	card.Size=UDim2.fromOffset(310,if showReady then 310 else 384)
@@ -272,24 +268,26 @@ UiSession.Changed:Connect(refresh)
 I18n.Changed:Connect(refresh)
 
 function RocketUI.onLaunch(callback)
-	local function requestLaunch(origin, previous)
-		RocketUI.confirmLaunch(origin,function()
+	local function requestLaunch(previous)
+		RocketUI.confirmLaunch(function()
 			return I18n.t("flight.earth").."  ->  "..I18n.t(if state.rocketTier==1 then "flight.mars" else "flight.orbit")
-		end,previous,function()
+		end,previous,function(ids)
 			if state.biome=="earth" and (state.rocketPhase=="ready" or state.rocketPhase=="launched") then
-				callback(state.rocketPhase)
+				callback(state.rocketPhase,ids)
 			end
 		end)
 	end
 	launch.Activated:Connect(function()
 		if not launch.Visible or not state then return end
 		if state.biome~="earth" then callback(state.rocketPhase); return end
-		local point=workspace.ScrapWorld.Stations.LaunchStation.LaunchPoint
-		requestLaunch(point.Position,"rocket")
+		requestLaunch("rocket")
 	end)
-	game:GetService("ReplicatedStorage").Remotes.LaunchRequest.OnClientEvent:Connect(function(origin)
-		if UiSession.started and UiSession.modal==nil and state and state.biome=="earth" then
-			requestLaunch(origin,nil)
+	launchRequest.OnClientEvent:Connect(function(action,token,ids)
+		if action=="crew" and pendingLaunch and token==previewId then
+			pendingLaunch.ids=ids
+			refreshConfirmation()
+		elseif action=="open" and UiSession.started and UiSession.modal==nil and state and state.biome=="earth" then
+			requestLaunch(nil)
 		end
 	end)
 end

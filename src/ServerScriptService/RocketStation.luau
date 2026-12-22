@@ -260,6 +260,7 @@ function RocketStation.new(model,quickTest)
 		merge=merge,
 		launch = launch,
 		launchPoint = launchPoint,
+		shipPosition = template:WaitForChild("Exhaust").Position,
 		launchPrompt = launchPrompt,
 	}
 end

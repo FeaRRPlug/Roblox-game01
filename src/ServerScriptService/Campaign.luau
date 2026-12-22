@@ -24,7 +24,7 @@ end
 
 local function preparePuzzle(job,id,random)
 	local signalActive=id=="titan" and job.signals<Route.titanSignalsAvailable(job.paid,job.total)
-	if not signalActive and (job.paid<job.total or job.round>3) then return end
+	if not signalActive and job.round>RocketProgress.expeditionChecks(job.paid,job.total) then return end
 	job.signalActive=signalActive
 	job.puzzle,job.answer=problem(id,if signalActive then job.signals+1 else job.round,random)
 	if signalActive then
@@ -143,32 +143,30 @@ function Campaign:deposit(id,blocks)
 	draw(job)
 	if not job.puzzle then
 		preparePuzzle(job,id,self.random)
-		if job.puzzle then job.revision+=1 end
+		if job.puzzle then
+			job.revision+=1
+			for member,state in self.api.states do
+				if state.biome==id and state.initialized then
+					self.api.send(member,"program.checkReady")
+					task.defer(Profile.save,state.profile)
+				end
+			end
+		end
 	end
 	self:update(id)
 end
 
-function Campaign:launch(player,id,job)
+function Campaign:launch(player,id,job,expected)
 	local api=self.api
 	local rank=Route.rank[id]+1
 	local target=Route.order[rank]
 	if not target and Profile.frontier(api.states[player].profile)>=rank then return end
-	local crew={}
+	local crew,ids=api.crew(player,id,expected)
+	if not crew then return end
 	local at=workspace:GetServerTimeNow()+.35
-	local coop=api.teamSize()>1
+	local coop=#crew>1
 	local extra=if coop then FlightData.CoopCountdown-1.6 else 0
 	local ignition=at+FlightData.BoardingTime+FlightData.CabinHoldTime+1.6+extra
-	for member,state in api.states do
-		local root=api.root(member)
-		if not state.initialized or state.biome~=id or not root or state.travelling or not state.profile.ready then continue end
-		if not Route.allowed(self:frontier(state),id) or (not target and Profile.frontier(state.profile)>=rank) then continue end
-		if member==player or (root.Position-job.pad.Position).Magnitude<=24 then
-			table.insert(crew,{player=member,state=state,root=root})
-		end
-	end
-	if #crew==0 then return end
-	local ids={player.UserId}
-	for _,seat in crew do if seat.player~=player then table.insert(ids,seat.player.UserId) end end
 	job.flying=true
 	job.revision+=1
 	local function finish(skipping)
@@ -216,25 +214,24 @@ function Campaign.new(api)
 		self.jobs[id]={paid=0,launched=false,total=if api.quick then 1 else Route.worlds[id].price,
 			round=1,signals=0,revision=0,flying=false}
 	end
-	api.remote.OnServerEvent:Connect(function(player,id,rev,choice)
+	api.remote.OnServerEvent:Connect(function(player,id,rev,choice,expected)
 		local state=api.states[player]
 		if not state or not state.initialized or state.travelling or id~=state.biome or not state.profile.ready then return end
 		local job=self.jobs[id]
 		if not job or not job.pad or job.flying or job.revision~=rev then return end
-		if not job.signalActive and job.paid<job.total then return end
+		if not job.puzzle and job.paid<job.total then return end
 		if not Route.allowed(self:frontier(state),id) or not api.near(player,job.pad,job.prompt) then return end
 		local now=os.clock()
 		if now-(state.lastCommand or -math.huge)<.25 then return end
 		state.lastCommand=now
 		if job.round>3 and not job.signalActive then
-			if choice=="launch" and (id~="titan" or job.signals==3) then self:launch(player,id,job) end
+			if choice=="launch" and type(expected)=="table" and (id~="titan" or job.signals==3) then self:launch(player,id,job,expected) end
 			return
 		end
-		if type(choice)~="number" or choice%1~=0 or choice<1 or choice>3 then return end
+		if not job.puzzle or type(choice)~="number" or choice%1~=0 or choice<1 or choice>3 then return end
 		if choice==job.answer then
 			if job.signalActive then
 				job.signals+=1
-				task.defer(Profile.save,state.profile)
 			else
 				job.round+=1
 			end
@@ -244,6 +241,9 @@ function Campaign.new(api)
 		job.revision+=1
 		job.puzzle,job.answer,job.signalActive=nil,nil,false
 		preparePuzzle(job,id,self.random)
+		for _,participant in api.states do
+			if participant.biome==id and participant.initialized then task.defer(Profile.save,participant.profile) end
+		end
 		self:update(id)
 	end)
 	return self

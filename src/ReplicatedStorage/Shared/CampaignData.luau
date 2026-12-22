@@ -22,6 +22,16 @@ Route.worlds = {
 	titan  = {yield=6, ship="Эфир",    english="Aether", scrap={"sonar","buoy"}, tint={119,247,193}},
 }
 for _,world in Route.worlds do world.price = Route.baseRocketTrips*world.yield end
+Route.archiveRewards={earth=120,mars=40,venus=55,ceres=70,europa=85,titan=100}
+Route.ringColors={earth={86,175,255}}
+local scrapWorld={}
+for id,world in Route.worlds do
+	Route.ringColors[id]=world.tint
+	for _,item in world.scrap do scrapWorld[item]=id end
+end
+function Route.collectionFor(item,unique)
+	return if unique then "trophies" else scrapWorld[item] or "earth"
+end
 function Route.allowed(frontier, id)
 	return Route.rank[id] ~= nil and Route.rank[id] <= frontier
 end

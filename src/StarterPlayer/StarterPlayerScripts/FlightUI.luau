@@ -80,6 +80,7 @@ function Flight.showLoading(destination,landed)
 		local _,title,status,progress,finish=Ui.loading("PlanetLoading",98,164)
 		loadingTitle,updateLoading,finishLoading=title,progress,finish
 		status.Text=I18n.t("save.loading")
+		UiSession.set("planetLoading",true)
 	end
 	loadingTitle.Text=I18n.t(if destination then "flight."..destination else "flight.orbit")
 	updateLoading(if landed then .85 else .35)
@@ -89,6 +90,7 @@ function Flight.finishLoading()
 	if finishLoading then
 		finishLoading()
 		finishLoading,loadingTitle,updateLoading=nil,nil,nil
+		UiSession.set("planetLoading",false)
 	end
 end
 

@@ -35,8 +35,8 @@ function Profile.mergeProjects(target, source)
 					break
 				end
 			end
-		elseif blocks<limit then
-			checks=0
+		else
+			checks=math.min(checks,RocketProgress.expeditionChecks(blocks,limit))
 		end
 		target[id] = {blocks=math.max(old.blocks,blocks), checks=math.max(old.checks,checks),
 			launched=old.launched or (incoming.launched==true and blocks==limit and checks==3)}
@@ -50,7 +50,8 @@ function Profile.mergeProjects(target, source)
 end
 Profile.ArchiveReward=650
 local sandbox=script.Parent:FindFirstChild("QuickRocketTest")
-local store = if RunService:IsStudio() or (sandbox and sandbox.Value) then nil else DataStoreService:GetDataStore("MagnetRebirthV1")
+-- Keep the pre-beta MagnetRebirthV1 profiles intact. All CBT servers share this store.
+local store = if RunService:IsStudio() or (sandbox and sandbox.Value) then nil else DataStoreService:GetDataStore("MagnetRebirthCBT1")
 Profile.persistent=store~=nil
 
 local function record(value)
@@ -93,6 +94,8 @@ local function record(value)
 		lastModuleReceipt=saved.lastModuleReceipt,
 		frontier=math.clamp(math.floor(tonumber(saved.frontier) or 1),1,7),
 		archiveMedal=saved.archiveMedal==true,
+		archives=if type(saved.archives)=="table" then saved.archives else {},
+		ringWorld=saved.ringWorld,
 		coins=if type(saved.coins)=="number" then math.max(0,math.floor(saved.coins)) else 0,
 		owned=if type(saved.owned)=="table" then saved.owned else {},
 		applied=if type(saved.applied)=="table" then saved.applied else {},
@@ -211,6 +214,16 @@ function Profile.unlock(profile,rank)
 	if rank>Profile.frontier(profile) then profile.pendingFrontier=math.min(rank,7) end
 end
 
+local function completeArchive(collection,id)
+	if id~="all" and not Route.archiveRewards[id] then return false end
+	for index,item in ScrapData.Order do
+		if index>ScrapData.ArchiveCount then break end
+		if (id=="all" or Route.collectionFor(item,ScrapData.Types[item].unique)==id)
+			and not collection[item] then return false end
+	end
+	return true
+end
+
 local function flush(profile, item, claim, archive, release, commerce)
 	if not profile.ready or profile.writing then return false end
 	local transaction = profile.transaction
@@ -264,16 +277,16 @@ local function flush(profile, item, claim, archive, release, commerce)
 		saved.coins += transaction.refinery + milestoneCredit(saved,transaction.milestones)
 		for id in transaction.milestones do saved.milestones[id]=true end
 		addFinds(saved.collection,transaction.scrap)
-		if transaction.archive and not saved.archiveMedal then
-			local complete=true
-			for index,id in ScrapData.Order do
-				if index>ScrapData.ArchiveCount then break end
-				if not saved.collection[id] then complete=false; break end
-			end
-			if complete then
+		local album=transaction.archive
+		if album and completeArchive(saved.collection,album) then
+			if album=="all" then
+				if not saved.archiveMedal then saved.coins+=Profile.ArchiveReward end
 				saved.archiveMedal=true
-				saved.coins+=Profile.ArchiveReward
+			else
+				if not saved.archives[album] then saved.coins+=Route.archiveRewards[album] end
+				saved.archives[album]=true
 			end
+			saved.ringWorld=album
 		end
 		if transaction.tutorial then saved.tutorialSeen=true end
 		saved.frontier=math.max(saved.frontier,transaction.frontier or 1)
@@ -316,6 +329,11 @@ local function flush(profile, item, claim, archive, release, commerce)
 		if ok and not result then profile.ready=false end
 	end
 	profile.writing=false
+	-- A flight or another reward may have completed while UpdateAsync yielded.
+	if profile.saveQueued and not profile.closing and profile.ready then
+		profile.saveQueued=nil
+		task.defer(Profile.save,profile)
+	end
 	return ok and result~=nil
 end
 
@@ -345,20 +363,22 @@ function Profile.creditRefinery(profile,amount)
 	profile.pendingRefinery+=amount
 end
 
-function Profile.claimArchive(profile)
+function Profile.claimArchive(profile,id)
 	if profile.writing or not profile.ready then return false,"rebirth.sync" end
-	if profile.transaction and not flush(profile) then return false,"rebirth.sync" end
-	if profile.saved.archiveMedal then return false,"archive.claimed" end
-	for index,id in ScrapData.Order do
-		if index>ScrapData.ArchiveCount then break end
-		if not Profile.hasSpecimen(profile,id) then return false,"archive.incomplete" end
-	end
-	if not flush(profile,nil,nil,true) then return false,"rebirth.sync" end
-	return profile.saved.archiveMedal,"archive.incomplete"
+	if (profile.transaction or next(profile.pendingScrap)) and not Profile.save(profile) then return false,"rebirth.sync" end
+	if not completeArchive(profile.saved.collection,id) then return false,"archive.incomplete" end
+	local owned=if id=="all" then profile.saved.archiveMedal else profile.saved.archives[id]
+	if owned and profile.saved.ringWorld==id then return false,"archive.claimed" end
+	if not flush(profile,nil,nil,id) then return false,"rebirth.sync" end
+	return true,if owned then "archive.equipped" elseif id=="all" then "archive.awarded" else "archive.planetAward"
 end
 
 function Profile.save(profile)
 	if profile.closing then return false end
+	if profile.writing then
+		profile.saveQueued=true
+		return false
+	end
 	if profile.transaction and not flush(profile) then return false end
 	return flush(profile)
 end

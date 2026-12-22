@@ -37,6 +37,7 @@ local ScrapModel = require(Shared:WaitForChild("ScrapModel"))
 local Pace=require(Shared:WaitForChild("BuildPace"))
 local TreeData = require(Shared:WaitForChild("TreeData"))
 local FlightData=require(Shared:WaitForChild("FlightData"))
+local MagnetSkins=require(Shared:WaitForChild("MagnetSkins"))
 local RocketProgress = require(Shared:WaitForChild("RocketProgress"))
 local RebirthData = require(Shared:WaitForChild("RebirthData"))
 local Yard = require(Shared:WaitForChild("YardActivities"))
@@ -326,6 +327,9 @@ local function sendState(player, message, messageArg, event)
 		biome=state.biome,
 		campaign=campaign and campaign:snapshot(state),
 		archiveMedal=state.profile.saved.archiveMedal,
+		archives=state.profile.saved.archives,
+		ringWorld=state.profile.saved.ringWorld,
+		magnetSkin=state.magnetSkin,
 		coins = state.coins,
 		income = incomeOf(state),
 		load = state.load,
@@ -512,11 +516,14 @@ local function chooseSpot()
 	return nil
 end
 
-local function makeScrap(spot, id, isMars)
+local function makeScrap(spot, id, isMars,dropPosition)
 	local biome=if isMars==true then "mars" elseif type(isMars)=="string" then isMars else "earth"
 	local site=sites[biome]
-	spot = spot or chooseSpot()
-	if not spot or occupied[spot] or (biome~="earth" and biome~="mars" and not site) then return end
+	if not dropPosition then
+		spot = spot or chooseSpot()
+		if not spot or occupied[spot] then return end
+	end
+	if biome~="earth" and biome~="mars" and not site then return end
 	id = id or ScrapData.Roll(random,maxLuck("earth"))
 	local data = ScrapData.Types[id]
 	if data.unique and relicLive[id] then return end
@@ -524,7 +531,7 @@ local function makeScrap(spot, id, isMars)
 	local root = model.PrimaryPart
 	local bounds,size = model:GetBoundingBox()
 	local height = model:GetPivot().Position.Y-bounds.Position.Y+size.Y/2
-	model:PivotTo(CFrame.new(spot.Position+Vector3.new(0,height,0))*CFrame.Angles(0,random:NextNumber(0,math.pi*2),0))
+	model:PivotTo(CFrame.new((dropPosition or spot.Position)+Vector3.new(0,height,0))*CFrame.Angles(0,random:NextNumber(0,math.pi*2),0))
 	if data.glow then
 		local light = Instance.new("PointLight")
 		light.Color = data.color
@@ -544,10 +551,10 @@ local function makeScrap(spot, id, isMars)
 		edge.Parent = model
 	end
 	if data.unique then relicLive[id]=model end
-	occupied[spot] = model
+	if spot then occupied[spot] = model end
 	scrapParts[model] = {spot=spot,id=id,root=root,data=data,mars=biome=="mars",biome=biome}
 	if site then
-		site.count=(site.count or 0)+1
+		if spot then site.count=(site.count or 0)+1 end
 		model.Parent=site.stock
 	elseif biome=="mars" then
 		marsCount+=1
@@ -561,10 +568,12 @@ end
 
 local function removeScrap(model, entry)
 	if relicLive[entry.id]==model then relicLive[entry.id]=nil end
-	occupied[entry.spot] = nil
-	lastCleared[entry.spot] = os.clock()
-	local site=sites[entry.biome]
-	if site then site.count-=1 elseif entry.mars then marsCount-=1 else fieldCount-=1 end
+	if entry.spot then
+		occupied[entry.spot] = nil
+		lastCleared[entry.spot] = os.clock()
+		local site=sites[entry.biome]
+		if site then site.count-=1 elseif entry.mars then marsCount-=1 else fieldCount-=1 end
+	end
 	scrapParts[model] = nil
 	model:Destroy()
 end
@@ -727,6 +736,9 @@ Players.PlayerRemoving:Connect(function(player)
 	crew[player]=nil
 	skipFlight[player]=nil
 	if state then
+		-- Start the final write before tearing down the player's streamed world.
+		task.spawn(closeProfile,state.profile)
+		if state.droneRun then state.droneRun.entry.drone=nil end
 		for friend in state.friends do
 			local other=states[friend]
 			if other then
@@ -739,7 +751,6 @@ Players.PlayerRemoving:Connect(function(player)
 		if state.cancelLanding then state.cancelLanding() end
 		unloadSurface(state.biome)
 		if state.inbound then unloadSurface(state.inbound) end
-		closeProfile(state.profile)
 	end
 end)
 
@@ -785,9 +796,14 @@ YardRequest.OnServerEvent:Connect(function(player, verb, id)
 			task.defer(Profile.save,state.profile)
 		end
 		sendState(player,reason,amount)
-	elseif verb=="archive" and id=="claim" then
-		local ok,reason=Profile.claimArchive(state.profile)
-		sendState(player,if ok then "archive.awarded" else reason)
+	elseif verb=="magnetSkin" and MagnetSkins.styles[id] then
+		if state.travelling or state.magnetSkin==id then return end
+		state.magnetSkin=id
+		player:SetAttribute("MagnetSkin",id)
+		sendState(player)
+	elseif verb=="archive" and (id=="all" or Route.archiveRewards[id]) then
+		local ok,reason=Profile.claimArchive(state.profile,id)
+		sendState(player,reason,if ok then Route.archiveRewards[id] else nil)
 	elseif verb=="tutorial" and id=="done" then
 		if Profile.finishTutorial(state.profile) then task.spawn(Profile.save, state.profile) end
 		sendState(player)
@@ -1158,7 +1174,37 @@ travelRemote.OnServerEvent:Connect(function(player, action)
 	skip()
 end)
 
-local function launchRocket(player)
+local function flightCrew(player,id,expected)
+	local job=campaign.jobs[id]
+	local pad=if job then job.pad else station.launchPoint
+	if not pad then return end
+	local ship=if job then job.ship:GetPivot().Position else station.shipPosition
+	local seats={}
+	for member,other in states do
+		if member.Parent~=Players or not other.initialized or not other.profile.ready
+			or other.travelling or other.biome~=id then continue end
+		if not Route.allowed(campaign:frontier(other),id)
+			or (id=="titan" and Profile.frontier(other.profile)>#Route.order) then continue end
+		local root=livingRoot(member)
+		if root and FlightData.inBoardingZone(root.Position,pad.Position,ship) then
+			table.insert(seats,{player=member,state=other,root=root})
+		end
+	end
+	table.sort(seats,function(a,b)
+		if a.player==player then return b.player~=player end
+		if b.player==player then return false end
+		return a.player.UserId<b.player.UserId
+	end)
+	local ids={}
+	for i,seat in seats do ids[i]=seat.player.UserId end
+	if expected~=nil and (ids[1]~=player.UserId or not FlightData.sameCrew(expected,ids)) then
+		sendState(player,"message.crewChanged")
+		return
+	end
+	return seats,ids
+end
+
+local function launchRocket(player,expected)
 	local state=states[player]
 	if not state or not state.initialized or not state.profile.ready or state.biome~="earth" or state.travelling then return end
 	local now=os.clock()
@@ -1170,6 +1216,8 @@ local function launchRocket(player)
 		sendState(player,"message.pad")
 		return
 	end
+	local seats,ids=flightCrew(player,"earth",expected)
+	if not seats then return end
 	if station.state.phase=="launched" then
 		for _,other in crew do if other.travelling then return end end
 		if station.selectProject(station.state.tier) then restoreEarth() end
@@ -1179,14 +1227,8 @@ local function launchRocket(player)
 	local tier=station.state.tier
 	local projectId=earthProjectId()
 	table.clear(crew)
-	crewIds={}
-	local candidates=activePlayers()
-	local coop=#candidates>1
-	table.sort(candidates,function(a,b)
-		if a==player then return b~=player end
-		if b==player then return false end
-		return a.UserId<b.UserId
-	end)
+	crewIds=ids
+	local coop=#seats>1
 	local skipping=false
 	local depart
 	local function skipLaunch()
@@ -1195,18 +1237,12 @@ local function launchRocket(player)
 		skipping=true
 		if depart then depart() end
 	end
-	for _,member in candidates do
-		if #crewIds==FlightData.SeatCount then break end
-		local other=states[member]
-		local memberRoot=livingRoot(member)
-		if other.initialized and other.profile.ready and not other.travelling and other.biome=="earth"
-			and memberRoot and (memberRoot.Position-station.launchPoint.Position).Magnitude<=24 then
-			crew[member]=other
-			other.travelling=true
-			other.launchSkipLocked=coop
-			skipFlight[member]=skipLaunch
-			table.insert(crewIds,member.UserId)
-		end
+	for _,seat in seats do
+		local member,other=seat.player,seat.state
+		crew[member]=other
+		other.travelling=true
+		other.launchSkipLocked=coop
+		skipFlight[member]=skipLaunch
 	end
 	station.launch(broadcastState,function()
 		rememberEarth()
@@ -1241,7 +1277,16 @@ local function launchRocket(player)
 				crew[participant]=nil
 				sendState(participant)
 			end
-			if crewIds==launchCrewIds then crewIds={} end
+			if crewIds~=launchCrewIds then return end
+			crewIds={}
+			if tier==1 then
+				for _,remaining in states do
+					if remaining.biome=="earth" and not remaining.inbound then
+						if station.selectProject(tier) then restoreEarth() end
+						break
+					end
+				end
+			end
 		end
 		if skipping then depart() else task.delay(2.6,depart) end
 	end,function() return skipping end,coop)
@@ -1251,10 +1296,21 @@ station.launchPrompt.Triggered:Connect(function(player)
 	local state=states[player]
 	if not state or not state.initialized or not state.profile.ready or state.biome~="earth" or state.travelling then return end
 	if station.launchPrompt.Enabled and isNearby(player,station.launchPoint,station.launchPrompt) then
-		LaunchRequest:FireClient(player,station.launchPoint.Position)
+		LaunchRequest:FireClient(player,"open")
 	end
 end)
-LaunchRequest.OnServerEvent:Connect(function(player) launchRocket(player) end)
+LaunchRequest.OnServerEvent:Connect(function(player,action,value)
+	if action=="launch" and type(value)=="table" then
+		launchRocket(player,value)
+	elseif action=="preview" and type(value)=="number" then
+		local state=states[player]
+		local now=os.clock()
+		if not state or not state.initialized or state.travelling or now-(state.lastPreview or -math.huge)<.2 then return end
+		state.lastPreview=now
+		local _,ids=flightCrew(player,state.biome)
+		LaunchRequest:FireClient(player,"crew",value,ids or {})
+	end
+end)
 
 expeditionRequest.OnServerEvent:Connect(function(player)
 	local state=states[player]
@@ -1346,6 +1402,9 @@ travel=function(player,action,origin,landings,skipping)
 	local exit=destination.exit
 	prepareLanding(player,exit,16)
 	state.travelling=true
+	-- The launch is committed even if the player leaves during the arrival cinematic.
+	Profile.arrive(state.profile,action)
+	task.spawn(Profile.save,state.profile)
 	if characterRoot then characterRoot.Anchored=true end
 	travelRemote:FireClient(player,"begin",workspace:GetServerTimeNow(),action,skipping)
 	local timer
@@ -1363,8 +1422,7 @@ travel=function(player,action,origin,landings,skipping)
 		state.travelling=false
 		state.inbound=nil
 		changeSurface(state,action)
-		Profile.arrive(state.profile,action)
-		task.spawn(Profile.save,state.profile)
+		if state.profile.transaction or state.profile.pendingWorld then task.spawn(Profile.save,state.profile) end
 		local rootPart=livingRoot(player)
 		if rootPart then
 			moveToBase(rootPart,exit)
@@ -1383,12 +1441,37 @@ travel=function(player,action,origin,landings,skipping)
 	if skipping then
 		finish(true)
 	else
-		timer=task.delay(12.6,function()
+		timer=task.delay(FlightData.LandingTime,function()
 			timer=nil
 			finish(false)
 		end)
 	end
 	return true
+end
+
+local function dropSalvage(player,id)
+	local site=sites[id]
+	local root=livingRoot(player)
+	if not site or not root or not states[player] or states[player].biome~=id then return end
+	local count=random:NextInteger(5,10)
+	local params=RaycastParams.new()
+	params.FilterType=Enum.RaycastFilterType.Include
+	params.FilterDescendantsInstances={site.root}
+	params.RespectCanCollide=true
+	for i=1,count do
+		local angle=i*2*math.pi/count
+		local offset=Vector3.new(math.cos(angle),0,math.sin(angle))*(if i%2==0 then 5 else 8)
+		local ground=workspace:Raycast(root.Position+offset+Vector3.yAxis*3,-Vector3.yAxis*14,params)
+		local point=if ground then ground.Position else root.Position+offset*.45-Vector3.yAxis*2
+		local item=if i==1 then Route.worlds[id].scrap[1] else ScrapData.Roll(random,0,if i%3==0 then "rare" else "common")
+		local model=makeScrap(nil,item,id,point)
+		if model then
+			task.delay(45,function()
+				local entry=scrapParts[model]
+				if entry then removeScrap(model,entry) end
+			end)
+		end
+	end
 end
 
 local function chipExpeditionScrap(player,point)
@@ -1400,7 +1483,9 @@ local function chipExpeditionScrap(player,point)
 		return false
 	end
 	local model=makeScrap(point,scrapId,state.biome)
-	return model~=nil and collect(player,model,scrapParts[model])
+	if not model or not collect(player,model,scrapParts[model]) then return false end
+	dropSalvage(player,state.biome)
+	return true
 end
 
 local function rewardExpedition(player,state,id)
@@ -1410,14 +1495,14 @@ local function rewardExpedition(player,state,id)
 	local reward=math.floor(item.units*refineryWeights[item.rarity]*refineryQuote(state).rate)
 	Profile.findScrap(state.profile,scrapId)
 	Profile.creditRefinery(state.profile,reward)
+	dropSalvage(player,id)
 	task.defer(Profile.save,state.profile)
 	return true
 end
 
 campaign=Campaign.new({
 	states=states,preview=previewId,quick=quickTest,
-	near=isNearby,root=livingRoot,send=sendState,remote=campaignRemote,travel=travel,skipFlight=skipFlight,
-	teamSize=teamSize,
+	near=isNearby,crew=flightCrew,send=sendState,remote=campaignRemote,travel=travel,skipFlight=skipFlight,
 })
 
 local function finite(value,default)
@@ -1428,6 +1513,8 @@ local function initializePlayer(player,state)
 	local profile=state.profile
 	local saved=profile.saved
 	local gameplay=saved.gameplay or {}
+	state.magnetSkin=if MagnetSkins.styles[gameplay.magnetSkin] then gameplay.magnetSkin else "standard"
+	player:SetAttribute("MagnetSkin",state.magnetSkin)
 	local rewards=if type(gameplay.rewards)=="table" then gameplay.rewards else {}
 	state.rewards={
 		day=tonumber(rewards.day),
@@ -1468,7 +1555,7 @@ local function initializePlayer(player,state)
 		rememberEarth()
 		local projects=Profile.mergeProjects(campaign:projects(),earthProjects)
 		return {coins=state.coins, blocks=state.blocks, productionCarry=state.productionCarry,
-			pressBlockCarry=state.pressBlockCarry,
+			pressBlockCarry=state.pressBlockCarry,magnetSkin=state.magnetSkin,
 			earthPressDone=state.earthPressDone, holds=CargoHolds.snapshot(state),
 			purchased=table.clone(state.purchased), banked=table.clone(state.banked),
 			workCarry=table.clone(state.workCarry), launchRewards=table.clone(state.launchRewards),
@@ -1489,7 +1576,7 @@ local function initializePlayer(player,state)
 	local reward=Rewards.login(state.rewards,Yard.day(),Config.Economy.DailyRewards)
 	state.dailyReward=reward
 	if reward then
-		state.coins+=reward
+		Profile.creditRefinery(profile,reward)
 		task.defer(Profile.save,profile)
 	end
 	sendState(player,if reward then "rewards.daily" else nil,reward)
@@ -1526,15 +1613,50 @@ local outpostActions={
 	remote=campaignRemote,fx=motion,
 }
 
--- Дрон собирает подходящий лом в том же радиусе.
+-- Server owns the target and pickup. Clients only animate the trip.
+local function researchFlight(player,state,now,speed)
+	local root=livingRoot(player)
+	local run=state.droneRun
+	if run then
+		local available=root and scrapParts[run.model]==run.entry and canCarry(state,run.entry)
+			and (run.entry.root.Position-run.point).Magnitude<5
+		if available and now<run.arrival then return end
+		run.entry.drone=nil
+		state.droneRun=nil
+		player:SetAttribute("DroneTarget",nil)
+		state.droneReturn=now+run.duration
+		if available and collect(player,run.model,run.entry) then sendState(player) end
+		return
+	end
+	if not root or state.travelling or not state.initialized or state.load>=capacityOf(state)
+		or now<(state.droneReturn or 0) or now-(state.droneChecked or -math.huge)<4/speed then return end
+	state.droneChecked=now
+	local target
+	local distance=300*(1+state.mods.droneRange)
+	for model,entry in scrapParts do
+		if entry.drone or entry.data.unique or not canCarry(state,entry) then continue end
+		local d=(entry.root.Position-root.Position).Magnitude
+		if d<distance and d>radiusOf(state) then
+			target,distance=model,d
+		end
+	end
+	if not target then return end
+	local entry=scrapParts[target]
+	local duration=math.max(.6,distance/Yard.ResearchDroneSpeed)
+	entry.drone=player
+	state.droneRun={model=target,entry=entry,point=entry.root.Position,duration=duration,arrival=now+duration}
+	player:SetAttribute("DroneTarget",entry.root.Position)
+end
+
 task.spawn(function()
 	while true do
 		task.wait(.25)
 		for player, state in states do
 			local passBonus=if state.passes.ResearchDrone and not state.purchased.drone1 then TreeData.ById.drone1.effect.drone else 0
 			local speed=(1+state.mods.drone+passBonus)*(if state.passes.Workshop then 1.5 else 1)
-			if (Profile.activeDrone(state.profile) or state.profile.saved.owned.drone
-				or TreeData.owns("drone1",state.purchased,state.passes.ResearchDrone))
+			if state.droneRun or TreeData.owns("drone1",state.purchased,state.passes.ResearchDrone) then
+				researchFlight(player,state,os.clock(),speed)
+			elseif (Profile.activeDrone(state.profile) or state.profile.saved.owned.drone)
 				and state.load < capacityOf(state)
 				and state.initialized and not state.travelling and os.clock()-(state.droneChecked or -math.huge)>=4/speed then
 				state.droneChecked=os.clock()

@@ -149,7 +149,7 @@ local function refresh()
 		return
 	end
 	local done=job.built>=job.price
-	local useConsole=done or job.signalActive
+	local useConsole=done or job.puzzle~=nil
 	local target=if useConsole then job.pad else job.press
 	local tag=if useConsole then tr("Пульт","Console") else tr("Пресс","Press")
 	if not useConsole and id~="mars" then
@@ -233,7 +233,7 @@ local function refresh()
 	badge.Text=("%02d / 06    ·    %s    ->    %s"):format(Route.rank[id],I18n.t("flight."..id),
 		if nextId then I18n.t("flight."..nextId) else tr("Дальний космос","Deep space"))
 	heading.Text=tr("Ракета «"..title().."»","Rocket  /  "..title())
-	status.Text=("%s   %d / %d    ·    %s"):format(tr("Сборка","Build"),job.built,job.price,
+	status.Text=("%s   %d / %d    ·    %s"):format(I18n.t("program.shortcut"),job.built,job.price,
 		if state.quickRocketTest then I18n.t("route.quick") else tr("Выход пресса x","Press output x")..planet.yield)
 	bar.Size=UDim2.fromScale(job.built/job.price,1)
 	clue.TextColor3=color
@@ -268,9 +268,10 @@ local function refresh()
 		clue.Text=tr("Допуск к старту","Launch cleared")
 		location.Text=tr("Проверки   3 / 3","Checks   3 / 3")
 		confirm.Text=I18n.t("route.launch",if nextId then I18n.t("flight."..nextId) else tr("Эфир","Aether"))
-		hint.Text=tr("Летят игроки в радиусе 24 студов от пульта.","Players within 24 studs of the console will fly.")
+		hint.Text=I18n.t("launch.crew")
 	else
 		instruction.Text=if job.signalActive then tr("Подойди к пульту, чтобы принять фрагмент сигнала.","Go to the console to receive a signal fragment.")
+			elseif job.puzzle then I18n.t("program.checkReady")
 			elseif done then tr("Ракета собрана. Подойди к пульту на площадке.","Rocket complete. Go to the launch console.")
 			else tr("Собирай лом и сдавай его в местный пресс.","Collect salvage and use the local press.")
 		clue.Text=if job.signalActive then tr("Фрагментов принято  ","Fragments received  ")..job.signals.." / 3"
@@ -280,7 +281,7 @@ local function refresh()
 		location.Text=tag.."   ·   "..math.ceil(distance)
 		confirm.Text=tr("Навигация к станции","Station navigation")
 		hint.Text=if job.signals~=nil then tr("Фрагменты сигнала  ","Signal fragments  ")..job.signals.." / 3"
-			else tr("Общая сборка для всех на этой базе.","The build is shared by this base's crew.")
+			else tr("Общая программа для всей команды базы.","The whole crew shares this program.")
 	end
 	if solving or go then clue.TextSize=24 end
 end
@@ -288,11 +289,11 @@ confirm.Activated:Connect(function()
 	if not job or job.busy then return end
 	if near and job.round>3 and not job.signalActive then
 		local world,revision=id,job.revision
-		RocketUI.confirmLaunch(job.pad,function()
+		RocketUI.confirmLaunch(function()
 			local nextId=Route.order[Route.rank[world]+1]
 			return I18n.t("flight."..world).."  ->  "..(if nextId then I18n.t("flight."..nextId) else tr("Дальний космос","Deep space"))
-		end,"expedition",function()
-			if id==world and job and job.revision==revision and not job.busy then remote:FireServer(world,revision,"launch") end
+		end,"expedition",function(ids)
+			if id==world and job and job.revision==revision and not job.busy then remote:FireServer(world,revision,"launch",ids) end
 		end)
 	else Session.show("stationNavigation") end
 end)

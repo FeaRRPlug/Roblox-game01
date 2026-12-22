@@ -109,9 +109,9 @@ progressTextSize.MinTextSize, progressTextSize.MaxTextSize = 10, 17
 progressTextSize.Parent = progressButton
 UITheme.RegisterElement(progressButton.Name, progressButton)
 progressButton.Activated:Connect(RocketUI.toggle)
-RocketUI.onLaunch(function(phase)
-	if Hud.state.biome~="earth" then CampaignUI.toggle()
-	elseif phase=="ready" or phase=="launched" then remotes.LaunchRequest:FireServer() end
+RocketUI.onLaunch(function(phase,ids)
+	if Hud.state.biome~="earth" then ProgramUI.toggle()
+	elseif phase=="ready" or phase=="launched" then remotes.LaunchRequest:FireServer("launch",ids) end
 end)
 local function bar(parent, name, y, padding, height)
 	local track, fill = UITheme.CreateProgressBar(parent, name, UDim2.new(1, -padding * 2, 0, height))
@@ -153,11 +153,9 @@ navLayout.Parent = navigation
 local upgrades = shortcut(navigation, "ResearchShortcut", "Исследования", "research")
 upgrades.LayoutOrder = 0
 upgrades.Activated:Connect(TreeUI.toggle)
-local shopButton = shortcut(navigation, "ProgramShortcut", nil, "launch")
-shopButton.LayoutOrder = 2
-shopButton.Activated:Connect(function()
-	if Hud.state and Hud.state.biome ~= "earth" then RocketUI.toggle() else ProgramUI.toggle() end
-end)
+local programButton = shortcut(navigation, "ProgramShortcut", nil, "launch")
+programButton.LayoutOrder = 2
+programButton.Activated:Connect(ProgramUI.toggle)
 local collectionButton = shortcut(navigation, "CollectionShortcut", "Коллекция", "collection")
 collectionButton.LayoutOrder = 1
 collectionButton.Activated:Connect(CollectionUI.toggle)
@@ -306,7 +304,7 @@ local function layoutHud()
 	topStack.Size = UDim2.fromOffset(objectiveWidth,98)
 	waypoint.Size = UDim2.fromOffset(math.min(168,objectiveWidth),28)
 	local sidebar = not narrow and height >= (if touch then 640 else 540)
-	for _, control in {pulse, upgrades, collectionButton, shopButton, inviteButton, premium} do
+	for _, control in {pulse, upgrades, collectionButton, programButton, inviteButton, premium} do
 		control:SetAttribute("Stacked",sidebar)
 	end
 	premium.Parent = if sidebar then root else navigation
@@ -433,12 +431,20 @@ body.Size = UDim2.new(0,358,1,-120)
 body.Name = "SettingsRows"
 body.BackgroundTransparency = 1
 local effectsSource = UITheme.Template("8. Настройки", "Строка: Эффекты")
-local effectsRow = Ui.plate(body,0,0,358,43,effectsSource)
-UITheme.CreateIcon(effectsRow,"effects",21,UDim2.fromOffset(22,21),Ui.ink)
-local effectsLabel = Ui.label(effectsRow,42,0,225,43,"",{heading=true,size=16})
-local effectsButton, setEffects = Ui.toggle(effectsRow,288,9,58,25,effectsSource)
-UITheme.RegisterElement("settings.effects", effectsButton)
-effectsButton.Activated:Connect(function() UiSession.set("effects",not UiSession.effects) end)
+local function settingsToggle(key,x)
+	local row=Ui.plate(body,x,0,176,43,effectsSource)
+	UITheme.CreateIcon(row,key,17,UDim2.fromOffset(18,21),Ui.ink)
+	local label=Ui.label(row,32,0,75,43,"",{heading=true,size=15})
+	local button,set=Ui.toggle(row,110,9,58,25,effectsSource)
+	UITheme.RegisterElement("settings."..key,button)
+	button.Activated:Connect(function() UiSession.set(key,not UiSession[key]) end)
+	return function()
+		label.Text=I18n.t("settings."..key)
+		set(UiSession[key],I18n.t(if UiSession[key] then "settings.on" else "settings.off"))
+	end
+end
+local refreshEffects=settingsToggle("effects",0)
+local refreshMusic=settingsToggle("music",182)
 
 local sensitivityRow = Ui.plate(body,0,49,358,43)
 UITheme.CreateIcon(sensitivityRow,"target",21,UDim2.fromOffset(22,21),Ui.ink)
@@ -611,8 +617,8 @@ local function refreshModal()
 		settings.Size=UDim2.fromOffset(400,if tutorialButton.Visible then 386 elseif UiSession.started then 337 else 212)
 		tutorialButton.Text = I18n.t("tutorial.replay")
 		language.Text = I18n.t("language")
-		effectsLabel.Text = I18n.t("settings.effects")
-		setEffects(UiSession.effects,I18n.t(if UiSession.effects then "settings.on" else "settings.off"))
+		refreshEffects()
+		refreshMusic()
 		mouse.Text = I18n.t("settings.mouse")
 		amount.Text = string.format("%d%%",math.round(UiSession.sensitivity*100))
 		setSlider((UiSession.sensitivity-.25)/1.50)
@@ -654,7 +660,7 @@ local function refresh()
 	local localJob=state.campaign and state.campaign.price and state.campaign
 	if localJob then
 		built,total=localJob.built,localJob.price
-		waiting=built==total
+		waiting=built==total or localJob.puzzle~=nil
 		progressButton.Text=if waiting then I18n.t("route.ready") else ("%s · %d/%d"):format(I18n.t("flight."..state.biome),built,total)
 	else
 		progressButton.Text=string.format("%s · %d/%d",I18n.t("rocket",state.rocketTier or 1),built,total)
@@ -667,7 +673,7 @@ local function refresh()
 	utility.Text = I18n.t("settings")
 	cargoButton.Text = I18n.t("backpack.title")
 	upgrades.Text = I18n.t("research.title")
-	shopButton.Text=I18n.t(if localJob then "route.short" else "program.shortcut")
+	programButton.Text=I18n.t("program.shortcut")
 	collectionButton.Text=I18n.t("yard.collection")
 	inviteButton.Text=I18n.t("hud.invite")
 	trackerTitle.Text=I18n.t("yard.contracts")

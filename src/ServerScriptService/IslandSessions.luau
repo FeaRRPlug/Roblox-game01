@@ -15,7 +15,10 @@ local revision = 0
 local presence, founders
 if reserved or IslandSessions.public then
 	local memory = game:GetService("MemoryStoreService")
-	presence = memory:GetHashMap("MagnetIslandPlayersV1")
+	-- Never send a returning player to an island running an older build or another place.
+	local build = tostring(game.PlaceId).."_"..tostring(game.PlaceVersion)
+	presence = memory:GetHashMap("MagnetIslandPlayers_"..build)
+	-- The reserved server can start on a newer build during publication.
 	founders = memory:GetHashMap("MagnetIslandFoundersV1")
 end
 
@@ -191,6 +194,60 @@ function IslandSessions.admit(player)
 end
 
 if reserved then
+	local messaging=game:GetService("MessagingService")
+	local invite=game:GetService("ReplicatedStorage"):WaitForChild("Remotes"):WaitForChild("IslandInvite")
+	local prefix="MagnetInvite_"
+	local offers,lastRequest={},{}
+	local function receive(message)
+		local data=message.Data
+		local player=Players:GetPlayerByUserId(data.to)
+		if not player or not members[player] or not hasFriend(player,{data.from}) then return end
+		if player.Parent~=Players then return end
+		offers[player]={from=data.from,expires=os.clock()+45}
+		invite:FireClient(player,"offer",data.from,data.name)
+	end
+	task.spawn(function()
+		for attempt=1,3 do
+			local ok=pcall(messaging.SubscribeAsync,messaging,prefix..game.JobId,receive)
+			if ok then return end
+			task.wait(3*attempt)
+		end
+		warn("[Island] Cross-server invitations unavailable")
+	end)
+	Players.PlayerRemoving:Connect(function(player)
+		offers[player],lastRequest[player]=nil,nil
+	end)
+	invite.OnServerEvent:Connect(function(player,action,value)
+		if not members[player] or redirects[player] then return end
+		if action=="accept" then
+			local offer=offers[player]
+			if not offer or value~=offer.from then return end
+			offers[player]=nil
+			local ok,entry=pcall(presence.GetAsync,presence,tostring(offer.from))
+			if ok and entry and entry.accessCode and entry.jobId~=game.JobId and entry.count<capacity
+				and os.clock()<offer.expires and hasFriend(player,{offer.from}) then
+				redirect(player,entry.accessCode)
+			elseif player.Parent==Players then
+				invite:FireClient(player,"expired")
+			end
+		elseif action=="sent" and type(value)=="table" and #roster()<capacity then
+			local now=os.clock()
+			if now-(lastRequest[player] or -math.huge)<5 then return end
+			lastRequest[player]=now
+			local seen={}
+			for i=1,math.min(#value,8) do
+				local id=value[i]
+				if type(id)=="string" and #id<=16 and id:match("^%d+$") then id=tonumber(id) end
+				if type(id)~="number" or id<=0 or id%1~=0 or seen[id] or id==player.UserId then continue end
+				seen[id]=true
+				local ok,entry=pcall(presence.GetAsync,presence,tostring(id))
+				if not ok or not entry or not entry.accessCode or entry.jobId==game.JobId then continue end
+				if members[player] and hasFriend(player,{id}) then
+					pcall(messaging.PublishAsync,messaging,prefix..entry.jobId,{from=player.UserId,to=id,name=player.DisplayName})
+				end
+			end
+		end
+	end)
 	game:BindToClose(function()
 		for player in members do removed[player.UserId] = true end
 		table.clear(members)

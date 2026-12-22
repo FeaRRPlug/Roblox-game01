@@ -24,6 +24,15 @@ RocketProgress.Milestones = {
 	{id="power", section=10, reward=550, expeditionReward=1120, duration=3.0},
 }
 RocketProgress.MilestoneAtSection = {}
+function RocketProgress.expeditionChecks(blocks,total)
+	local reached=0
+	for index,milestone in RocketProgress.Milestones do
+		local name=RocketProgress.Sections[milestone.section].name
+		if blocks<math.ceil(total*RocketProgress.ExpeditionThresholds[name]) then break end
+		reached=index
+	end
+	return reached
+end
 RocketProgress.MilestoneById = {}
 for index, milestone in RocketProgress.Milestones do
 	RocketProgress.MilestoneAtSection[milestone.section]=index

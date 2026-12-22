@@ -15,8 +15,10 @@ local remote=ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("MarsTravel"
 local stateRemote=ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("StateUpdate")
 local cues=ReplicatedStorage:WaitForChild("Mars Camera Cues")
 local current="mars"
-local pad,look
+local pad
 local Config=require(ReplicatedStorage.Shared:WaitForChild("VisualConfig"))
+local FlightData=require(ReplicatedStorage.Shared:WaitForChild("FlightData"))
+local GuiService=game:GetService("GuiService")
 local skies=Config.Worlds
 local function rgb(colors)
 	return Color3.fromRGB(colors[1],colors[2],colors[3])
@@ -28,7 +30,7 @@ local gui=Ui.screen("MarsArrival",87)
 gui.Enabled=false
 local backdrop=Ui.backdrop(gui)
 local approachView=Instance.new("ViewportFrame")
-approachView.Name="Mars from Space"
+approachView.Name="Orbital approach"
 approachView.BackgroundColor3=Color3.fromRGB(12,9,14)
 approachView.Size=UDim2.fromScale(1,1)
 approachView.Ambient=Color3.fromRGB(117,73,53)
@@ -36,7 +38,6 @@ approachView.LightColor=Color3.fromRGB(255,195,146)
 approachView.LightDirection=Vector3.new(-.6,-.4,-1)
 approachView.Parent=backdrop
 local spaceCamera=Instance.new("Camera")
-spaceCamera.FieldOfView=41
 spaceCamera.Parent=approachView
 approachView.CurrentCamera=spaceCamera
 local planet=Instance.new("Part")
@@ -44,9 +45,28 @@ planet.Name="Mars"
 planet.Shape=Enum.PartType.Ball
 planet.Material=Enum.Material.Slate
 planet.Color=Color3.fromRGB(189,95,60)
-planet.Size=Vector3.one*74
+planet.Size=Vector3.one*224
 planet.Anchored=true
 planet.Parent=approachView
+local limb=planet:Clone()
+limb.Name="Atmospheric rim"
+limb.Size=Vector3.one*227
+limb.Material=Enum.Material.Neon
+limb.Transparency=.76
+limb.Parent=approachView
+local stars=Instance.new("Model")
+local random=Random.new(1407)
+for i=1,46 do
+	local star=Instance.new("Part")
+	star.Size=Vector3.one*random:NextNumber(.11,.29)
+	star.Anchored=true
+	star.Material=Enum.Material.Neon
+	star.Color=Color3.fromRGB(213,226,255)
+	star.Position=Vector3.new(random:NextNumber(-100,100),random:NextNumber(2,52),-90)
+	star.Parent=stars
+end
+stars.WorldPivot=CFrame.identity
+stars.Parent=approachView
 local shade=Ui.frame(backdrop,0,0,1,1,Color3.fromRGB(12,9,12))
 shade.Size=UDim2.fromScale(1,1)
 shade.ZIndex=4
@@ -59,8 +79,11 @@ local title=Ui.label(card,11,5,331,34,"",{center=true,heading=true,size=24})
 local subtitle=Ui.label(card,11,38,331,28,"",{center=true,size=16,color=Ui.amber})
 local landing=UITheme.Template("16. Посадка (HUD)")
 local telemetry=Ui.plate(gui,0,0,206,96,landing["Телеметрия: Высота"])
-telemetry.AnchorPoint=Vector2.new(1,.5)
-telemetry.Position=UDim2.new(1,-12,.53,0)
+Ui.followSafeArea(telemetry,function(size)
+	local portrait=size.X<size.Y
+	telemetry.AnchorPoint=if portrait then Vector2.new(0,1) else Vector2.new(1,.5)
+	telemetry.Position=if portrait then UDim2.new(0,12,1,-70) else UDim2.new(1,-12,.53,0)
+end)
 Ui.scaleWithViewport(telemetry,520,380)
 local height=Ui.label(telemetry,9,6,188,38,"",{heading=true,size=16})
 local velocity=Ui.label(telemetry,9,49,188,38,"",{heading=true,size=16,color=Ui.amber})
@@ -78,17 +101,21 @@ for i,key in {"systems","site","stage"} do
 	cabinLabels[key]=Ui.label(cell,4,0,114,35,"",{heading=true,size=13,center=true})
 end
 local skip=Ui.button(gui,0,0,150,44,"",{size=16,id="arrival.skip"})
-skip.AnchorPoint=Vector2.new(.5,1)
-skip.Position=UDim2.new(.5,0,1,-14)
+skip.AnchorPoint=Vector2.new(1,1)
+skip.Position=UDim2.new(1,-12,1,-14)
 local surfaceLighting=Visuals.setWorld
 
 local function selectMap(id)
 	current=id
 	local spot=cues:WaitForChild(id)
 	pad=spot:WaitForChild("Landing Datum").Value
-	look=spot:WaitForChild("Dome Look").Value
-	planet.Color=rgb(skies[id].planet)
-	approachView.LightColor=rgb(skies[id].air)
+	local sky=skies[id]
+	planet.Name=id
+	planet.Color=rgb(sky.planet)
+	limb.Color=rgb(sky.air)
+	approachView.BackgroundColor3=rgb(sky.dusk):Lerp(Color3.new(),.89)
+	approachView.Ambient=rgb(sky.air):Lerp(Color3.fromRGB(105,115,148),.65)
+	approachView.LightColor=rgb(sky.air):Lerp(Color3.new(1,1,1),.42)
 end
 
 local function locationTitle()
@@ -199,7 +226,6 @@ local function enterCamera()
 			mode=camera.FieldOfViewMode,fov=camera.FieldOfView}
 	end
 	camera.CameraType=Enum.CameraType.Scriptable
-	camera.FieldOfView=51
 	return camera
 end
 local function restoreCamera()
@@ -224,6 +250,7 @@ local function sceneFinish()
 	surfaceLighting(current)
 	if UiSession.modal=="marsFlight" then UiSession.show(nil) end
 	mount()
+	lander.Parent=workspace
 	lander:PivotTo(pad*CFrame.Angles(0,math.pi,0))
 	thrust(0,Vector3.zero,0)
 	for _,jet in plumes do jet.Transparency=1 end
@@ -243,9 +270,16 @@ skip.Activated:Connect(function()
 	showTransition()
 	remote:FireServer("skip")
 end)
-local function ease(t,a,b)
-	local x=math.clamp((t-a)/(b-a),0,1)
-	return x*x*(3-2*x)
+local ease=FlightData.ease
+
+-- Keep the landing gear inside the frame in portrait without an extreme wide angle.
+local function fitShot(camera,eye,target,width)
+	local size=backdrop.AbsoluteSize
+	local aspect=math.max(.4,size.X/math.max(1,size.Y))
+	local fov=math.clamp(58/aspect,58,80)
+	camera.FieldOfView=fov
+	local scale=math.max(1,width/aspect*math.tan(math.rad(29))/math.tan(math.rad(fov*.5)))
+	return target+(eye-target)*scale
 end
 
 remote.OnClientEvent:Connect(function(action,at,id,fast)
@@ -264,6 +298,10 @@ remote.OnClientEvent:Connect(function(action,at,id,fast)
 			revealCharacter=Rig.hideLocalCharacter()
 			gui.Enabled=true
 			mount()
+			lander.Parent=approachView
+			thrust(0,Vector3.zero,0)
+			for _,jet in plumes do jet.Transparency=.2 end
+			tweenRamp(0)
 		end
 	elseif action=="skipping" and start then
 		showTransition()
@@ -348,55 +386,80 @@ RunService.RenderStepped:Connect(function()
 		updateGrapple(workspace:GetServerTimeNow(),workspace.CurrentCamera)
 	end
 	if not start or transitioning then return end
-	local t=math.clamp(workspace:GetServerTimeNow()-start,0,13)
-	local at=pad.Position
-	title.Text=if t<2.9 then locationTitle() else I18n.t("landing.title")
-	telemetry.Visible=t>=2.9
-	reticle.Visible=telemetry.Visible
-	cabinReadout.Visible=telemetry.Visible
-	subtitle.Text=I18n.t(if t<2.8 then "arrival.far" elseif t<9.5 then "arrival.drop" else "arrival.touch")
-	approachView.Visible=t<2.9
-	local blackout=math.max(ease(t,2.1,2.8)*(1-ease(t,2.96,3.55)),ease(t,11.65,12.6))
-	shade.BackgroundTransparency=1-blackout
-	if t<2.9 then
-		spaceCamera.CFrame=CFrame.lookAt(Vector3.new(51-14*t,28,138-17*t),Vector3.new(0,2,0))
+	local t=math.clamp(workspace:GetServerTimeNow()-start,0,FlightData.LandingTime)
+	local orbit=t<FlightData.OrbitEnd
+	local reduced=GuiService.ReducedMotionEnabled or not UiSession.effects
+	title.Text=locationTitle()
+	subtitle.Text=I18n.t(if orbit then "arrival.far" elseif t<FlightData.PadView then "arrival.drop"
+		elseif t<FlightData.Touchdown then "arrival.brake" elseif t<10.39 then "arrival.touch"
+		elseif t<11.98 then "arrival.ramp" else "arrival.ready")
+	telemetry.Visible=not orbit and t<FlightData.Touchdown
+	cabinReadout.Visible=telemetry.Visible and t<FlightData.PadView and gui.AbsoluteSize.Y>430 and gui.AbsoluteSize.X>=gui.AbsoluteSize.Y
+	approachView.Visible=orbit
+	reticle.Visible=false
+	local cut=ease(t,2.95,FlightData.OrbitEnd)*(1-ease(t,FlightData.OrbitEnd,3.43))
+	shade.BackgroundTransparency=1-math.max(cut,ease(t,12.12,FlightData.LandingTime))
+	if orbit then
+		-- Use the same capsule and closed ramp in both shots. The horizon stays behind it.
+		local p=if reduced then 1.65 else t
+		local aim=Vector3.new(3.2-1.52*p,1.1-.6*p,0)
+		local eye=fitShot(spaceCamera,Vector3.new(-13+4*p,2.1-1.42*p,19.5-.86*p),aim,1.27)
+		spaceCamera.CFrame=CFrame.lookAt(eye,aim)
+		planet.CFrame=spaceCamera.CFrame*CFrame.new(28-6*p,-127+5*p,-156)*CFrame.Angles(0,p*.12,0)
+		limb.CFrame=planet.CFrame
+		stars:PivotTo(spaceCamera.CFrame*CFrame.new(-2*p,0,0))
+		lander:PivotTo(CFrame.Angles(-.49,-.7+.19*p,.93-.55*ease(p,.24,3.35))*CFrame.new(0,-5,0))
 		return
 	end
 	local camera=enterCamera()
 	if not camera then return end
+	if lander.Parent~=workspace then lander.Parent=workspace end
 	surfaceLighting(current)
-	local function burst(a,b,c,d) return ease(t,a,b)-ease(t,c,d) end
-	local drift=1-ease(t,3.0,9.3)
-	local settle=1-ease(t,5.1,9.69)
-	local altitude=95*settle-.095*math.sin(math.pi*ease(t,9.64,9.91))
-	local sample=.05
-	local descent=95*(ease(t+sample,5.1,9.69)-ease(t-sample,5.1,9.69))/(2*sample)
-	height.Text=I18n.t("landing.altitude",math.max(0,math.round(altitude)))
-	velocity.Text=I18n.t("landing.speed",math.max(0,math.round(descent)))
-	for key,label in cabinLabels do label.Text=I18n.t("landing."..key) end
-	local sway=4.2*burst(3.92,5.06,5.06,6.42)-2.4*burst(6.32,7.36,7.36,8.52)+.62*burst(8.55,9,9,9.47)
-	local side=burst(4.62,4.78,5.15,5.43)-burst(5.77,5.94,6.33,6.65)-burst(7.05,7.24,7.54,7.79)+burst(8.03,8.17,8.46,8.72)+burst(8.76,8.87,9.05,9.13)-burst(9.26,9.33,9.42,9.55)
-	local brake=burst(5.91,6.3,6.64,6.98)+burst(7.75,7.94,8.37,8.72)+.65*burst(8.98,9.12,9.24,9.39)
-	local power=(.36+.49*ease(t,5.26,7.28)+.11*brake+.035*math.sin(48*t))*(1-ease(t,9.60,9.94))
-	local position=at+Vector3.new(35*drift+sway,altitude,87*drift)
-	local rotation=pad.Rotation*CFrame.Angles(-.16*drift+.067*brake,math.pi+.23*drift+.023*sway,.044*sway-.047*side)
-	lander:PivotTo(CFrame.new(position)*rotation)
-	thrust(power,rotation:VectorToObjectSpace(Vector3.new(side*1.25,0,-brake)),altitude)
-	if not touchdown and t>=9.3 then
-		touchdown=true
-		if t<9.95 then Visuals.exhaust(at+Vector3.yAxis*.35,current) end
-	end
+	local altitude,descent,drift=FlightData.descent(t)
+	local elapsed=math.max(0,t-FlightData.Touchdown)
+	local settle=if reduced then 0 else math.sin(elapsed*18)*math.exp(-elapsed*7)
+	local bank=if reduced then 0 else .31*drift-.047*math.sin(t*2.8)*(1-ease(t,6,9.1))
+	-- In pad space +Z leads down the ramp, including the reversed Mars approach.
+	local frame=pad*CFrame.Angles(0,math.pi,0)
+	local offset=Vector3.new(-36*drift,altitude-.09*settle,-48*drift)
+	local rotation=CFrame.Angles(-.3*drift,-.48*drift,bank)
+	lander:PivotTo(frame*CFrame.new(offset)*rotation)
+	local brake=ease(t,4.5,7.9)
+	local power=(.57+.39*brake+(if reduced then 0 else .05*math.sin(25*t)))*(1-ease(t,9.24,9.73))
+	local correction=(ease(t,4.35,4.85)-ease(t,5.25,5.92))-(ease(t,6.1,6.65)-ease(t,7.15,7.76))
+	thrust(power,Vector3.new(correction,0,brake*(1-ease(t,7.6,8.35))),altitude)
 	for _,jet in plumes do jet.Transparency=1-power*.93 end
-	tweenRamp(ease(t,10.15,11.75))
-	local from=position+Vector3.new(32-11*ease(t,3,9),-8+20*ease(t,5.4,8.8),40-11*ease(t,3,9))
-	local target=position+Vector3.new(0,2.52+1.24*ease(t,8,10),0)
-	from=from:Lerp(position+Vector3.new(13,8,21),ease(t,8,11.3))
-	camera.CFrame=Rig.safeView(from,target,{lander})
+	if not touchdown and t>=9.15 then
+		touchdown=true
+		if t<9.95 then Visuals.exhaust(pad.Position+Vector3.yAxis*.35,current) end
+	end
+	tweenRamp(ease(t,9.95,11.98))
+
+	local from,target
+	if t<FlightData.PadView then
+		local u=FlightData.progress(t,FlightData.OrbitEnd,FlightData.PadView)
+		-- Follow from above, facing the base so the player sees the route in.
+		from=offset+Vector3.new(17+10*u,10+5*u,-12-12*u)
+		target=offset+Vector3.new(4-4*u,4-5.2*u,2*u)
+	else
+		local u=ease(t,FlightData.PadView,FlightData.LandingTime)
+		local angle=if reduced then .23 else .62-.52*u
+		local distance=if reduced then 23 else 24-6*u
+		from=Vector3.new(math.sin(angle)*distance,2.2+4.4*u+.09*settle,math.cos(angle)*distance)
+		target=Vector3.new(.13*offset.X,4.2+1.85*(1-u)+.48*altitude+.1*settle,2.42*ease(t,9.7,FlightData.LandingTime))
+	end
+	from=fitShot(camera,from,target,if t<FlightData.PadView then 1.14 else .67)
+	from=Vector3.new(from.X,math.max(2.2,from.Y),from.Z)
+	target=frame:PointToWorldSpace(target)
+	camera.CFrame=Rig.safeView(frame:PointToWorldSpace(from),target,{lander})
 	camera.Focus=CFrame.new(target)
-	local screenPoint,inView=camera:WorldToScreenPoint(at)
-	reticle.Visible=inView
-	if inView then
-		reticle.Position=UDim2.fromOffset(screenPoint.X,screenPoint.Y)
+	if telemetry.Visible then
+		height.Text=I18n.t("landing.altitude",math.round(altitude))
+		velocity.Text=I18n.t("landing.speed",math.round(descent))
+		for key,label in cabinLabels do label.Text=I18n.t("landing."..key) end
+		local screenPoint,inView=camera:WorldToScreenPoint(pad.Position)
+		reticle.Visible=inView and altitude>5
+		if reticle.Visible then reticle.Position=UDim2.fromOffset(screenPoint.X,screenPoint.Y) end
 	end
 end)
 

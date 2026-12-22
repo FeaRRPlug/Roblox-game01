@@ -377,7 +377,7 @@ end
 
 local icons = {
 	radius={"..#..",".###.","##.##",".###.","..#.."},
-	cap={".###.","#####","##.##","#####","#####"},
+	cap={".###.","#...#","#####","#.#.#","#####"},
 	force={"#...#","##.##",".###.","..#..","..#.."},
 	income={".###.","##.##",".###.","##.##",".###."},
 	press={"#####","..#..","#####",".###.","#####"},
@@ -394,15 +394,21 @@ local icons = {
 	settings={"..#..","#.#.#",".#.#.","#.#.#","..#.."},
 	research={".###.","..#..","..#..",".#.#.","#####"},
 	collection={".###.","#...#","#####","#...#","#####"},
-	shop={"..#..",".####",".###.","####.","..#.."},
+	shop={".###.","#####","#.#.#","#...#","#####"},
 	orders={"#.###",".....","#.###",".....","#.###"},
 	target={".###.","#...#","#.#.#","#...#",".###."},
 	effects={"..#..","..#..","#####","..#..","..#.."},
+	music={".####",".#..#",".#..#","##.##","##.##"},
 	magnet={"##.##","##.##","#...#","#...#",".###."},
 	play={"#....","###..","#####","###..","#...."},
 	square={"#####","#...#","#...#","#...#","#####"},
 	triangle={"..#..",".#.#.",".#.#.","#...#","#####"},
 	circle={".###.","#...#","#...#","#...#",".###."},
+	full={".###.","#####","#####","#####","#####"},
+	low={".###.","#...#","#...#","#...#","#####"},
+	snow={"#.#.#",".###.","#####",".###.","#.#.#"},
+	ice={"..#..",".#.#.","#.#.#","#.#.#",".###."},
+	close={"#...#",".#.#.","..#..",".#.#.","#...#"},
 	coin={".###.","#.#.#","#####","#.#.#",".###."},
 	workshop={"....#",".#..#","##.##","#.#.#","#####"},
 	language={".###.","#.#.#","#####","#.#.#",".###."},
@@ -430,7 +436,7 @@ function UITheme.CreateIcon(parent, kind, size, position, color)
 	icon.BackgroundTransparency = 1
 	icon.AnchorPoint = Vector2.new(.5, .5)
 	icon.Position = position
-	for row, line in icons[kind] do
+	for row, line in icons[kind] or icons.target do
 		for column = 1, 5 do
 			if line:sub(column, column) == "#" then
 				local pixel = frame(icon, "Pixel", UDim2.fromScale(.18, .18), color)
@@ -478,9 +484,15 @@ function UITheme.ButtonIcon(button, kind)
 	caption:GetPropertyChangedSignal("TextBounds"):Connect(arrange)
 	arrange()
 	if icon:IsA("Frame") then
-		button:GetPropertyChangedSignal("TextColor3"):Connect(function()
-			for _, pixel in icon:GetChildren() do pixel.BackgroundColor3 = button.TextColor3 end
-		end)
+		-- Stacked captions sit outside the button, while the glyph stays on the bright face.
+		local gradient = face:FindFirstChildOfClass("UIGradient")
+		local function tintGlyph()
+			local ink = if gradient and gradient.Enabled then colors.DarkText else button.TextColor3
+			for _, pixel in icon:GetChildren() do pixel.BackgroundColor3 = ink end
+		end
+		button:GetPropertyChangedSignal("TextColor3"):Connect(tintGlyph)
+		if gradient then gradient:GetPropertyChangedSignal("Enabled"):Connect(tintGlyph) end
+		tintGlyph()
 	end
 end
 

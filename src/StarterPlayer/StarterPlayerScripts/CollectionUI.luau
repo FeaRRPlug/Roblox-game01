@@ -1,6 +1,8 @@
 local Shared=game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local ScrapData=require(Shared:WaitForChild("ScrapData"))
 local ScrapModel=require(Shared:WaitForChild("ScrapModel"))
+local Route=require(Shared:WaitForChild("CampaignData"))
+local TweenService=game:GetService("TweenService")
 local Ui=require(script.Parent:WaitForChild("Ui"))
 local UITheme=require(script.Parent:WaitForChild("UITheme"))
 local UiSession=require(script.Parent:WaitForChild("UiSession"))
@@ -33,20 +35,61 @@ local list=Instance.new("UIGridLayout")
 list.CellPadding=UDim2.fromOffset(8,8)
 list.SortOrder=Enum.SortOrder.LayoutOrder
 list.Parent=listing
-local all=Ui.button(panel,18,56,145,35,"",{size=15,id="collection.all",
-	source=UITheme.Template("24. Коллекция лома", "Кнопка: Все", "Поверхность")})
-local trophies=Ui.button(panel,173,56,145,35,"",{size=15,id="collection.trophies"})
+local albums=table.clone(Route.order)
+table.insert(albums,"trophies")
+table.insert(albums,"all")
+local tabs={}
+local album="earth"
+local function albumColor(id)
+	local rgb=Route.ringColors[id]
+	return if rgb then Color3.fromRGB(table.unpack(rgb)) else Ui.amber
+end
+local function planetIcon(parent,id)
+	local tint=albumColor(id)
+	if not Route.rank[id] then
+		UITheme.CreateIcon(parent,if id=="all" then "collection" else "coin",21,UDim2.fromScale(.5,.5),tint)
+		return
+	end
+	local disc=Ui.frame(parent,0,0,21,21,tint)
+	disc.AnchorPoint=Vector2.new(.5,.5)
+	disc.Position=UDim2.fromScale(.5,.5)
+	Ui.corner(disc,11)
+	local light=Instance.new("UIGradient")
+	light.Rotation=48
+	light.Color=ColorSequence.new({ColorSequenceKeypoint.new(0,Color3.new(1,1,1)),
+		ColorSequenceKeypoint.new(.5,Color3.new(.92,.9,1)),ColorSequenceKeypoint.new(1,Color3.new(.2,.2,.4))})
+	light.Parent=disc
+	local function mark(x,y,w,h,color,angle)
+		local piece=Ui.frame(disc,x,y,w,h,color)
+		piece.Rotation=angle
+		Ui.corner(piece,h/2)
+	end
+	local dark=tint:Lerp(Ui.dark,.45)
+	if id=="earth" then
+		mark(2,5,10,5,Color3.fromRGB(105,239,142),-24)
+		mark(9,11,7,6,Color3.fromRGB(90,202,119),37)
+	elseif id=="mars" then
+		mark(4,6,5,5,dark,0); mark(12,12,4,4,dark,0); mark(7,1,7,2,Ui.ink,0)
+	elseif id=="venus" then
+		mark(2,6,16,3,Ui.ink,16); mark(3,12,15,2,dark,16)
+	elseif id=="ceres" then
+		mark(3,9,7,7,dark,0); mark(12,4,4,4,dark,0); mark(12,12,4,3,Ui.ink,0)
+	elseif id=="europa" then
+		mark(1,9,19,2,Ui.ink,-35); mark(6,9,13,2,dark,55)
+	else
+		mark(-4,10,29,3,Color3.fromRGB(255,209,111),-20)
+	end
+end
 local back=Ui.button(panel,18,56,150,35,"",{size=15,id="collection.back"})
 local rows={}
 local selected="common"
 local counts={}
 local capacity=10
-local trophyOnly=false
 local browsing=true
-local awarded,ready=false,false
+local awards,ready,equipped={},false,nil
 local claim=Ui.button(panel,18,0,350,43,"",{size=15,skin="orange",id="collection.claim"})
 claim.Activated:Connect(function()
-	if claim.Active then yardRemote:FireServer("archive","claim") end
+	if claim.Interactable then yardRemote:FireServer("archive",album) end
 end)
 
 function Collection.viewport(parent,x,y,w,h)
@@ -95,50 +138,56 @@ local shown,shownBiome
 local currentBiome="earth"
 
 local function refresh()
-	local found,archiveFound,trophyCount=0,0,0
+	local found,total,archiveFound=0,0,0
 	for index,id in ScrapData.Order do
 		local data=ScrapData.Types[id]
 		local owned=(counts[id] or 0)>0
-		if owned then found+=1; if data.unique then trophyCount+=1 end end
+		local matches=album=="all" or Route.collectionFor(id,data.unique)==album
+		if matches then total+=1; if owned then found+=1 end end
 		if owned and index<=ScrapData.ArchiveCount then archiveFound+=1 end
 		local row=rows[id]
-		row.button.Visible=not trophyOnly or data.unique
+		row.button.Visible=matches
+		if not matches then continue end
 		row.button.Surface.UIStroke.Color=if selected==id and owned then Ui.amber else UITheme.Colors.Steel
 		row.mark.BackgroundColor3=data.color
 		row.mark.BackgroundTransparency=if owned then 0 else .7
 		row.check.Visible=not owned
 		row.icon.Visible=owned
-		if row.mounted~=owned or (owned and row.biome~=currentBiome) then
-			Collection.model(row.icon,if owned then id else nil,currentBiome)
-			row.mounted,row.biome=owned,currentBiome
+		local biome=Route.collectionFor(id,data.unique)
+		if row.mounted~=owned or (owned and row.biome~=biome) then
+			Collection.model(row.icon,if owned then id else nil,if data.unique then currentBiome else biome)
+			row.mounted,row.biome=owned,biome
 		end
 	end
 	heading.Text=I18n.t("scrap.collection")
 	back.Text=I18n.t("scrap.backToGrid")
 	back.Visible=not browsing
-	all.Visible=browsing
-	trophies.Visible=browsing
+	for id,tab in tabs do
+		tab.button.Visible=browsing
+		tab.label.Text=I18n.t(if Route.rank[id] then "flight."..id else "scrap."..id)
+		tab.label.TextColor3=if album==id then UITheme.Colors.DarkText else Ui.ink
+		Ui.tabSelected(tab.button,album==id)
+	end
 	listing.Visible=browsing
 	details.Visible=not browsing
-	local archiveReady=archiveFound==ScrapData.ArchiveCount
-	claim.Text=I18n.t(if awarded then "archive.claimed" elseif archiveReady then "archive.claim" else "archive.prize")
-	claim.Active=ready and not awarded and archiveReady
+	local archiveReady=if album=="all" then archiveFound==ScrapData.ArchiveCount else found==total
+	local awarded=awards[album]
+	local worn=equipped==album
+	claim.Text=if awarded then I18n.t(if worn then "archive.equipped" else "archive.equip")
+		elseif Route.rank[album] then I18n.t("archive.planetPrize",Route.archiveRewards[album])
+		else I18n.t(if archiveReady then "archive.claim" else "archive.prize")
+	claim.Active=ready and not worn and (awarded or archiveReady)
 	claim.Interactable=claim.Active
 	claim.Selectable=claim.Active
-	claim.Visible=browsing and (awarded or archiveReady)
-	listing.Size=UDim2.new(1,-36,1,if claim.Visible then -156 else -114)
-	progress.Text=if trophyOnly then string.format("%d / %d",trophyCount,#ScrapData.Trophies+1)
-		else string.format("%d / %d",found,#ScrapData.Order)
-	all.Text=I18n.t("scrap.all")
-	trophies.Text=I18n.t("scrap.trophies")
-	Ui.tabSelected(all,not trophyOnly)
-	Ui.tabSelected(trophies,trophyOnly)
+	claim.Visible=browsing and album~="trophies"
+	progress.Text=string.format("%d / %d",found,total)
 	local data=ScrapData.Types[selected]
 	local count=counts[selected] or 0
 	local visibleId=if count>0 then selected else nil
-	if visibleId~=shown or currentBiome~=shownBiome then
-		shown,shownBiome=visibleId,currentBiome
-		Collection.model(view,shown,currentBiome)
+	local biome=if data.unique then currentBiome else Route.collectionFor(selected,false)
+	if visibleId~=shown or biome~=shownBiome then
+		shown,shownBiome=visibleId,biome
+		Collection.model(view,shown,biome)
 	end
 	obscured.Visible=count==0
 	rarity.TextColor3=data.color
@@ -171,14 +220,23 @@ for index,id in ScrapData.Order do
 	end)
 end
 
-local function filter(active)
-	trophyOnly=active
-	listing.CanvasPosition=Vector2.zero
-	if active and not ScrapData.Types[selected].unique then selected=ScrapData.Trophies[1] end
-	refresh()
+for _,id in albums do
+	local button=Ui.button(panel,0,0,76,51,"",{id="collection."..id})
+	local face=button.Surface.Foreground
+	local art=Ui.frame(face,0,2,0,24)
+	art.BackgroundTransparency=1
+	art.Size=UDim2.new(1,0,0,24)
+	planetIcon(art,id)
+	local label=Ui.label(face,2,26,0,19,"",{heading=true,size=12,center=true})
+	label.Size=UDim2.new(1,-4,0,19)
+	label.TextScaled=true
+	tabs[id]={button=button,label=label}
+	button.Activated:Connect(function()
+		album=id
+		listing.CanvasPosition=Vector2.zero
+		refresh()
+	end)
 end
-all.Activated:Connect(function() filter(false) end)
-trophies.Activated:Connect(function() filter(true) end)
 back.Activated:Connect(function() browsing=true; refresh() end)
 
 local scale=Instance.new("UIScale")
@@ -193,7 +251,14 @@ layout=function()
 	panel.Size=UDim2.fromOffset(width,height)
 	scale.Scale=math.clamp(math.min((screenSize.X-18)/width,(screenSize.Y-16)/height),.01,1)
 	place(claim,18,height-49,width-36,37)
-	listing.Position=UDim2.fromOffset(18,103)
+	local perRow=if compact then 4 else 8
+	local tabWidth=math.floor((width-36-5*(perRow-1))/perRow)
+	for i,id in albums do
+		place(tabs[id].button,18+((i-1)%perRow)*(tabWidth+5),52+math.floor((i-1)/perRow)*55,tabWidth,51)
+	end
+	local top=if compact then 165 else 110
+	listing.Position=UDim2.fromOffset(18,top)
+	listing.Size=UDim2.new(1,-36,1,-top-56)
 	local columns=if compact then 4 else 7
 	local cell=math.floor((width-36-8-(columns-1)*8)/columns)
 	list.FillDirectionMaxCells=columns
@@ -220,11 +285,42 @@ layout=function()
 end
 if screenSize then layout() end
 
+local function celebrate(id,amount)
+	local tint=albumColor(id)
+	local toast=Ui.plate(panel,0,0,308,70)
+	toast.AnchorPoint=Vector2.new(.5,.5)
+	toast.Position=UDim2.fromScale(.5,.5)
+	toast.ZIndex=35
+	toast.InnerRim.UIStroke.Color=tint
+	local text=Ui.label(toast,9,8,290,54,I18n.t("archive.planetAward",amount),{heading=true,size=17,center=true,color=tint})
+	text.TextWrapped=true
+	if UiSession.effects and not game:GetService("GuiService").ReducedMotionEnabled then
+		local zoom=Instance.new("UIScale")
+		zoom.Scale=.5
+		zoom.Parent=toast
+		TweenService:Create(zoom,TweenInfo.new(.4,Enum.EasingStyle.Back),{Scale=1}):Play()
+		for i=1,20 do
+			local a=i*math.pi/10
+			local spark=Ui.frame(toast,154,35,5,11,({tint,Ui.amber,Ui.ink,UITheme.Colors.Mint})[i%4+1])
+			spark.Rotation=i*18
+			TweenService:Create(spark,TweenInfo.new(.85,Enum.EasingStyle.Quart),{
+				Position=UDim2.fromOffset(154+math.cos(a)*150,35+math.sin(a)*106),
+				Rotation=i*18+160,BackgroundTransparency=1}):Play()
+		end
+	end
+	game:GetService("Debris"):AddItem(toast,2.1)
+end
+
 function Collection.setState(state)
 	local nextCounts=state.scrapCollection or {}
 	local nextBiome=state.biome or currentBiome
-	local changed=currentBiome~=nextBiome or capacity~=(state.capacity or 10) or awarded~=(state.archiveMedal==true) or ready~=state.rebirthReady
-	awarded,ready=state.archiveMedal==true,state.rebirthReady
+	local changed=currentBiome~=nextBiome or capacity~=(state.capacity or 10) or equipped~=state.ringWorld or ready~=state.rebirthReady
+	awards=table.clone(state.archives or {})
+	awards.all=state.archiveMedal==true
+	equipped,ready=state.ringWorld,state.rebirthReady
+	if UiSession.modal=="collection" and (state.message=="archive.planetAward" or state.message=="archive.awarded") then
+		celebrate(equipped,state.messageArg or 650)
+	end
 	for _,id in ScrapData.Order do
 		if counts[id]~=nextCounts[id] then changed=true; break end
 	end
@@ -235,17 +331,20 @@ end
 
 function Collection.open(id)
 	browsing=not ScrapData.Types[id]
+	album=currentBiome
 	if ScrapData.Types[id] then
 		selected=id
-		trophyOnly=ScrapData.Types[id].unique
-		listing.CanvasPosition=Vector2.zero
+		album=Route.collectionFor(id,ScrapData.Types[id].unique)
 	end
+	listing.CanvasPosition=Vector2.zero
 	UiSession.show("collection")
 	refresh()
 end
 
 function Collection.toggle()
 	browsing=true
+	album=currentBiome
+	listing.CanvasPosition=Vector2.zero
 	UiSession.toggle("collection")
 end
 UiSession.Changed:Connect(function()

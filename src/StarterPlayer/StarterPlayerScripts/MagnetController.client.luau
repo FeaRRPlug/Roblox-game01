@@ -15,8 +15,12 @@ local TreeUI = require(script.Parent:WaitForChild("TreeUI"))
 local UiSession = require(script.Parent:WaitForChild("UiSession"))
 local WorldUi = require(script.Parent:WaitForChild("WorldUi"))
 local Config = require(ReplicatedStorage.Shared:WaitForChild("Config"))
+local Route = require(ReplicatedStorage.Shared:WaitForChild("CampaignData"))
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
 local player = Players.LocalPlayer
+local MagnetModel=require(script.Parent:WaitForChild("MagnetModel"))
+Players.PlayerAdded:Connect(MagnetModel.watch)
+for _,member in Players:GetPlayers() do MagnetModel.watch(member) end
 
 local ring = Instance.new("Part")
 ring.Name = "MagnetRadius"
@@ -68,7 +72,7 @@ local visible = false
 RunService.RenderStepped:Connect(function()
 	local character = player.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart")
-	local show = UiSession.started and root~=nil
+	local show = UiSession.started and root~=nil and UiSession.modal~="marsFlight"
 	if visible~=show then
 		visible=show
 		for _, arc in arcs do arc.Enabled=show end
@@ -164,14 +168,16 @@ remotes:WaitForChild("EconomyTick").OnClientEvent:Connect(Hud.setEconomy)
 local ringStyle, ringLevel, ringCharge
 remotes.StateUpdate.OnClientEvent:Connect(function(state)
 	radius(state.radius or Config.Magnet.BaseRadius)
-	local style = if player:GetAttribute("VIP") then "vip" elseif state.archiveMedal then "collector" else "default"
+	local style = state.ringWorld or (if player:GetAttribute("VIP") then "vip" elseif state.archiveMedal then "all" else state.magnetSkin or "standard")
 	local level = math.clamp((state.radius or Config.Magnet.BaseRadius)-Config.Magnet.BaseRadius,0,10)
 	local charge = math.clamp((state.load or 0)/math.max(1,state.capacity or 1),0,1)
 	if ringStyle ~= style or ringLevel ~= level or ringCharge ~= charge then
 		ringStyle,ringLevel,ringCharge = style,level,charge
-		local tint = if style=="vip" then ColorSequence.new(Color3.fromRGB(255,235,120),Color3.fromRGB(255,132,88))
-			elseif style=="collector" then ColorSequence.new(Color3.fromRGB(247,195,94),Color3.fromRGB(185,118,241))
-			else ColorSequence.new(Color3.fromRGB(105,212,206))
+		local rgb=Route.ringColors[style]
+		local tint = if rgb then ColorSequence.new(Color3.fromRGB(table.unpack(rgb)),Color3.fromRGB(245,245,255))
+			elseif style=="vip" then ColorSequence.new(Color3.fromRGB(255,235,120),Color3.fromRGB(255,132,88))
+			elseif style=="all" then ColorSequence.new(Color3.fromRGB(247,195,94),Color3.fromRGB(185,118,241))
+			else MagnetModel.field(style)
 		for _, beam in arcs do
 			beam.Color = tint
 			beam.Width0,beam.Width1 = .14+level*.018,.14+level*.018

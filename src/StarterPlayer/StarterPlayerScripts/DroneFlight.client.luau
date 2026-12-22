@@ -94,6 +94,28 @@ local function follow(player, camera, dt, now, animate)
 	local bob = if animate then .19*math.sin(phase) else 0
 	local right = base*CFrame.new(4.45,1.95+bob,3.55)*tilt
 	local left = base*CFrame.new(-4.05,2.25-bob,3.15)*tilt
+	local target=player:GetAttribute("DroneTarget")
+	if target and (target-position).Magnitude>500 then target=nil end
+	local destination=if target then target+Vector3.yAxis*(2.5+bob) else left.Position
+	local start=group.scout or left.Position
+	if (start-position).Magnitude>500 then start=left.Position end
+	if target~=group.target then
+		group.target=target
+		group.from=start
+		group.duration=math.max(.6,(destination-start).Magnitude/Yard.ResearchDroneSpeed)
+		group.departed=now
+	end
+	if group.from then
+		local t=math.clamp((now-group.departed)/group.duration,0,1)
+		local heading=destination-group.from
+		local arc=math.min(18,heading.Magnitude*.2)*4*t*(1-t)
+		local point=group.from:Lerp(destination,t*t*(3-2*t))+Vector3.yAxis*arc
+		local flat=Vector3.new(heading.X,0,heading.Z)
+		local rotation=if flat.Magnitude>.1 then CFrame.lookAt(Vector3.zero,flat) else left.Rotation
+		left=CFrame.new(point)*rotation:Lerp(left.Rotation,if target then 0 else t*t)
+		if t>=1 and not target then group.from=nil end
+	end
+	group.scout=left.Position
 	group.station = equip(group.station,station,player:GetAttribute("YardDroneLevel") or 1,right)
 	group.research = equip(group.research,if level>0 then "research" else nil,level,left)
 	local spin = if animate then (now*15 + group.phase)%(2*math.pi) else nil

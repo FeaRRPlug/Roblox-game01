@@ -381,9 +381,9 @@ function SurfaceLayout.protect(world: Instance, id: string, spawn: BasePart): nu
 	local fallY = math.max(spawn.Position.Y - (if id == "mars" then 34 else 24), workspace.FallenPartsDestroyHeight + 10)
 	if id == "earth" then
 		local shelf = part(world:FindFirstChild("Ground"), "RockShelf")
+		-- The decorative shelf is more than twice as wide as the playable fence.
 		local center = if shelf then shelf.Position else spawn.Position
-		local rx = if shelf then shelf.Size.Y / 2 - 2 else 440
-		local rz = if shelf then shelf.Size.Z / 2 - 2 else 396
+		local rx,rz = 186,186
 		local function point(index: number): Vector3
 			local angle = index * math.pi / 16
 			return Vector3.new(center.X + rx * math.cos(angle), 0, center.Z + rz * math.sin(angle))
@@ -392,25 +392,17 @@ function SurfaceLayout.protect(world: Instance, id: string, spawn: BasePart): nu
 			wall(point(index), point(index + 1), fallY)
 		end
 	else
-		local origin = part(world, "World Origin")
 		local terrain = world:FindFirstChild(if id == "mars" then "Mars terrain models" else "Terrain")
-		local surface = part(terrain, if id == "mars" then "North regolith" else "Terrain foundation")
-		local center = if origin then origin.Position else spawn.Position
-		local rx, zMin, zMax = 183, -165, 171
+		local surface = part(terrain, if id=="mars" then "North regolith" elseif id=="europa" then "Dark frozen channel floor"
+			elseif id=="titan" then "Dark hydrocarbon channel" else "Terrain foundation")
+		local center = if surface then surface.Position else spawn.Position
+		local rx, zMin, zMax = 129, -141, 141
 		if id == "mars" then
 			local south = part(terrain, "South regolith")
-			center = Vector3.new(if surface then surface.Position.X else spawn.Position.X, 0, 0)
-			rx = if surface then surface.Size.X / 2 - 2 else 418
-			zMin = if surface then surface.Position.Z - surface.Size.Z / 2 + 2 else -418
-			zMax = if south then south.Position.Z + south.Size.Z / 2 - 2 else 418
-		elseif surface then
-			center = surface.Position
-			rx = surface.Size.X / 2 - 2
-			zMin, zMax = -surface.Size.Z / 2 + 2, surface.Size.Z / 2 - 2
+			if surface and south then center=(surface.Position+south.Position)*.5 else center=spawn.Position end
+			rx, zMin, zMax = 205, -185, 185
 		elseif id == "europa" then
-			rx, zMin, zMax = 158, -153, 163
-		elseif id == "titan" then
-			rx, zMin, zMax = 161, -152, 158
+			zMin, zMax = -151, 151
 		end
 		local nw = Vector3.new(center.X - rx, 0, center.Z + zMin)
 		local ne = Vector3.new(center.X + rx, 0, center.Z + zMin)
