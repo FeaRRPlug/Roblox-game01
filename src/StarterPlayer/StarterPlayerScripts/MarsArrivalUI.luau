@@ -1,5 +1,5 @@
 local Rig=require(script.Parent:WaitForChild("FlightRig"))
-local Lighting=game:GetService("Lighting")
+local Visuals=require(script.Parent:WaitForChild("WorldVisuals"))
 local Players=game:GetService("Players")
 local ReplicatedStorage=game:GetService("ReplicatedStorage")
 local RunService=game:GetService("RunService")
@@ -16,20 +16,8 @@ local stateRemote=ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("StateU
 local cues=ReplicatedStorage:WaitForChild("Mars Camera Cues")
 local current="mars"
 local pad,look
-local skies={
-	earth={air={214,225,237},decay={155,173,192},tint={255,253,249},ambient={133,139,145},
-		density=.13,haze=.35,glare=.08,clock=13.7,brightness=2.4,contrast=.06,saturation=-.04},
-	mars={planet={189,95,60},air={237,151,108},decay={149,70,43},tint={255,221,193},ambient={158,118,100},
-		density=.32,haze=1.7,glare=.15,clock=16.9,brightness=2.1,contrast=.07,saturation=.06},
-	venus={planet={219,158,76},air={240,206,117},decay={161,119,50},tint={255,234,177},ambient={163,147,102},
-		density=.46,haze=2.8,glare=.22,clock=14.9,brightness=1.75,contrast=.02,saturation=-.08},
-	ceres={planet={155,156,177},air={188,196,219},decay={77,83,115},tint={231,234,255},ambient={121,122,146},
-		density=.09,haze=.42,glare=.03,clock=15.8,brightness=2,contrast=.13,saturation=-.22},
-	europa={planet={189,219,239},air={179,222,247},decay={76,133,179},tint={208,239,255},ambient={132,164,188},
-		density=.22,haze=.95,glare=.16,clock=12.8,brightness=2.55,contrast=.08,saturation=-.10},
-	titan={planet={222,159,82},air={207,164,128},decay={111,80,61},tint={255,225,190},ambient={131,112,102},
-		density=.42,haze=3.0,glare=.05,clock=17.1,brightness=1.6,contrast=.03,saturation=-.18},
-}
+local Config=require(ReplicatedStorage.Shared:WaitForChild("VisualConfig"))
+local skies=Config.Worlds
 local function rgb(colors)
 	return Color3.fromRGB(colors[1],colors[2],colors[3])
 end
@@ -59,13 +47,6 @@ planet.Color=Color3.fromRGB(189,95,60)
 planet.Size=Vector3.one*74
 planet.Anchored=true
 planet.Parent=approachView
-local tint=Lighting:FindFirstChildOfClass("ColorCorrectionEffect")
-if not tint then
-	tint=Instance.new("ColorCorrectionEffect")
-	tint.Name="Surface Color"
-	tint.Parent=Lighting
-end
-
 local shade=Ui.frame(backdrop,0,0,1,1,Color3.fromRGB(12,9,12))
 shade.Size=UDim2.fromScale(1,1)
 shade.ZIndex=4
@@ -99,65 +80,7 @@ end
 local skip=Ui.button(gui,0,0,150,44,"",{size=16,id="arrival.skip"})
 skip.AnchorPoint=Vector2.new(.5,1)
 skip.Position=UDim2.new(.5,0,1,-14)
-local atmosphere=Lighting:FindFirstChildOfClass("Atmosphere") or Instance.new("Atmosphere")
-atmosphere.Parent=Lighting
-local activeLighting
-local ventEffects={}
-local function addVent(vent,id)
-	if not vent:IsA("BasePart") or vent.Name~="Atmosphere Vent" or vent:FindFirstChild("Local steam") then return end
-	local fx=Instance.new("ParticleEmitter")
-	fx.Name="Local steam"
-	fx.Texture="rbxasset://textures/particles/smoke_main.dds"
-	fx.Color=ColorSequence.new(rgb(skies[id].air))
-	fx.Lifetime=NumberRange.new(2.4,4.1)
-	fx.Speed=NumberRange.new(1.7,3.8)
-	fx.Rate=5
-	fx.Acceleration=Vector3.new(.45,1.3,0)
-	fx.Size=NumberSequence.new({NumberSequenceKeypoint.new(0,.35),NumberSequenceKeypoint.new(1,4.3)})
-	fx.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,.44),NumberSequenceKeypoint.new(1,1)})
-	fx.SpreadAngle=Vector2.new(13,24)
-	fx.Parent=vent
-	table.insert(ventEffects,fx)
-end
-
-local function setVents(id)
-	for _,fx in ventEffects do fx:Destroy() end
-	table.clear(ventEffects)
-	local maps=workspace:FindFirstChild("Other Destinations")
-	local area=maps and maps:FindFirstChild(id)
-	if not area then return end
-	for _,vent in area:GetChildren() do addVent(vent,id) end
-end
-
-workspace.DescendantAdded:Connect(function(vent)
-	if vent.Name~="Atmosphere Vent" or not activeLighting then return end
-	local maps=workspace:FindFirstChild("Other Destinations")
-	if maps and vent.Parent==maps:FindFirstChild(activeLighting) then addVent(vent,activeLighting) end
-end)
-
-local function surfaceLighting(id)
-	if activeLighting==id then return end
-	activeLighting=id
-	setVents(id)
-	local sky=skies[id]
-	tint.TintColor=rgb(sky.tint)
-	tint.Contrast=sky.contrast
-	tint.Saturation=sky.saturation
-	tint.Brightness=0
-	tint.Enabled=true
-	Lighting.ClockTime=sky.clock
-	Lighting.Brightness=sky.brightness
-	Lighting.OutdoorAmbient=rgb(sky.ambient)
-	Lighting.Ambient=Lighting.OutdoorAmbient:Lerp(Color3.new(),.4)
-	Lighting.ColorShift_Top=Color3.new()
-	Lighting.ColorShift_Bottom=Color3.new()
-	atmosphere.Color=rgb(sky.air)
-	atmosphere.Decay=rgb(sky.decay)
-	atmosphere.Density=sky.density
-	atmosphere.Haze=sky.haze
-	atmosphere.Glare=sky.glare
-end
-surfaceLighting("earth")
+local surfaceLighting=Visuals.setWorld
 
 local function selectMap(id)
 	current=id
@@ -176,6 +99,7 @@ local lander, ramp, rampHome, plumes
 local start
 local savedCamera
 local transitioning
+local touchdown
 local revealCharacter
 local surface=false
 
@@ -187,7 +111,7 @@ local function nozzle(base,where,direction,main)
 	a.Parent=base
 	local gas=Instance.new("ParticleEmitter")
 	gas.Name=if main then "Hot exhaust" else "Cold gas"
-	gas.Texture="rbxasset://textures/particles/smoke_main.dds"
+	gas.Texture=Config.Smoke
 	gas.EmissionDirection=Enum.NormalId.Front
 	gas.SpreadAngle=Vector2.new(if main then 7 else 11,if main then 7 else 11)
 	gas.Lifetime=if main then NumberRange.new(.12,.22) else NumberRange.new(.09,.17)
@@ -228,8 +152,10 @@ end
 local function thrust(power,wind,altitude)
 	for _,j in jets do
 		local burst=if j.main then power else math.clamp(j.dir:Dot(wind),0,1)
-		j.gas.Rate=math.floor(burst*(if j.main then 84 else 76)+.5)
-		j.glow.Brightness=burst*(if j.main then 1.25 else .56)
+		local rate=if Visuals.quality==3 then 1 else .55
+		j.gas.Rate=if Visuals.particles then math.floor(rate*burst*(if j.main then 84 else 76)+.5) else 0
+		j.glow.Brightness=if Visuals.quality<2 then 0 elseif j.main then burst*1.25
+			elseif Visuals.quality==3 then burst*.56 else 0
 		if j.main then
 			local speed=math.clamp(altitude*4.5+3,4,36)
 			j.gas.Speed=NumberRange.new(speed*.7,speed)
@@ -324,6 +250,7 @@ end
 
 remote.OnClientEvent:Connect(function(action,at,id,fast)
 	if action=="begin" then
+		touchdown=false
 		if not fast then UiSession.show("marsFlight") end
 		Flight.close()
 		selectMap(id or "mars")
@@ -455,6 +382,10 @@ RunService.RenderStepped:Connect(function()
 	local rotation=pad.Rotation*CFrame.Angles(-.16*drift+.067*brake,math.pi+.23*drift+.023*sway,.044*sway-.047*side)
 	lander:PivotTo(CFrame.new(position)*rotation)
 	thrust(power,rotation:VectorToObjectSpace(Vector3.new(side*1.25,0,-brake)),altitude)
+	if not touchdown and t>=9.3 then
+		touchdown=true
+		if t<9.95 then Visuals.exhaust(at+Vector3.yAxis*.35,current) end
+	end
 	for _,jet in plumes do jet.Transparency=1-power*.93 end
 	tweenRamp(ease(t,10.15,11.75))
 	local from=position+Vector3.new(32-11*ease(t,3,9),-8+20*ease(t,5.4,8.8),40-11*ease(t,3,9))

@@ -1,0 +1,63 @@
+{
+  "className": "Folder",
+  "children": [
+    {
+      "name": "SalvageSteel",
+      "className": "MaterialVariant",
+      "properties": {
+        "BaseMaterial": "Metal",
+        "StudsPerTile": 5,
+        "ColorMap": "rbxassetid://9920574687",
+        "NormalMap": "rbxassetid://9873295432",
+        "MetalnessMap": "rbxassetid://9873318201",
+        "RoughnessMap": "rbxassetid://9873318890"
+      }
+    },
+    {
+      "name": "OxideSheet",
+      "className": "MaterialVariant",
+      "properties": {
+        "BaseMaterial": "CorrodedMetal",
+        "StudsPerTile": 7,
+        "ColorMap": "rbxassetid://9920589327",
+        "NormalMap": "rbxassetid://9439548484",
+        "MetalnessMap": "rbxassetid://9439548749",
+        "RoughnessMap": "rbxassetid://9439556441"
+      }
+    },
+    {
+      "name": "ServiceRoad",
+      "className": "MaterialVariant",
+      "properties": {
+        "BaseMaterial": "Asphalt",
+        "StudsPerTile": 12,
+        "ColorMap": "rbxassetid://9930003046",
+        "NormalMap": "rbxassetid://9429449876",
+        "RoughnessMap": "rbxassetid://9429450346"
+      }
+    },
+    {
+      "name": "CastSlab",
+      "className": "MaterialVariant",
+      "properties": {
+        "BaseMaterial": "Concrete",
+        "StudsPerTile": 9,
+        "ColorMap": "rbxassetid://9920484153",
+        "NormalMap": "rbxassetid://9466554006",
+        "RoughnessMap": "rbxassetid://9466554186"
+      }
+    },
+    {
+      "name": "CrawlerTread",
+      "className": "MaterialVariant",
+      "properties": {
+        "BaseMaterial": "SmoothPlastic",
+        "StudsPerTile": 3,
+        "ColorMap": "rbxassetid://14108673018",
+        "NormalMap": "rbxassetid://14108674698",
+        "MetalnessMap": "rbxassetid://14108674894",
+        "RoughnessMap": "rbxassetid://14108675142"
+      }
+    }
+  ]
+}

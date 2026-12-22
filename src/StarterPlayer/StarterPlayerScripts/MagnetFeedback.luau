@@ -5,6 +5,8 @@ local RunService = game:GetService("RunService")
 local SoundService = game:GetService("SoundService")
 local TweenService = game:GetService("TweenService")
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
+local Config = require(Shared:WaitForChild("VisualConfig"))
+local Visuals = require(script.Parent:WaitForChild("WorldVisuals"))
 local ScrapData = require(Shared:WaitForChild("ScrapData"))
 local ScrapModel = require(Shared:WaitForChild("ScrapModel"))
 local RocketProgress = require(Shared:WaitForChild("RocketProgress"))
@@ -19,12 +21,13 @@ local function enabled()
 end
 
 local function burst(position, color, count)
+	if not Config.Particles then return end
 	local origin = Instance.new("Attachment")
 	origin.Parent = workspace.Terrain
 	origin.WorldPosition = position
 	local sparks = Instance.new("ParticleEmitter")
 	sparks.Enabled = false
-	sparks.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	sparks.Texture = Config.Spark
 	sparks.Color = ColorSequence.new(color)
 	sparks.Lifetime = NumberRange.new(.2,.45)
 	sparks.Speed = NumberRange.new(4,8)
@@ -33,7 +36,15 @@ local function burst(position, color, count)
 	sparks.Size = NumberSequence.new(.24,0)
 	sparks.LightEmission = .75
 	sparks.Parent = origin
-	sparks:Emit(count)
+	sparks:Emit(if Visuals.quality == 1 then math.min(count,4) else count)
+	if count >= 16 and Visuals.quality >= 2 then
+		local flash = Instance.new("PointLight")
+		flash.Color = color
+		flash.Range = 9
+		flash.Brightness = 1.65
+		flash.Parent = origin
+		TweenService:Create(flash,TweenInfo.new(.32),{Brightness=0}):Play()
+	end
 	Debris:AddItem(origin,.6)
 end
 
@@ -42,6 +53,7 @@ ping.SoundId = "rbxasset://sounds/volume_slider.ogg"
 ping.Volume = .14
 
 local lastPull = -math.huge
+local lastTrail = -math.huge
 function Feedback.pickup(state)
 	local data = ScrapData.Types[state.scrapPickup]
 	if not data or not enabled() or Session.modal then return end
@@ -54,6 +66,22 @@ function Feedback.pickup(state)
 	local model = ScrapModel.create(state.scrapPickup,state.biome)
 	model:ScaleTo(model:GetScale()*.55)
 	model:PivotTo(CFrame.new(start))
+	if Visuals.quality >= 2 and os.clock()-lastTrail >= .08 then
+		lastTrail = os.clock()
+		local core = model.PrimaryPart
+		local a,b = Instance.new("Attachment"),Instance.new("Attachment")
+		a.Position,b.Position = Vector3.yAxis*.14,-Vector3.yAxis*.14
+		a.Parent,b.Parent = core,core
+		local trail = Instance.new("Trail")
+		trail.Attachment0,trail.Attachment1 = a,b
+		trail.Color = ColorSequence.new(if data.glow then data.color else UITheme.Colors.Mint)
+		trail.Lifetime = .14
+		trail.FaceCamera = true
+		trail.LightEmission = .8
+		trail.Transparency = NumberSequence.new(.2,1)
+		trail.WidthScale = NumberSequence.new(1,0)
+		trail.Parent = core
+	end
 	model.Parent = workspace
 	local elapsed = 0
 	local connection
@@ -73,6 +101,28 @@ function Feedback.pickup(state)
 		local pos = start:Lerp(root.Position, t*t) + Vector3.yAxis * (6*t*(1-t))
 		model:PivotTo(CFrame.new(pos)*CFrame.Angles(t*4,t*6,0))
 	end)
+end
+
+function Feedback.impulse(ring, radius)
+	if not enabled() or Session.modal or Visuals.quality < 2 then return end
+	local wave = ring:Clone()
+	wave.Name = "Impulse wave"
+	local sweep = TweenInfo.new(.42,Enum.EasingStyle.Quad,Enum.EasingDirection.Out)
+	for _, item in wave:GetChildren() do
+		if item:IsA("Attachment") then
+			local direction = item.Position.Unit
+			item.Position = direction
+			TweenService:Create(item,sweep,{Position=direction*radius}):Play()
+		elseif item:IsA("Beam") then
+			item.CurveSize0,item.CurveSize1 = .552285,.552285
+			item.Width0,item.Width1 = .42,.42
+			item.LightEmission = 1
+			local bend = radius*.552285
+			TweenService:Create(item,sweep,{CurveSize0=bend,CurveSize1=bend,Width0=0,Width1=0}):Play()
+		end
+	end
+	wave.Parent = workspace
+	Debris:AddItem(wave,.46)
 end
 
 function Feedback.station(action, kind, position, amount)

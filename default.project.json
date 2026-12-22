@@ -8,6 +8,22 @@
         "StreamingEnabled": true
       }
     },
+    "Lighting": {
+      "$className": "Lighting",
+      "$ignoreUnknownInstances": true,
+      "$properties": {
+        "LightingStyle": "Realistic",
+        "PrioritizeLightingQuality": true,
+        "GlobalShadows": true
+      }
+    },
+    "MaterialService": {
+      "$className": "MaterialService",
+      "$ignoreUnknownInstances": true,
+      "$properties": {
+        "Use2022Materials": true
+      }
+    },
     "ReplicatedStorage": {
       "$properties": {
         "SerializedOverrides": {

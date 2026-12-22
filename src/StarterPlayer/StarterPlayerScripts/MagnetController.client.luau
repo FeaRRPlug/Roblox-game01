@@ -1,5 +1,6 @@
 local ContextActionService = game:GetService("ContextActionService")
 local Feedback = require(script.Parent:WaitForChild("MagnetFeedback"))
+local Visuals = require(script.Parent:WaitForChild("WorldVisuals"))
 local ProximityPromptService = game:GetService("ProximityPromptService")
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -87,7 +88,12 @@ local function trackEffect(object)
 end
 task.spawn(function()
 	launchStation = workspace:WaitForChild("ScrapWorld"):WaitForChild("Stations"):WaitForChild("LaunchStation")
-	launchStation.DescendantAdded:Connect(trackEffect)
+	launchStation.DescendantAdded:Connect(function(object)
+		trackEffect(object)
+		if object:IsA("Fire") and object.Parent and object.Parent.Name == "Exhaust" and Visuals.world == "earth" then
+			Visuals.exhaust(object.Parent.Position,"earth")
+		end
+	end)
 	launchStation.DescendantRemoving:Connect(function(object) effects[object]=nil end)
 	for _, object in launchStation:GetDescendants() do trackEffect(object) end
 end)
@@ -152,24 +158,28 @@ UserInputService.InputBegan:Connect(function(input, processed)
 end)
 
 remotes:WaitForChild("EconomyTick").OnClientEvent:Connect(Hud.setEconomy)
-local ringStyle, ringLevel
+local ringStyle, ringLevel, ringCharge
 remotes.StateUpdate.OnClientEvent:Connect(function(state)
 	radius(state.radius or Config.Magnet.BaseRadius)
 	local style = if player:GetAttribute("VIP") then "vip" elseif state.archiveMedal then "collector" else "default"
 	local level = math.clamp((state.radius or Config.Magnet.BaseRadius)-Config.Magnet.BaseRadius,0,10)
-	if ringStyle ~= style or ringLevel ~= level then
-		ringStyle,ringLevel = style,level
+	local charge = math.clamp((state.load or 0)/math.max(1,state.capacity or 1),0,1)
+	if ringStyle ~= style or ringLevel ~= level or ringCharge ~= charge then
+		ringStyle,ringLevel,ringCharge = style,level,charge
 		local tint = if style=="vip" then ColorSequence.new(Color3.fromRGB(255,235,120),Color3.fromRGB(255,132,88))
 			elseif style=="collector" then ColorSequence.new(Color3.fromRGB(247,195,94),Color3.fromRGB(185,118,241))
 			else ColorSequence.new(Color3.fromRGB(105,212,206))
 		for _, beam in arcs do
 			beam.Color = tint
 			beam.Width0,beam.Width1 = .14+level*.018,.14+level*.018
-			beam.LightEmission = .29+level*.045
+			beam.LightEmission = .29+level*.045+charge*.22
 		end
 	end
 	local previous = Hud.state
 	Hud.setState(state)
+	if visible and (state.message=="message.impulse" or state.message=="message.impulseEmpty") then
+		Feedback.impulse(ring,renderedRadius*Config.Magnet.ImpulseRadiusMultiplier)
+	end
 	Feedback.pickup(state)
 	Feedback.build(previous,state,launchStation)
 end)

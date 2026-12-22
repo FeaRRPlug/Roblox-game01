@@ -2,6 +2,7 @@ local AssetService = game:GetService("AssetService")
 local InsertService = game:GetService("InsertService")
 local ServerStorage = game:GetService("ServerStorage")
 local Lighting = game:GetService("Lighting")
+local VisualConfig = require(game:GetService("ReplicatedStorage").Shared.VisualConfig)
 
 local FenceLayout=require(script.Parent:WaitForChild("FenceLayout"))
 local AssetLoader = {}
@@ -11,7 +12,6 @@ local definitions = {
 	Mountain = { id = 8761896930, originalName = "Mountain", template = "MountainTemplate", fallback = "MountainFallback", width = 166, height = 125 },
 	Floodlight = { id = 9593307687, originalName = "Searchlight", template = "FloodlightTemplate", fallback = "FloodlightFallback", width = 4.65, height = 5.2 },
 	Car = { id = 13639314270, originalName = "Scrap Car", template = "CarTemplate", fallback = "ShowcaseCars", width = 10.1, height = 4.85 },
-	Sky = { id = 14627324250, originalName = "Turbulent Dark Sky", template = "SkyTemplate" },
 }
 
 local function asModel(source)
@@ -94,22 +94,6 @@ local function place(template, cf, spec, alignLongSide, width)
 end
 
 local function putOnMap(world, assets, name, spec, source)
-	if name == "Sky" then
-		local sky = if source:IsA("Sky") then source else source:FindFirstChildWhichIsA("Sky", true)
-		if sky then
-			for _, oldSky in Lighting:GetChildren() do
-				if oldSky:IsA("Sky") then
-					oldSky:Destroy()
-				end
-			end
-			sky.Parent = Lighting
-		end
-		if sky ~= source then
-			source:Destroy()
-		end
-		return sky ~= nil
-	end
-
 	local template = sanitize(asModel(source))
 	local parts = template:FindFirstChildWhichIsA("BasePart", true)
 	if not parts then
@@ -185,6 +169,15 @@ local function putOnMap(world, assets, name, spec, source)
 end
 
 function AssetLoader.Run(world)
+	local sky = Lighting:FindFirstChildOfClass("Sky") or Instance.new("Sky")
+	for property, id in VisualConfig.Sky do
+		sky[property] = "rbxassetid://" .. id
+	end
+	sky.CelestialBodiesShown = true
+	sky.SunAngularSize = VisualConfig.SunSize.earth
+	sky.StarCount = 2200
+	sky.Parent = Lighting
+
 	local rendered = Instance.new("Folder")
 	rendered.Name = "ImportedAssets"
 	rendered.Parent = world
@@ -230,7 +223,7 @@ function AssetLoader.InstallTemplates()
 			warn(spec.template .. " " .. spec.id .. " unavailable")
 			continue
 		end
-		local model = if name == "Sky" then source else sanitize(asModel(source))
+		local model = sanitize(asModel(source))
 		local previous = templates:FindFirstChild(spec.template)
 		if previous then
 			previous:Destroy()
