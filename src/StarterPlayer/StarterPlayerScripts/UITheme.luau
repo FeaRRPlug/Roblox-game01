@@ -398,6 +398,12 @@ local icons = {
 	orders={"#.###",".....","#.###",".....","#.###"},
 	target={".###.","#...#","#.#.#","#...#",".###."},
 	effects={"..#..","..#..","#####","..#..","..#.."},
+	skins={"..##.##..",".##...##.","###...###","#########","..##.##..","..#...#..","..##.##..","..#####..","..#####.."},
+	thermal={"....#....","...##....","...###.#.",".#.#####.",".####.###","####..###","###....##",".###..##.","..#####.."},
+	swarm={"..##.##..","....#....","...###...","....#....",".........","#.#...#.#",".#.....#.","###...###",".#.....#."},
+	navigation={".......##",".....####","...#####.",".#######.","#####.##.","...#.##..","...####..","....##...","....#...."},
+	quantum={".##...##.","#..#.#..#","#...#...#",".#.....#.","..#.#.#..",".#.....#.","#...#...#","#..#.#..#",".##...##."},
+	smelting={"....#....",".#..#..#.","..#...#..","...###...","..#####..",".........",".##...##.","####.####","####.####"},
 	music={".####",".#..#",".#..#","##.##","##.##"},
 	magnet={"##.##","##.##","#...#","#...#",".###."},
 	play={"#....","###..","#####","###..","#...."},
@@ -436,13 +442,19 @@ function UITheme.CreateIcon(parent, kind, size, position, color)
 	icon.BackgroundTransparency = 1
 	icon.AnchorPoint = Vector2.new(.5, .5)
 	icon.Position = position
-	for row, line in icons[kind] or icons.target do
-		for column = 1, 5 do
-			if line:sub(column, column) == "#" then
-				local pixel = frame(icon, "Pixel", UDim2.fromScale(.18, .18), color)
-				pixel.Position = UDim2.fromScale((column - 1) / 5, (row - 1) / 5)
-				corner(pixel, UDim.new(0, 1))
+	local pattern=icons[kind] or icons.target
+	local n=#pattern
+	local run=if n==5 then "#" else "#+"
+	for row,line in pattern do
+		local first,last=string.find(line,run)
+		while first do
+			local pixel=frame(icon,"Pixel",UDim2.fromScale((last-first+1)/n,1/n),color)
+			pixel.Position=UDim2.fromScale((first-1)/n,(row-1)/n)
+			if n==5 then
+				pixel.Size=UDim2.fromScale(.18,.18)
+				corner(pixel,UDim.new(0,1))
 			end
+			first,last=string.find(line,run,last+1)
 		end
 	end
 	icon.Parent = parent
@@ -469,6 +481,17 @@ function UITheme.ButtonIcon(button, kind)
 		face.Size = UDim2.new(1, 0, 1, -3)
 		button.Bevel.Size = face.Size
 		local width = button.AbsoluteSize.X
+		if kind=="skins" then caption.Visible=width>=70 end
+		if kind=="skins" and width<100 then
+			local compact=width<70
+			local side=if compact then 25 else 18
+			icon.Visible=true
+			icon.Size=UDim2.fromOffset(side,side)
+			icon.Position=if compact then UDim2.fromScale(.5,.5) else UDim2.new(0,15,.5,0)
+			caption.Position=UDim2.new(.5,11,.5,0)
+			caption.Size=UDim2.new(1,-30,1,-2)
+			return
+		end
 		local inset = if width < 100 then 4 elseif width < 150 then 23 else 30
 		icon.Visible = inset > 4
 		local side = if inset == 23 then 17 else 21
@@ -488,6 +511,7 @@ function UITheme.ButtonIcon(button, kind)
 		local gradient = face:FindFirstChildOfClass("UIGradient")
 		local function tintGlyph()
 			local ink = if gradient and gradient.Enabled then colors.DarkText else button.TextColor3
+			if button.Name=="SkinsShortcut" then ink=colors.Mint end
 			for _, pixel in icon:GetChildren() do pixel.BackgroundColor3 = ink end
 		end
 		button:GetPropertyChangedSignal("TextColor3"):Connect(tintGlyph)

@@ -65,7 +65,7 @@ local scannerOnly = {
 }
 
 function payloads.research(draw, model, level)
-	local blue = rgb(54,130,189)
+	local blue = if model.Name=="wing" then rgb(72,168,113) else rgb(54,130,189)
 	for _, part in model:GetChildren() do
 		if scannerOnly[part.Name] then
 			part:Destroy()
@@ -89,16 +89,17 @@ end
 
 local DroneModels = {}
 function DroneModels.create(id, level)
-	local research = id == "research"
+	local research = id == "research" or id=="wing"
+	local payload=if research then payloads.research else payloads[id]
 	local source = templates:FindFirstChild(if research then "scanner" else id)
-	if not source or not payloads[id] then return nil end
+	if not source or not payload then return nil end
 	local model = source:Clone()
 	model.Name = id
 	for _, rank in {2,3,5,10,15} do
 		local module = model:FindFirstChild("Level "..rank)
 		if module and (level<rank or (research and rank>=5)) then module:Destroy() end
 	end
-	payloads[id](Parts.new(model,model:GetPivot()),model,level)
+	payload(Parts.new(model,model:GetPivot()),model,level)
 	if research then model:ScaleTo(model:GetScale()*.79) end
 	return model
 end

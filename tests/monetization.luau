@@ -55,7 +55,7 @@ assert(credit==1 and carry==50.2 and surplus==0)
 credit,carry,surplus=Pace.credit(10,1,false,0,10,1)
 assert(credit==10 and carry==0 and surplus==0)
 
-assert(#Tree.Branches==13)
+assert(#Tree.Branches==18)
 local accents={}
 local starters={radius=true,cap=true,force=true,press=true,luck=true,impulse=true}
 local unlockPairs={
@@ -66,6 +66,11 @@ local unlockPairs={
 	drone={"force","cap"},
 	automation={"cap","press"},
 	dismantle={"luck","impulse"},
+	thermal={"income","pressEngineering"},
+	swarm={"drone","navigation"},
+	navigation={"drone","automation"},
+	quantum={"overload","dismantle"},
+	smelting={"dismantle","income"},
 }
 local finalNodes={radius7=true,cap7=true,force7=true}
 for _,branch in Tree.Branches do
@@ -89,11 +94,31 @@ for _,branch in Tree.Branches do
 			assert(not Tree.visible(node,1,purchased))
 		end
 		local unlock=if level<=2 then (if needed then 2 else 1) elseif finalNodes[node.id] then 6 else level
+		if branch.id=="swarm" then unlock=3+math.ceil(level/2) end
 		assert(Tree.visible(node,unlock,purchased))
 		assert(Tree.available(node,unlock,purchased))
 		assert(not Tree.available(node,unlock-1,purchased))
 		assert(node.cost==math.round(60*1.65^(level-1)))
 	end
+end
+local passOwner={drone2=true,automation1=true,automation2=true}
+assert(Tree.available(Tree.ById.navigation1,2,passOwner,true))
+assert(not Tree.available(Tree.ById.navigation1,2,passOwner,false))
+local locale=require("../src/ReplicatedStorage/Shared/LocaleData")
+local bonuses={}
+for _,id in {"thermal","swarm","navigation","quantum","smelting"} do
+	assert(locale["branch."..id])
+	for rank=1,6 do
+		local node=Tree.ById[id..rank]
+		assert(next(node.effect))
+		for stat,value in node.effect do
+			for _,text in locale["research.effect."..stat] do assert(#string.format(text,value*100)>0) end
+			bonuses[stat]=(bonuses[stat] or 0)+value
+		end
+	end
+end
+for stat,total in {thermal=.30,wing=1,wingSpeed=.50,navigation=.30,quantum=.21,smelting=.36} do
+	assert(math.abs(bonuses[stat]-total)<.00001)
 end
 assert(Tree.owns("drone1",{},true))
 assert(Tree.owns("drone1",{drone1=true},false))

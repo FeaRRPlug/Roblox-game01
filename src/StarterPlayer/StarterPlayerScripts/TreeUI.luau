@@ -27,7 +27,7 @@ Ui.outline(map)
 local legend=Ui.label(map,10,4,0,22,"",{size=12})
 legend.Size=UDim2.new(1,-20,0,22)
 legend.RichText=true
-local board=Ui.frame(map,0,0,560,360)
+local board=Ui.frame(map,0,0,606,418)
 board.Name="BranchGraph"
 board.BackgroundTransparency=1
 board.AnchorPoint=Vector2.new(.5,.5)
@@ -37,7 +37,7 @@ scale.Parent=board
 local function fitBoard()
 	local ratio=box:FindFirstChildOfClass("UIScale").Scale
 	local size=map.AbsoluteSize/ratio
-	scale.Scale=math.max(.01,math.min(size.X/560,(size.Y-25)/360))
+	scale.Scale=math.max(.01,math.min(size.X/board.Size.X.Offset,(size.Y-25)/board.Size.Y.Offset))
 end
 map:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitBoard)
 
@@ -101,11 +101,15 @@ box:GetPropertyChangedSignal("Size"):Connect(layout)
 layout()
 
 local points={
-	root=Vector2.new(280,189), impulse=Vector2.new(178,91), radius=Vector2.new(280,91),
-	force=Vector2.new(372,125), cap=Vector2.new(372,221), income=Vector2.new(77,236),
-	press=Vector2.new(280,258), movement=Vector2.new(400,35), drone=Vector2.new(468,174),
-	overload=Vector2.new(104,27), luck=Vector2.new(175,174), dismantle=Vector2.new(68,127),
-	pressEngineering=Vector2.new(154,302), automation=Vector2.new(373,306),
+	quantum=Vector2.new(193,30), overload=Vector2.new(303,30),
+	dismantle=Vector2.new(138,114), impulse=Vector2.new(248,114),
+	radius=Vector2.new(358,114), movement=Vector2.new(468,114),
+	smelting=Vector2.new(83,198), luck=Vector2.new(193,198),
+	root=Vector2.new(303,198), force=Vector2.new(413,198),
+	income=Vector2.new(138,282), press=Vector2.new(248,282),
+	cap=Vector2.new(358,282), drone=Vector2.new(468,282),
+	thermal=Vector2.new(83,366), pressEngineering=Vector2.new(193,366),
+	automation=Vector2.new(303,366), navigation=Vector2.new(413,366), swarm=Vector2.new(523,366),
 }
 local views={}
 local data
@@ -204,10 +208,10 @@ refresh=function()
 		view.nextTier=nextRank or math.max(1,maxRank)
 		view.count=count
 		local node=if branch then TreeData.ById[id..view.nextTier] else TreeData.ById.root
-		local visible=TreeData.visible(node,frontier,owned) or previouslyPurchased
+		local visible=TreeData.visible(node,frontier,owned,pass) or previouslyPurchased
 		view.button.Visible=visible
 		if not visible and selectedId==id then selectedId,tier="root",1 end
-		local available=TreeData.available(node,frontier,owned)
+		local available=TreeData.available(node,frontier,owned,pass)
 		local stateColor=if id=="root" or count>0 then Ui.amber elseif available then colors.Mint else colors.Steel
 		local edge=if selectedId==id then cyan else stateColor
 		for _,part in view.border do part.BackgroundColor3=edge end
@@ -262,17 +266,17 @@ refresh=function()
 	if needed then
 		local labels={}
 		for _,id in needed do
-			local count=(if owned[id.."1"] then 1 else 0)+(if owned[id.."2"] then 1 else 0)
+			local count=(if TreeData.owns(id.."1",owned,pass) then 1 else 0)+(if owned[id.."2"] then 1 else 0)
 			table.insert(labels,I18n.t("branch."..id).." "..count.."/2")
 		end
 		requirement.Text=table.concat(labels,"   ")
 	end
 	local bought=TreeData.owns(node.id,owned,pass)
-	local available=TreeData.available(node,frontier,owned)
+	local available=TreeData.available(node,frontier,owned,pass)
 	local parentOwned=TreeData.owns(node.parent,owned,pass)
 	local canBuy=not bought and available and parentOwned and coins>=node.cost
 	action.Text=if bought then I18n.t("upgrade.owned")
-		elseif not available then I18n.t(TreeData.lockReason(node,frontier,owned))
+		elseif not available then I18n.t(TreeData.lockReason(node,frontier,owned,pass))
 		elseif not parentOwned then I18n.t("upgrade.locked")
 		elseif coins<node.cost then I18n.t("upgrade.poor",node.cost)
 		else I18n.t("research.study",node.cost)
@@ -296,6 +300,12 @@ remotes.StateUpdate.OnClientEvent:Connect(function(state)
 	local previous=data
 	data=state
 	if UiSession.modal~="upgrades" then return end
+	if previous and selectedId~="root" then
+		local node=selectedNode()
+		if state.purchased[node.id] and not previous.purchased[node.id] then
+			tier=math.min(tier+1,node.branch.levels or 6)
+		end
+	end
 	refresh()
 	if state.message=="message.bought" and previous and not previous.purchased[state.messageArg] then
 		local node=TreeData.ById[state.messageArg]
@@ -309,7 +319,11 @@ refresh()
 
 local function open()
 	if not UiSession.started then return end
-	if data and not data.researchBought then selectedId,tier="cap",1 end
+	if data and not data.researchBought then selectedId,tier="cap",1
+	elseif selectedId~="root" then
+		refresh()
+		tier=views[selectedId].nextTier
+	end
 	UiSession.show("upgrades")
 	remotes.StateRequest:FireServer()
 end

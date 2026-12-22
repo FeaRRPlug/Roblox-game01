@@ -12,6 +12,7 @@ local function clear(player)
 	if not group then return end
 	if group.station then group.station.model:Destroy() end
 	if group.research then group.research.model:Destroy() end
+	if group.wing then group.wing.model:Destroy() end
 	formations[player] = nil
 end
 Players.PlayerRemoving:Connect(clear)
@@ -50,6 +51,31 @@ local function fly(drone, frame, spin)
 	end
 end
 
+local function flightFrame(drone,home,target,position,bob,now,speed)
+	if target and (target-position).Magnitude>650 then target=nil end
+	local destination=if target then target+Vector3.yAxis*(2.5+bob) else home.Position
+	local start=drone.scout or home.Position
+	if (start-position).Magnitude>650 then start=home.Position end
+	if target~=drone.target then
+		drone.target=target
+		drone.from=start
+		drone.duration=math.max(.6,(destination-start).Magnitude/speed)
+		drone.departed=now
+	end
+	if drone.from then
+		local t=math.clamp((now-drone.departed)/drone.duration,0,1)
+		local heading=destination-drone.from
+		local arc=math.min(18,heading.Magnitude*.2)*4*t*(1-t)
+		local point=drone.from:Lerp(destination,t*t*(3-2*t))+Vector3.yAxis*arc
+		local flat=Vector3.new(heading.X,0,heading.Z)
+		local rotation=if flat.Magnitude>.1 then CFrame.lookAt(Vector3.zero,flat) else home.Rotation
+		home=CFrame.new(point)*rotation:Lerp(home.Rotation,if target then 0 else t*t)
+		if t>=1 and not target then drone.from=nil end
+	end
+	drone.scout=home.Position
+	return home
+end
+
 local function follow(player, camera, dt, now, animate)
 	local station = player:GetAttribute("YardDrone")
 	local level = player:GetAttribute("ResearchDroneLevel") or 0
@@ -74,7 +100,7 @@ local function follow(player, camera, dt, now, animate)
 		group = {position=position, yaw=yaw, pitch=0, bank=0, phase=player.UserId%97}
 		formations[player] = group
 	end
-	-- Smooth one shared frame, so neither drone cuts through the player on a U-turn.
+	-- Smooth one shared frame for the whole formation.
 	local delta = position-group.position
 	if delta.Magnitude > 36 or dt > .3 then
 		group.position, group.yaw = position, yaw
@@ -94,31 +120,21 @@ local function follow(player, camera, dt, now, animate)
 	local bob = if animate then .19*math.sin(phase) else 0
 	local right = base*CFrame.new(4.45,1.95+bob,3.55)*tilt
 	local left = base*CFrame.new(-4.05,2.25-bob,3.15)*tilt
-	local target=player:GetAttribute("DroneTarget")
-	if target and (target-position).Magnitude>500 then target=nil end
-	local destination=if target then target+Vector3.yAxis*(2.5+bob) else left.Position
-	local start=group.scout or left.Position
-	if (start-position).Magnitude>500 then start=left.Position end
-	if target~=group.target then
-		group.target=target
-		group.from=start
-		group.duration=math.max(.6,(destination-start).Magnitude/Yard.ResearchDroneSpeed)
-		group.departed=now
-	end
-	if group.from then
-		local t=math.clamp((now-group.departed)/group.duration,0,1)
-		local heading=destination-group.from
-		local arc=math.min(18,heading.Magnitude*.2)*4*t*(1-t)
-		local point=group.from:Lerp(destination,t*t*(3-2*t))+Vector3.yAxis*arc
-		local flat=Vector3.new(heading.X,0,heading.Z)
-		local rotation=if flat.Magnitude>.1 then CFrame.lookAt(Vector3.zero,flat) else left.Rotation
-		left=CFrame.new(point)*rotation:Lerp(left.Rotation,if target then 0 else t*t)
-		if t>=1 and not target then group.from=nil end
-	end
-	group.scout=left.Position
+	local wing=player:GetAttribute("WingDrone") and level>0
 	group.station = equip(group.station,station,player:GetAttribute("YardDroneLevel") or 1,right)
 	group.research = equip(group.research,if level>0 then "research" else nil,level,left)
 	local spin = if animate then (now*15 + group.phase)%(2*math.pi) else nil
+	local speed=Yard.ResearchDroneSpeed*(1+(player:GetAttribute("DroneNavigation") or 0))
+	if group.research then
+		left=flightFrame(group.research,left,player:GetAttribute("DroneTarget"),position,bob,now,speed)
+	end
+	if wing or group.wing then
+		local rear=base*CFrame.new(0,3.8+bob,6.6)*tilt
+		group.wing=equip(group.wing,if wing then "wing" else nil,level,rear)
+		if group.wing then
+			fly(group.wing,flightFrame(group.wing,rear,player:GetAttribute("WingTarget"),position,-bob,now,speed),spin)
+		end
+	end
 	fly(group.station,right,spin)
 	fly(group.research,left,spin)
 end

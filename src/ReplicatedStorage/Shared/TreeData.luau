@@ -8,6 +8,11 @@ TreeData.Requirements = {
 	drone={"force","cap"},
 	automation={"cap","press"},
 	dismantle={"luck","impulse"},
+	thermal={"income","pressEngineering"},
+	swarm={"drone","navigation"},
+	navigation={"drone","automation"},
+	quantum={"overload","dismantle"},
+	smelting={"dismantle","income"},
 }
 
 TreeData.Branches = {
@@ -24,6 +29,11 @@ TreeData.Branches = {
 	{id="radius", accent=0x46DCC4, stat="radius", values={1,1,1.5}, levels=7},
 	{id="dismantle", accent=0xE78AAB},
 	{id="luck", accent=0xB98AF0, stat="luck", values={.01,.015,.02}},
+	{id="thermal", accent=0xFF874D, stat="thermal", values={.04,.04,.06}},
+	{id="swarm", accent=0x99E589, worlds={4,4,5,5,6,6}},
+	{id="navigation", accent=0x4ABEFF, stat="navigation", values={.05,.05,.05}},
+	{id="quantum", accent=0xDD89FF, stat="quantum", values={.03,.03,.04}},
+	{id="smelting", accent=0xFFD680, stat="smelting", values={.05,.05,.07}},
 }
 
 local root = {id="root", cost=0, effect={}}
@@ -35,7 +45,9 @@ for index, branch in TreeData.Branches do
 	for level = 1, branch.levels or 6 do
 		local band = if level==1 then 1 elseif level<=3 then 2 else 3
 		local effect
-		if branch.id=="automation" then
+		if branch.id=="swarm" then
+			effect=if level==1 then {wing=1} else {wingSpeed=.10}
+		elseif branch.id=="automation" then
 			if level==1 then effect={droneRange=.08}
 			elseif level<=3 then effect={sortSpeed=.10}
 			elseif level%2==0 then effect={droneRange=.12}
@@ -52,7 +64,8 @@ for index, branch in TreeData.Branches do
 			id=branch.id..level, branch=branch, direction=index, level=level,
 			parent=if level==1 then "root" else branch.id..(level-1),
 			cost=math.round(firstCost*1.65^(level-1)), effect=effect,
-			frontier=if level<=2 then (if advanced then 2 else 1) else math.min(level,6),
+			frontier=if branch.worlds then branch.worlds[level]
+				elseif level<=2 then (if advanced then 2 else 1) else math.min(level,6),
 			overload=if branch.id=="overload" then {rate=({.05,.06,.07})[band], limit=band+2} else nil,
 		}
 		table.insert(TreeData.Nodes,node)
@@ -60,16 +73,16 @@ for index, branch in TreeData.Branches do
 	end
 end
 
-local function hasBranchRequirements(needed,purchased)
+local function hasBranchRequirements(needed,purchased,dronePass)
 	for _,id in needed do
-		if purchased[id.."1"] ~= true or purchased[id.."2"] ~= true then return false end
+		if not TreeData.owns(id.."1",purchased,dronePass) or purchased[id.."2"] ~= true then return false end
 	end
 	return true
 end
 
-function TreeData.visible(node,frontier,purchased)
+function TreeData.visible(node,frontier,purchased,dronePass)
 	local needed = node.branch and TreeData.Requirements[node.branch.id]
-	return not needed or ((frontier or 1)>=2 and hasBranchRequirements(needed,purchased))
+	return not needed or ((frontier or 1)>=2 and hasBranchRequirements(needed,purchased,dronePass))
 end
 
 function TreeData.owns(id,purchased,dronePass)
@@ -85,16 +98,16 @@ function TreeData.droneLevel(purchased, dronePass)
 	return level
 end
 
-function TreeData.available(node,frontier,purchased)
-	return TreeData.visible(node,frontier,purchased)
+function TreeData.available(node,frontier,purchased,dronePass)
+	return TreeData.visible(node,frontier,purchased,dronePass)
 		and (frontier or 1)>=(node.frontier or 1)
 end
 
-function TreeData.lockReason(node,frontier,purchased)
+function TreeData.lockReason(node,frontier,purchased,dronePass)
 	local needed = TreeData.Requirements[node.branch.id]
 	if needed then
 		if (frontier or 1)<2 then return "upgrade.world.2" end
-		if not hasBranchRequirements(needed,purchased) then return "research.branchPrerequisite" end
+		if not hasBranchRequirements(needed,purchased,dronePass) then return "research.branchPrerequisite" end
 	end
 	return "upgrade.world."..node.frontier
 end

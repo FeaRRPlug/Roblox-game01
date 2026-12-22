@@ -184,6 +184,7 @@ local function stateFor(player)
 			mods = setmetatable({}, {__index = function() return 0 end}),
 			passes={},
 			purchased = { root = true },
+			scouts={{},{}},
 			lastImpulse = -math.huge,
 			profile=Profile.new(player),
 			biome=previewId,
@@ -254,7 +255,8 @@ local function refineryQuote(state)
 	for _,lot in state.cargo do
 		local category=if lot.rarity=="common" then "steel" elseif lot.rarity=="rare" then "machines" else "alloys"
 		categories[category]+=lot.amount
-		rating+=lot.amount*refineryWeights[lot.rarity]*(if lot.mars then 1.65 else 1)
+		local value=refineryWeights[lot.rarity]*(if lot.rarity=="common" then 1 else 1+state.mods.smelting)
+		rating+=lot.amount*value*(if lot.mars then 1.65 else 1)
 	end
 	categories.rate=.27*(1+droneBonus(state,"sort"))*(1+state.mods.dismantle)
 		*(if state.passes.VIP then 1.5 else 1)*(if state.passes.Workshop then 2 else 1)
@@ -296,6 +298,9 @@ local function sendState(player, message, messageArg, event)
 	if player:GetAttribute("ResearchDroneLevel") ~= researchLevel then
 		player:SetAttribute("ResearchDroneLevel",researchLevel)
 	end
+	local wing=state.mods.wing>0 and researchLevel>0
+	if player:GetAttribute("WingDrone")~=wing then player:SetAttribute("WingDrone",wing) end
+	if player:GetAttribute("DroneNavigation")~=state.mods.navigation then player:SetAttribute("DroneNavigation",state.mods.navigation) end
 	if player:GetAttribute("YardDrone")~=drone then player:SetAttribute("YardDrone",drone) end
 	local definition = Yard.DroneById[drone]
 	local level = if definition then Yard.droneLevel(definition, state.profile.saved.owned) else 0
@@ -607,14 +612,18 @@ local function collect(player, model, entry)
 	local state = states[player]
 	if not state or not scrapParts[model] or not canCarry(state,entry) then return false end
 	if entry.data.units>0 then
-		state.load+=entry.data.units
-		state.pickupUnits=(state.pickupUnits or 0)+entry.data.units
+		local units=entry.data.units
+		if state.mods.quantum>0 and state.load+2*units<=capacityOf(state) and random:NextNumber()<state.mods.quantum then
+			units*=2
+		end
+		state.load+=units
+		state.pickupUnits=(state.pickupUnits or 0)+units
 		if state.overload then
 			local now=os.clock()
 			state.streak=if now-(state.lastStreak or -math.huge)<=2 then math.min(state.streak+1,state.overload.limit) else 1
 			state.lastStreak=now
 		end
-		table.insert(state.cargo,{amount=entry.data.units,rarity=entry.data.rarity,mars=entry.mars,
+		table.insert(state.cargo,{amount=units,rarity=entry.data.rarity,mars=entry.mars,
 			overload=if state.overload then state.streak*state.overload.rate else 0})
 	end
 	Profile.findScrap(state.profile,entry.id)
@@ -738,7 +747,9 @@ Players.PlayerRemoving:Connect(function(player)
 	if state then
 		-- Start the final write before tearing down the player's streamed world.
 		task.spawn(closeProfile,state.profile)
-		if state.droneRun then state.droneRun.entry.drone=nil end
+		for _,scout in state.scouts do
+			if scout.run then scout.run.entry.drone=nil end
+		end
 		for friend in state.friends do
 			local other=states[friend]
 			if other then
@@ -925,26 +936,25 @@ TreeRequest.OnServerEvent:Connect(function(player, id)
 
 	local state = states[player]
 	if not state.initialized or not state.profile.ready or state.travelling then return end
-	local now=os.clock()
-	if now-(state.lastTree or -math.huge)<.25 then return end
-	state.lastTree=now
 	if not campaign then return end
+	local pass=state.passes.ResearchDrone
+	if TreeData.owns(id,state.purchased,pass) then return end
 	local frontier=campaign:frontier(state)
-	if not TreeData.available(node,frontier,state.purchased) then
-		sendState(player,TreeData.lockReason(node,frontier,state.purchased))
-		return
+	local reason
+	if not TreeData.available(node,frontier,state.purchased,pass) then
+		reason=TreeData.lockReason(node,frontier,state.purchased,pass)
+	elseif node.parent and not TreeData.owns(node.parent,state.purchased,pass) then
+		reason="message.prerequisite"
+	elseif state.coins<node.cost then
+		reason="message.coins"
 	end
-	if TreeData.owns(id,state.purchased,state.passes.ResearchDrone) then
-		return
-	end
-
-	if node.parent and not TreeData.owns(node.parent,state.purchased,state.passes.ResearchDrone) then
-		sendState(player, "message.prerequisite")
-		return
-	end
-
-	if state.coins < node.cost then
-		sendState(player, "message.coins")
+	if reason then
+		-- Limit repeated error replies only. A valid next tier can be bought immediately.
+		local now=os.clock()
+		if now-(state.lastTreeError or -math.huge)>=.5 then
+			state.lastTreeError=now
+			sendState(player,reason)
+		end
 		return
 	end
 
@@ -1121,9 +1131,11 @@ local function processCargo(state)
 	if state.mods.extraBlock>0 and random:NextNumber()<math.min(.30,state.mods.extraBlock) then produced+=1 end
 	produced,state.pressBlockCarry=Catalog.pressBlocks(produced,state.passes,state.pressBlockCarry)
 	local base=baseBlocks*Config.Economy.DepositBonus
+	local heat=if now-(state.lastBatch or -math.huge)<=30 then state.mods.thermal else 0
+	state.lastBatch=now
 	local goldenHour=Catalog.goldenHour(math.floor(workspace:GetServerTimeNow()),quickGoldenHour)
 	state.coins+=Catalog.pressCoins(base,state.passes,goldenHour,
-		PassService.boosted(),state.mods.income+overload)*(1+.1*state.friendCount)
+		PassService.boosted(),state.mods.income+overload+heat)*(1+.1*state.friendCount)
 	return produced
 end
 
@@ -1382,6 +1394,7 @@ local function prepareLanding(player, point, duration)
 end
 
 local function changeSurface(state,id)
+	state.lastBatch=nil
 	state.holds=state.holds or {}
 	state.holds[state.biome]={load=state.load,cargo=state.cargo}
 	local hold=state.holds[id] or {load=0,cargo={}}
@@ -1614,25 +1627,25 @@ local outpostActions={
 }
 
 -- Server owns the target and pickup. Clients only animate the trip.
-local function researchFlight(player,state,now,speed)
+local function researchFlight(player,state,scout,attribute,now,speed)
 	local root=livingRoot(player)
-	local run=state.droneRun
+	local run=scout.run
 	if run then
 		local available=root and scrapParts[run.model]==run.entry and canCarry(state,run.entry)
 			and (run.entry.root.Position-run.point).Magnitude<5
 		if available and now<run.arrival then return end
 		run.entry.drone=nil
-		state.droneRun=nil
-		player:SetAttribute("DroneTarget",nil)
-		state.droneReturn=now+run.duration
+		scout.run=nil
+		player:SetAttribute(attribute,nil)
+		scout.returnAt=now+run.duration
 		if available and collect(player,run.model,run.entry) then sendState(player) end
 		return
 	end
 	if not root or state.travelling or not state.initialized or state.load>=capacityOf(state)
-		or now<(state.droneReturn or 0) or now-(state.droneChecked or -math.huge)<4/speed then return end
-	state.droneChecked=now
+		or now<(scout.returnAt or 0) or now-(scout.checked or -math.huge)<4/speed then return end
+	scout.checked=now
 	local target
-	local distance=300*(1+state.mods.droneRange)
+	local distance=300*(1+state.mods.droneRange+state.mods.navigation)
 	for model,entry in scrapParts do
 		if entry.drone or entry.data.unique or not canCarry(state,entry) then continue end
 		local d=(entry.root.Position-root.Position).Magnitude
@@ -1642,10 +1655,10 @@ local function researchFlight(player,state,now,speed)
 	end
 	if not target then return end
 	local entry=scrapParts[target]
-	local duration=math.max(.6,distance/Yard.ResearchDroneSpeed)
+	local duration=math.max(.6,distance/(Yard.ResearchDroneSpeed*(1+state.mods.navigation)))
 	entry.drone=player
-	state.droneRun={model=target,entry=entry,point=entry.root.Position,duration=duration,arrival=now+duration}
-	player:SetAttribute("DroneTarget",entry.root.Position)
+	scout.run={model=target,entry=entry,point=entry.root.Position,duration=duration,arrival=now+duration}
+	player:SetAttribute(attribute,entry.root.Position)
 end
 
 task.spawn(function()
@@ -1654,8 +1667,12 @@ task.spawn(function()
 		for player, state in states do
 			local passBonus=if state.passes.ResearchDrone and not state.purchased.drone1 then TreeData.ById.drone1.effect.drone else 0
 			local speed=(1+state.mods.drone+passBonus)*(if state.passes.Workshop then 1.5 else 1)
-			if state.droneRun or TreeData.owns("drone1",state.purchased,state.passes.ResearchDrone) then
-				researchFlight(player,state,os.clock(),speed)
+			if TreeData.owns("drone1",state.purchased,state.passes.ResearchDrone) then
+				local now=os.clock()
+				researchFlight(player,state,state.scouts[1],"DroneTarget",now,speed)
+				if state.mods.wing>0 then
+					researchFlight(player,state,state.scouts[2],"WingTarget",now,speed*(1+state.mods.wingSpeed))
+				end
 			elseif (Profile.activeDrone(state.profile) or state.profile.saved.owned.drone)
 				and state.load < capacityOf(state)
 				and state.initialized and not state.travelling and os.clock()-(state.droneChecked or -math.huge)>=4/speed then

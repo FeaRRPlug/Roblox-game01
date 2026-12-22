@@ -18,6 +18,7 @@ UITheme.CreateIcon(wallet,"coin",18,UDim2.fromOffset(14,12),Ui.amber)
 local balance=Ui.label(wallet,24,0,77,25,"",{size=15,heading=true,center=true,color=Ui.amber})
 local upgradeTab=Ui.button(box,18,53,0,38,"",{id="rebirthShop.upgrades"})
 local skinTab=Ui.button(box,0,53,0,38,"",{id="rebirthShop.skins"})
+UITheme.ButtonIcon(skinTab,"skins")
 upgradeTab.Size=UDim2.new(.5,-22,0,38)
 skinTab.Size=upgradeTab.Size
 skinTab.Position=UDim2.new(.5,4,0,53)
@@ -152,13 +153,16 @@ UiSession.Changed:Connect(function()
 	if UiSession.modal=="rebirthShop" then refresh() end
 end)
 
+local function open(skinsVisible)
+	if not UiSession.started then return end
+	switchTab(skinsVisible)
+	UiSession.show("rebirthShop")
+	remotes.StateRequest:FireServer()
+end
+
 return {
-	open=function()
-		if UiSession.started then
-			UiSession.show("rebirthShop")
-			remotes.StateRequest:FireServer()
-		end
-	end,
+	open=function() open(false) end,
+	openSkins=function() open(true) end,
 	toggle=function()
 		if UiSession.started then
 			UiSession.toggle("rebirthShop")
