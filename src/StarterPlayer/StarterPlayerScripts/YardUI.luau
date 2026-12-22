@@ -1,6 +1,6 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local RunService = game:GetService("RunService")
+local DroneModels = require(script.Parent:WaitForChild("DroneModels"))
 local Collection = require(script.Parent:WaitForChild("CollectionUI"))
 local Ui = require(script.Parent:WaitForChild("Ui"))
 local UITheme = require(script.Parent:WaitForChild("UITheme"))
@@ -11,7 +11,6 @@ local Yard = require(Shared:WaitForChild("YardActivities"))
 local ScrapData = require(Shared:WaitForChild("ScrapData"))
 local ScrapModel = require(Shared:WaitForChild("ScrapModel"))
 local request = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("YardRequest")
-local drones = ReplicatedStorage:WaitForChild("Yard Drone Models")
 local world = workspace:WaitForChild("ScrapWorld")
 local area = world:WaitForChild("Yard Activities")
 
@@ -47,15 +46,6 @@ contractLayout.Padding=UDim.new(0,7)
 contractLayout.SortOrder=Enum.SortOrder.LayoutOrder
 contractLayout.Parent=contractList
 
-local function droneModel(id, level)
-	local model = drones:WaitForChild(id):Clone()
-	for _,rank in {2,3,5,10,15} do
-		local module = model:FindFirstChild("Level "..rank)
-		if module and level < rank then module:Destroy() end
-	end
-	return model
-end
-
 local function aimDroneCamera(view)
 	local model=view:FindFirstChildOfClass("Model")
 	local size=view.AbsoluteSize
@@ -64,17 +54,19 @@ local function aimDroneCamera(view)
 	local fov=math.rad(view.CurrentCamera.FieldOfView/2)
 	local halfAngle=math.min(fov,math.atan(math.tan(fov)*size.X/size.Y))
 	local distance=extent.Magnitude*.54/math.sin(halfAngle)
-	local direction=Vector3.new(3.1,3.8,-9.8).Unit
+	local direction=Vector3.new(5,1.8,-9).Unit
 	view.CurrentCamera.CFrame=CFrame.lookAt(bounds.Position+direction*distance,bounds.Position)
 end
 
 local function mountDrone(view, id, level)
 	local old = view:FindFirstChildOfClass("Model")
 	if old then old:Destroy() end
-	local model = droneModel(id, level)
+	local model = DroneModels.create(id, level)
+	if not model then return nil end
 	model.Parent = view
 	view.CurrentCamera.FieldOfView = 35
 	aimDroneCamera(view)
+	return level
 end
 
 local state = {}
@@ -231,8 +223,7 @@ refresh=function()
 		row.upgrade.Selectable = canUpgrade
 		row.upgrade.Text = if locked then I18n.t("yard.orbitFirst") elseif cost then I18n.t("yard.droneUpgrade",cost) else I18n.t("yard.droneMax")
 		if UiSession.modal == "yardDrones" and focused and row.mounted ~= rank then
-			mountDrone(row.view,d.id,rank)
-			row.mounted = rank
+			row.mounted = mountDrone(row.view,d.id,rank)
 		end
 	end
 end
@@ -315,49 +306,6 @@ prompts.PromptTriggered:Connect(function(prompt, player)
 	end
 end)
 
-local companions = {}
-local timer = 0
-RunService.RenderStepped:Connect(function(dt)
-	timer += dt
-	if timer < 1/30 then return end
-	local step = timer
-	timer = 0
-	local camera = workspace.CurrentCamera
-	if not camera then return end
-	for _, p in Players:GetPlayers() do
-		local id = p:GetAttribute("YardDrone")
-		local rank = p:GetAttribute("YardDroneLevel") or 1
-		local rootPart = p.Character and p.Character:FindFirstChild("HumanoidRootPart")
-		local visible = rootPart and Yard.DroneById[id] and UiSession.started and UiSession.modal ~= "flight"
-			and (rootPart.Position - camera.CFrame.Position).Magnitude < 135
-		local old = companions[p]
-		if old and (not visible or old.id ~= id or old.rank ~= rank) then
-			old.model:Destroy()
-			old = nil
-			companions[p] = nil
-		end
-		if visible then
-			local target = rootPart.CFrame * CFrame.new(4.0, 1.65 + .22*math.sin(time()*3 + p.UserId), 3.55)
-			if not old then
-				local model = droneModel(id,rank)
-				model:PivotTo(target)
-				model.Parent = world
-				old = {model=model,id=id,rank=rank,left=model:FindFirstChild("Rotor L"),right=model:FindFirstChild("Rotor R")}
-				companions[p] = old
-			else
-				old.model:PivotTo(old.model:GetPivot():Lerp(target, 1 - math.exp(-7*step)))
-			end
-			if UiSession.effects then
-				old.left:PivotTo(old.left:GetPivot()*CFrame.Angles(0, step*20, 0))
-				old.right:PivotTo(old.right:GetPivot()*CFrame.Angles(0, -step*20, 0))
-			end
-		end
-	end
-end)
-Players.PlayerRemoving:Connect(function(player)
-	local old = companions[player]
-	if old then old.model:Destroy(); companions[player] = nil end
-end)
 UiSession.Changed:Connect(refresh)
 I18n.Changed:Connect(refresh)
 refresh()

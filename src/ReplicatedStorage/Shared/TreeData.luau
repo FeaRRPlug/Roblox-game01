@@ -76,6 +76,15 @@ function TreeData.owns(id,purchased,dronePass)
 	return purchased[id] == true or (id == "drone1" and dronePass == true)
 end
 
+function TreeData.droneLevel(purchased, dronePass)
+	if not TreeData.owns("drone1", purchased, dronePass) then return 0 end
+	local level = 1
+	while TreeData.ById["drone"..(level+1)] and purchased["drone"..(level+1)] do
+		level += 1
+	end
+	return level
+end
+
 function TreeData.available(node,frontier,purchased)
 	return TreeData.visible(node,frontier,purchased)
 		and (frontier or 1)>=(node.frontier or 1)

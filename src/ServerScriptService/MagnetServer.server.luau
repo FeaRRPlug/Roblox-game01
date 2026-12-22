@@ -290,6 +290,11 @@ local function sendState(player, message, messageArg, event)
 	local pickup,units,origin=state.lastPickup,state.pickupUnits,state.pickupOrigin
 	state.lastPickup,state.pickupUnits,state.pickupOrigin=nil,nil,nil
 	local drone=Profile.activeDrone(state.profile)
+	local researchLevel = TreeData.droneLevel(state.purchased,state.passes.ResearchDrone)
+	if not drone and state.profile.saved.owned.drone then researchLevel = math.max(1,researchLevel) end
+	if player:GetAttribute("ResearchDroneLevel") ~= researchLevel then
+		player:SetAttribute("ResearchDroneLevel",researchLevel)
+	end
 	if player:GetAttribute("YardDrone")~=drone then player:SetAttribute("YardDrone",drone) end
 	local definition = Yard.DroneById[drone]
 	local level = if definition then Yard.droneLevel(definition, state.profile.saved.owned) else 0
@@ -1528,7 +1533,8 @@ task.spawn(function()
 		for player, state in states do
 			local passBonus=if state.passes.ResearchDrone and not state.purchased.drone1 then TreeData.ById.drone1.effect.drone else 0
 			local speed=(1+state.mods.drone+passBonus)*(if state.passes.Workshop then 1.5 else 1)
-			if (Profile.activeDrone(state.profile) or state.profile.saved.owned.drone or state.passes.ResearchDrone)
+			if (Profile.activeDrone(state.profile) or state.profile.saved.owned.drone
+				or TreeData.owns("drone1",state.purchased,state.passes.ResearchDrone))
 				and state.load < capacityOf(state)
 				and state.initialized and not state.travelling and os.clock()-(state.droneChecked or -math.huge)>=4/speed then
 				state.droneChecked=os.clock()

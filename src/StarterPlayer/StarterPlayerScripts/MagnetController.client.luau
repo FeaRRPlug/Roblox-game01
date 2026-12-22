@@ -101,13 +101,18 @@ end)
 remotes.CampaignAction.OnClientEvent:Connect(Feedback.station)
 
 local controls
+local function syncControls()
+	if not controls or not player.Character then return end
+	if UiSession.started and not UiSession.modal then controls:Enable() else controls:Disable() end
+end
+player.CharacterAdded:Connect(syncControls)
 task.spawn(function()
 	local playerModule = player:WaitForChild("PlayerScripts"):WaitForChild("PlayerModule",10)
 	if playerModule then
 		local success, module = pcall(require,playerModule)
 		if success then
 			controls = module:GetControls()
-			if not UiSession.started or UiSession.modal then controls:Disable() end
+			syncControls()
 		end
 	end
 end)
@@ -136,9 +141,7 @@ local function applySettings()
 			ContextActionService:UnbindAction("MagnetModal")
 		end
 	end
-	if controls then
-		if UiSession.started and not UiSession.modal then controls:Enable() else controls:Disable() end
-	end
+	syncControls()
 end
 
 local function impulse()

@@ -9,9 +9,6 @@ local AssetLoader = {}
 
 local definitions = {
 	Fence = { id = 109950272021933, originalName = "Metal Chainlink Fence", template = "FenceTemplate", fallback = "FenceFallback", width = 17.14 },
-	Mountain = { id = 8761896930, originalName = "Mountain", template = "MountainTemplate", fallback = "MountainFallback", width = 166, height = 125 },
-	Floodlight = { id = 9593307687, originalName = "Searchlight", template = "FloodlightTemplate", fallback = "FloodlightFallback", width = 4.65, height = 5.2 },
-	Car = { id = 13639314270, originalName = "Scrap Car", template = "CarTemplate", fallback = "ShowcaseCars", width = 10.1, height = 4.85 },
 }
 
 local function asModel(source)

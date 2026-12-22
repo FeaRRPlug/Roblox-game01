@@ -99,6 +99,11 @@ assert(Tree.owns("drone1",{},true))
 assert(Tree.owns("drone1",{drone1=true},false))
 assert(not Tree.owns("drone1",{},false))
 assert(not Tree.owns("drone2",{},true))
+assert(Tree.droneLevel({},false)==0)
+assert(Tree.droneLevel({drone1=true},false)==1)
+assert(Tree.droneLevel({},true)==1)
+assert(Tree.droneLevel({drone2=true,drone3=true},true)==3)
+assert(Tree.droneLevel({drone1=true,drone2=true},true)==2)
 assert(Rocket.ProjectPrices[1]==70 and Rocket.ProjectPrices[2]==140)
 for _,world in Route.worlds do assert(world.price/world.yield==70) end
 for stage,threshold in {105,210,315} do

@@ -164,11 +164,7 @@ task.spawn(function()
 	end
 	incomplete = fontLoadFailed or not yard or not yard:GetAttribute("AssetsResolved")
 		or not ReplicatedStorage:FindFirstChild("WorldReady")
-	if yard then
-		for _, name in {"Fence","Mountain"} do
-			if yard:GetAttribute("Asset_"..name) ~= "imported" then incomplete = true end
-		end
-	end
+	if yard and yard:GetAttribute("Asset_Fence") ~= "imported" then incomplete = true end
 	local roots = {Lighting, ReplicatedStorage}
 	if yard then
 		for _, name in {"ImportedAssets", "Stations", "ScrapYard", "Yard Prototype Assets"} do
